@@ -16,6 +16,28 @@ from trackers.utils.state_representations import (
 
 
 class SORTTracklet(BaseTracklet):
+    """Tracklet for the SORT tracker.
+
+    Holds the Kalman-filter state of one tracked object. By default it uses
+    ``XYXYStateEstimator``, so the box is tracked directly in corner coordinates.
+    Kalman noise matrices are configured when the tracklet is created: with
+    ``XCYCSRStateEstimator`` they are scaled in the OC-SORT style, and with any other
+    estimator fixed diagonal values are used. The initial observation counts as the
+    first successful update, and every later update adds one to
+    ``number_of_successful_updates``.
+
+    Args:
+        initial_bbox: Initial bounding box ``[x1, y1, x2, y2]``.
+        state_estimator_class: State estimator class that wraps the Kalman filter.
+            Defaults to ``XYXYStateEstimator``.
+
+    Example:
+        >>> import numpy as np
+        >>> tracklet = SORTTracklet(np.array([10.0, 20.0, 50.0, 80.0]))
+        >>> tracklet.number_of_successful_updates
+        1
+    """
+
     def __init__(
         self,
         initial_bbox: np.ndarray,
