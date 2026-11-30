@@ -17,6 +17,7 @@ import re
 import sys
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from trackers.cli._legacy import _translate_legacy_args
@@ -25,10 +26,14 @@ from trackers.cli.inspect import INSPECT_COMPONENTS
 from trackers.cli.inspect._common import (
     IMAGE_EXTENSIONS,
     INSPECT_OUTPUT_ROOT,
+    get_mask_tracklet_ids_in_order,
+    get_masked_tracklet_ids,
     list_selected_frame_paths,
     parse_xyxy_box,
     require_torch,
     timestamped_run_dir,
+    tracklet_boxes,
+    validate_and_clip_xyxy_box,
 )
 from trackers.cli.inspect.mask_manager import (
     _GT_ONLY_OPTIONS,
@@ -37,6 +42,7 @@ from trackers.cli.inspect.mask_manager import (
     _raise_for_mode_option_conflict,
     mask_manager_inspection,
 )
+from trackers.core.masks.base import MaskOutput, TrackletSnapshot
 
 
 class TestInspectRegistration:
@@ -290,3 +296,95 @@ class TestInspectCommonHelpers:
 
         with pytest.raises(FileNotFoundError, match=re.escape("000009.jpg")):
             list_selected_frame_paths(tmp_path, "000009.jpg", "000001.jpg")
+
+
+class TestInspectBoxAndMaskHelpers:
+    """Box validation and mask-output helpers shared by the components."""
+
+    def test_validate_and_clip_xyxy_box_keeps_a_box_inside_the_image(self) -> None:
+        """A box fully inside the image comes back unchanged, as float32."""
+        clipped = validate_and_clip_xyxy_box((1.0, 2.0, 5.0, 6.0), (10, 10))
+
+        assert clipped.dtype == np.float32
+        np.testing.assert_array_equal(clipped, [1.0, 2.0, 5.0, 6.0])
+
+    @pytest.mark.parametrize(
+        ("box", "expected"),
+        [
+            pytest.param((-5.0, -5.0, 5.0, 5.0), [0.0, 0.0, 5.0, 5.0], id="top-left-overflow"),
+            pytest.param((5.0, 5.0, 50.0, 40.0), [5.0, 5.0, 20.0, 10.0], id="bottom-right-overflow"),
+        ],
+    )
+    def test_validate_and_clip_xyxy_box_clips_to_the_image(self, box: tuple, expected: list[float]) -> None:
+        """Coordinates are clipped to the image; ``image_shape`` is ``(height, width)``.
+
+        The image is wider than it is tall, so swapping height and width would change the result.
+        """
+        clipped = validate_and_clip_xyxy_box(box, (10, 20))
+
+        np.testing.assert_array_equal(clipped, expected)
+
+    @pytest.mark.parametrize(
+        "box",
+        [
+            pytest.param((10.0, 10.0, 10.0, 20.0), id="zero-width"),
+            pytest.param((10.0, 10.0, 20.0, 10.0), id="zero-height"),
+            pytest.param((5.0, 5.0, 3.0, 8.0), id="reversed-x"),
+        ],
+    )
+    def test_validate_and_clip_xyxy_box_rejects_a_box_without_area(self, box: tuple) -> None:
+        """A box with no positive area is rejected before any clipping."""
+        with pytest.raises(ValueError, match="non-positive size"):
+            validate_and_clip_xyxy_box(box, (100, 100))
+
+    @pytest.mark.parametrize(
+        "box",
+        [
+            pytest.param((30.0, 2.0, 40.0, 8.0), id="right-of-image"),
+            pytest.param((2.0, 15.0, 8.0, 25.0), id="below-image"),
+            pytest.param((20.0, 2.0, 30.0, 8.0), id="touching-the-right-edge"),
+        ],
+    )
+    def test_validate_and_clip_xyxy_box_rejects_a_box_outside_the_image(self, box: tuple) -> None:
+        """A box that has no area left after clipping is rejected."""
+        with pytest.raises(ValueError, match="outside image after clipping"):
+            validate_and_clip_xyxy_box(box, (10, 20))
+
+    def test_get_mask_tracklet_ids_in_order_follows_the_mask_rows(self) -> None:
+        """IDs are ordered by their mask row, not by their value or insertion order."""
+        assert get_mask_tracklet_ids_in_order({7: 1, 3: 0, 9: 2}) == [3, 7, 9]
+        assert get_mask_tracklet_ids_in_order({9: 0, 3: 1, 7: 2}) == [9, 3, 7]
+
+    def test_get_mask_tracklet_ids_in_order_handles_an_empty_mapping(self) -> None:
+        """No masks means no IDs."""
+        assert get_mask_tracklet_ids_in_order({}) == []
+
+    @pytest.mark.parametrize(
+        "mask_output",
+        [
+            pytest.param(None, id="no-output"),
+            pytest.param(MaskOutput(masks=None, tracklet_mask_dict={1: 0}), id="no-masks"),
+        ],
+    )
+    def test_get_masked_tracklet_ids_is_empty_without_masks(self, mask_output: MaskOutput | None) -> None:
+        """Neither a missing output nor an output without masks holds any tracklet."""
+        assert get_masked_tracklet_ids(mask_output) == set()
+
+    def test_get_masked_tracklet_ids_returns_the_masked_tracklets(self) -> None:
+        """Every tracklet in the mapping is reported as masked."""
+        mask_output = MaskOutput(masks=np.zeros((2, 4, 4), dtype=bool), tracklet_mask_dict={5: 0, 8: 1})
+
+        assert get_masked_tracklet_ids(mask_output) == {5, 8}
+
+    def test_tracklet_boxes_is_empty_without_tracklets(self) -> None:
+        """An empty list gives a ``(0, 4)`` array the annotators can still consume."""
+        assert tracklet_boxes([]).shape == (0, 4)
+
+    def test_tracklet_boxes_stacks_boxes_in_tracklet_order(self) -> None:
+        """Each tracklet contributes one row, in the order given."""
+        tracklets = [
+            TrackletSnapshot(tracker_id=2, xyxy=np.array([10.0, 20.0, 30.0, 40.0])),
+            TrackletSnapshot(tracker_id=1, xyxy=np.array([1.0, 2.0, 3.0, 4.0])),
+        ]
+
+        np.testing.assert_array_equal(tracklet_boxes(tracklets), [[10.0, 20.0, 30.0, 40.0], [1.0, 2.0, 3.0, 4.0]])
