@@ -15,6 +15,28 @@ from trackers.utils.state_representations import (
 
 
 class ByteTrackTracklet(BaseTracklet):
+    """Tracklet for the ByteTrack tracker.
+
+    Holds the Kalman-filter state of one tracked object. By default it uses
+    ``XYXYStateEstimator``, so the box is tracked directly in corner coordinates.
+    When the tracklet is created, the estimator's measurement noise is scaled by 0.1
+    and its process noise by 0.01 (the original ByteTrack tuning). The initial
+    observation counts as the first successful consecutive update, every later update
+    adds one to ``number_of_successful_consecutive_updates``, and the counter resets to
+    0 when a prediction is made after a missed frame.
+
+    Args:
+        initial_bbox: Initial bounding box ``[x1, y1, x2, y2]``.
+        state_estimator_class: State estimator class that wraps the Kalman filter.
+            Defaults to ``XYXYStateEstimator``.
+
+    Example:
+        >>> import numpy as np
+        >>> tracklet = ByteTrackTracklet(np.array([10.0, 20.0, 50.0, 80.0]))
+        >>> tracklet.number_of_successful_consecutive_updates
+        1
+    """
+
     def __init__(
         self,
         initial_bbox: np.ndarray,
