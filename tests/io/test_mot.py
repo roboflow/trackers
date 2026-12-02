@@ -431,6 +431,34 @@ class TestLoadMotFile:
         with pytest.raises(ValueError, match=rf"Invalid {field}.* in {re.escape(str(mot_file))}"):
             load_mot_file(mot_file)
 
+    @pytest.mark.parametrize("field", ["id", "class"])
+    def test_smallest_integer_is_kept(self, tmp_path: Path, field: str) -> None:
+        """The smallest integer `np.intp` can hold is valid, although its absolute value does not fit."""
+        smallest = np.iinfo(np.intp).min
+        row = f"1,{smallest},10,20,30,40,1,1,1" if field == "id" else f"1,7,10,20,30,40,1,{smallest},1"
+        mot_file = tmp_path / "gt.txt"
+        mot_file.write_text(f"{row}\n", encoding="utf-8")
+
+        frame = load_mot_file(mot_file)[1]
+
+        np.testing.assert_array_equal(frame.ids if field == "id" else frame.classes, [smallest])
+
+    @pytest.mark.parametrize(
+        "value",
+        [
+            pytest.param(int(np.iinfo(np.intp).max) + 1, id="above-largest"),
+            # 2048 below: the next float64 under the smallest 64-bit integer.
+            pytest.param(int(np.iinfo(np.intp).min) - 2048, id="below-smallest"),
+        ],
+    )
+    def test_integer_just_out_of_range_raises(self, tmp_path: Path, value: int) -> None:
+        """The first values past either end of the `np.intp` range raise."""
+        mot_file = tmp_path / "gt.txt"
+        mot_file.write_text(f"1,{value},10,20,30,40,1,1,1\n", encoding="utf-8")
+
+        with pytest.raises(ValueError, match="Invalid id"):
+            load_mot_file(mot_file)
+
     def test_fractional_values_are_truncated_like_trackeval(self, tmp_path: Path) -> None:
         """Fractional frames, ids and classes are truncated as TrackEval reads them; the -1 detection id is kept."""
         mot_file = tmp_path / "det.txt"

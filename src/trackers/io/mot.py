@@ -169,9 +169,10 @@ def _integer_column(values: NDArray[np.float64], field: str, path: Path, frame: 
         ValueError: If a value is not finite or does not fit `np.intp`, where the cast would
             return an arbitrary integer.
     """
-    limit = float(np.iinfo(np.intp).max)
-    with np.errstate(invalid="ignore"):
-        castable = np.isfinite(values) & (np.abs(values) < limit)
+    # `-low` is max + 1: unlike max itself, it is exact as a float on 64-bit platforms.
+    low = float(np.iinfo(np.intp).min)
+    truncated = np.trunc(values)
+    castable = (truncated >= low) & (truncated < -low)
     if not castable.all():
         bad_value = values[~castable][0]
         raise ValueError(
