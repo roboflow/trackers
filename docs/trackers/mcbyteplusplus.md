@@ -1,45 +1,200 @@
 ---
-description: Track objects with McByte++ and streaming EdgeTAM masks, including bounded sessions and occlusion-aware mask recovery.
+title: McByte++ — Mask-Conditioned Tracking with Long-Term Re-ID
+comments: true
+description: Track sports with streaming EdgeTAM masks, conditional camera motion compensation, and optional long-term identity joining. Learn live and finalized output, buffering, models, and benchmark results.
 ---
 
 # McByte++
 
-!!! note "Documentation in progress"
+## Overview
 
-    This guide covers the implemented mask, conditional CMC and optional long-term re-identification paths. Broader benchmarking and documentation are still in progress. Usage examples and parameter descriptions are kept aligned with the implementation.
+McByte++ combines mask-conditioned short-term tracking with optional long-term re-identification (re-ID). When a person leaves the scene and their tracklet terminates, a later tracklet can recover the same public identity from appearance features. Local box association still uses motion and masks; re-ID joins trajectories after association rather than replacing that association cost.
 
-`McBytePlusPlusTracker` is an independent tracker alongside `McByteTracker`. It combines three-stage box association with overlapping EdgeTAM masks. EdgeTAM generates and propagates the masks using one model; masks can condition ambiguous associations without confidence scores.
+!!! info "Original work"
 
-The implementation includes the tracker, mask lifecycle, conditional camera motion compensation and optional long-term re-identification. Part 2 evaluated both mask-refresh/trust-filter variants on all 49 SoccerNet-tracking 2022 test sequences using oracle detections and the original CMC. Those results do not validate conditional CMC or long-term re-ID; see [PR #644](https://github.com/roboflow/trackers/pull/644) for their scores and settings.
+    McByte++ was originally developed by [Tomasz Stańczyk](https://www.linkedin.com/in/tomasz-stanczyk) at Inria, in the [STARS (Spatio-Temporal Activity Recognition of Social interactions)](https://team.inria.fr/stars/) team. The Trackers implementation is a clean-room adaptation of the [original McByte++ code](https://github.com/tstanczyk95/McBytePlusPlus) and [paper](https://arxiv.org/abs/2608.15688).
+
+The [original McByte++](https://github.com/tstanczyk95/McBytePlusPlus) was developed for **tracking in sports**. This implementation uses streaming EdgeTAM for masks, conditional camera motion compensation (CMC), and a reusable long-term joining component. The originally used [GTA-link sports re-ID checkpoint](https://github.com/sjc042/gta-link/blob/main/reid_checkpoints/sports_model.pth.tar-60) comes from the GTA-link project and targets soccer, basketball and volleyball. This is the **original sports re-ID model** referred to throughout this guide; it is an appearance encoder used by McByte++, not a model trained by Trackers. It can be used without training a new encoder or tuning separately for each dataset. The benchmark includes DanceTrack and MOT17 for a broader comparison; MOT17 is reported for reference, and gains depend on the scene and encoder.
+
+`McBytePlusPlusTracker` is independent of `McByteTracker`. Both accept `supervision.Detections`. Masks and re-ID are opt-in through the Python API; the complete example below enables both explicitly.
+
+## How does McByte++ compare to other trackers?
+
+The McByte++ row uses the **original sports model at minimum cosine similarity 0.8**, historical buffering and **both pauses for re-ID feature extraction and pending identity decisions** (strong estimated camera motion and subject occlusion). EdgeTAM masks, mask refreshing/exclusion, and conditional sparse optical flow CMC at downscale 4 are enabled. One configuration is used across all four datasets. HOTA, IDF1 and MOTA are percentages; higher is better.
+
+<!-- BENCH-XREF copy-of: evaluations/results.md Default tables, all tracker HOTA/IDF1/MOTA rows. Shared original-model scores also appear in evaluations/mcbyteplusplus.md. -->
+
+=== "SportsMOT"
+
+    |     Tracker     |   HOTA   |   IDF1   |   MOTA   |
+    | :-------------: | :------: | :------: | :------: |
+    |      SORT       |   70.8   |   68.9   |   95.5   |
+    |    ByteTrack    |   73.0   |   72.5   |   96.4   |
+    |     OC-SORT     |   71.7   |   71.4   |   95.0   |
+    |     C-BIoU      |   73.1   |   72.6   |   96.7   |
+    |    BoT-SORT     |   73.8   |   73.4   |   96.9   |
+    | BoT-SORT + ReID |   75.5   |   75.2   | **97.0** |
+    |     McByte      |   76.5   |   76.9   | **97.0** |
+    |    McByte++     | **79.8** | **83.5** | **97.0** |
+
+=== "SoccerNet-tracking"
+
+    |     Tracker     |   HOTA   |   IDF1   |   MOTA   |
+    | :-------------: | :------: | :------: | :------: |
+    |      SORT       |   81.6   |   76.2   |   95.1   |
+    |    ByteTrack    |   84.0   |   78.1   | **97.8** |
+    |     OC-SORT     |   78.4   |   72.6   |   94.1   |
+    |     C-BIoU      |   82.6   |   76.6   |   97.0   |
+    |    BoT-SORT     |   84.5   |   79.3   |   96.6   |
+    | BoT-SORT + ReID |   84.3   |   79.1   |   96.5   |
+    |     McByte      |   85.0   |   79.9   |   97.0   |
+    |    McByte++     | **87.2** | **84.1** |   97.1   |
+
+=== "DanceTrack"
+
+    |     Tracker     |   HOTA   |   IDF1   |   MOTA   |
+    | :-------------: | :------: | :------: | :------: |
+    |      SORT       |   47.2   |   41.0   |   86.5   |
+    |    ByteTrack    |   53.3   |   53.6   |   90.3   |
+    |     OC-SORT     |   54.1   |   53.3   |   89.3   |
+    |     C-BIoU      |   56.7   |   56.7   |   92.2   |
+    |    BoT-SORT     |   57.8   |   57.9   |   92.2   |
+    | BoT-SORT + ReID |   57.0   |   57.1   |   92.1   |
+    |     McByte      | **67.2** |   68.6   | **92.5** |
+    |    McByte++     |   66.7   | **70.6** | **92.5** |
+
+=== "MOT17"
+
+    |     Tracker     |   HOTA   |   IDF1   |   MOTA   |
+    | :-------------: | :------: | :------: | :------: |
+    |      SORT       |   58.4   |   69.9   |   67.2   |
+    |    ByteTrack    |   60.1   |   73.2   |   74.1   |
+    |     OC-SORT     |   61.9   |   76.4   |   76.0   |
+    |     C-BIoU      |   63.0   |   79.1   |   77.4   |
+    |    BoT-SORT     |   63.7   |   78.7   | **79.2** |
+    | BoT-SORT + ReID |   63.9   |   78.9   | **79.2** |
+    |     McByte      | **64.1** | **79.7** |   79.1   |
+    |    McByte++     |   61.5   |   75.4   |   79.1   |
+
+Sources and detector details are in the [full benchmark comparison](../evaluations/results.md). SoccerNet uses oracle detection boxes; the other datasets use YOLOX detections. See the [McByte++ re-ID models and joining thresholds](../evaluations/mcbyteplusplus.md) for the no-re-ID reference and dataset-trained alternatives. **The scores based on the Roboflow-trained models have only an indicative character.** They illustrate the potential of a model adapted to the target data; custom models may benefit from validating and adjusting the joining threshold.
+
+## Demonstration and notebook
+
+<figure style="width: 100%;">
+  <iframe src="https://www.youtube-nocookie.com/embed/0cRizikIn0w?rel=0"
+    title="McByte++ on SNMOT-196: original sports re-ID model, finalized identities and masks"
+    style="width: 100%; aspect-ratio: 16/9; border: 0;" loading="lazy"
+    referrerpolicy="strict-origin-when-cross-origin"
+    allow="encrypted-media; picture-in-picture; web-share" allowfullscreen></iframe>
+  <figcaption>SNMOT-196 with the original sports encoder at similarity 0.8. This is completed output: earlier pending observations have received their final public IDs. Oracle detections provide boxes, never identities.</figcaption>
+</figure>
+
+[Run the notebook](https://colab.research.google.com/github/roboflow/trackers/blob/develop/docs/cookbooks/how-to-track-objects-with-mcbyteplusplus-tracker.ipynb) to create a live video with pending `-1` labels and a completed video from the finalized MOT output. It exposes `update()`, `pop_finalized_results()` and `finish()` directly. The notebook saves mask layers and creates an additional completed video with masks by default; set `SAVE_MASKS=False` to skip these outputs. The same notebook includes an optional model-selection cell for a SoccerNet-trained encoder.
+
+The live and completed views answer different questions: what identity was known at that moment, and what trajectory was established after subsequent observations. The latter must not be interpreted as immediate online identification.
+
+## Sports examples
+
+The notebook focuses on SNMOT-196 with the original sports encoder at 0.8. These additional selected scenes illustrate basketball and volleyball; their clip-specific thresholds differ from the common 0.8 benchmark setup and do not replace its results.
+
+=== "Basketball"
+
+    <iframe src="https://www.youtube-nocookie.com/embed/dB36lQxDX4c?rel=0"
+      title="McByte++ on SportsMOT basketball: original sports re-ID model, finalized identities and masks"
+      style="width: 100%; aspect-ratio: 16/9; border: 0;" loading="lazy"
+      referrerpolicy="strict-origin-when-cross-origin"
+      allow="encrypted-media; picture-in-picture; web-share" allowfullscreen></iframe>
+
+    SportsMOT validation, `v_00HRwkvvjtQ_c001`, original sports model, minimum similarity **0.75**, YOLOX detections. Useful returns occur around 35–40 seconds. Completed overlays include identities assigned retrospectively.
+
+=== "Volleyball"
+
+    <iframe src="https://www.youtube-nocookie.com/embed/S7ddvrmd6ZA?rel=0"
+      title="McByte++ on SportsMOT volleyball: Roboflow re-ID model, finalized identities and masks"
+      style="width: 100%; aspect-ratio: 16/9; border: 0;" loading="lazy"
+      referrerpolicy="strict-origin-when-cross-origin"
+      allow="encrypted-media; picture-in-picture; web-share" allowfullscreen></iframe>
+
+    SportsMOT validation, `v_0kUtTtmLaJA_c004`, `osnet_x1_0_sportsmot`, minimum similarity **0.60**, YOLOX detections. The selected return intervals are around 3.6–4.4 seconds. This dataset-trained-model demonstration has only an indicative character; it is not the original-model default.
+
+Both examples use masks, historical buffering and both re-ID feature-extraction/deadline pauses. A successful return does not imply error-free tracking throughout a sequence. See the [re-ID visual comparison](../evaluations/mcbyteplusplus.md#visual-model-comparison) for the original and SoccerNet-trained encoders on the same footage.
+
+## Algorithm
+
+<figure>
+  <a href="../../assets/mcbyteplusplus/mcbyteplusplus-pipeline.webp"><img src="../../assets/mcbyteplusplus/mcbyteplusplus-pipeline.webp" alt="McByte++ flow: Kalman prediction and camera motion compensation, mask-conditioned assignment, then feature memory and long-term trajectory joining" loading="lazy" decoding="async"/></a>
+  <figcaption>The upper path associates detections with tracklets using motion and masks. The lower path joins a new tracklet to a terminated identity using appearance. Masks and long-term re-ID are optional; lifecycle and acceptance checks are detailed below. Open the diagram to view it at full resolution.</figcaption>
+</figure>
+
+For each accepted update:
+
+1. Advance Kalman predictions. When timestamp-based expiry requires it, remove expired tracklets and their masks before mask propagation.
+2. Create or refresh eligible masks on their stored image/box pair, then propagate them to the new image. EdgeTAM consumes only images actually supplied.
+3. Estimate camera movement and apply valid conditional CMC corrections to predicted tracklet states.
+4. Associate high-confidence detections with confirmed/lost tracks, then lower-confidence detections with remaining recently tracked objects, then remaining high-confidence detections with tentative tracks. Lock clear matches first; trusted masks can adjust the association similarity scores for ambiguous detection–tracklet pairs before assignment.
+5. Update tracklet state, create unmatched high-confidence tracklets, prune expired tracks, assess mask trust, and queue eligible prompts for the next image.
+6. If re-ID is enabled, sample eligible appearance descriptors, reserve active/lost public identities, and consider mutual-best joins between pending new tracklets and terminated identities (each must be the other's best eligible appearance match). Return current observations, and queue previously pending observations once their public identity is finalized.
+
+Internal tracklet IDs own Kalman state and masks. A re-ID join changes the public identity, not that ownership. An identity cannot have two active/lost owners, and joined observation intervals cannot overlap. Public IDs are unique among assigned observations of a frame; unresolved `-1` placeholders are not assigned identities.
+
+### Mask evidence in association
+
+Mask **coverage (mc)** is the fraction of a tracklet's mask inside a candidate detection box. Mask **fill (mf)** is the fraction of the box covered by that mask. Both must pass their gates; fill is the value added to the geometric similarity. EdgeTAM masks have no confidence score, so there is no Cutie-confidence gate.
+
+<figure>
+  <img src="../../assets/mcbyte/mcbyte-mask-scores.svg" alt="Examples of mask coverage and box fill for a propagated mask and a detection box" loading="lazy" decoding="async"/>
+  <figcaption>Coverage divides the overlap by mask area; fill divides it by box area. A small mask entirely inside a large box has high coverage but low fill. A small box inside a large mask has high fill but low coverage.</figcaption>
+</figure>
+
+<figure>
+  <img src="../../assets/mcbyte/mcbyte-ambiguity-isolation.webp" alt="Mask evidence adjusts similarities for ambiguous matches and optional isolated candidates" loading="lazy" decoding="async"/>
+  <figcaption>After clear matches are locked, eligible mask fill strengthens ambiguous associations. This example illustrates the distance-based formulation in the <a href="https://arxiv.org/abs/2608.15688">original McByte++ paper</a>: mask evidence decreases the association cost. Trackers uses similarity scores instead, so the same evidence increases the score. Isolated-candidate rescue is an independent option, disabled by default.</figcaption>
+</figure>
+
+??? info "What changes from McByte?"
+
+    [![McByte++ diagram highlighting EdgeTAM, conditional CMC and selective long-term re-ID](../assets/mcbyteplusplus/mcbyteplusplus-changes.webp)](../assets/mcbyteplusplus/mcbyteplusplus-changes.webp)
+
+    McByte uses SAM for mask generation and Cutie for propagation; McByte++ uses one streaming EdgeTAM backend for both. Conditional CMC validates estimated transforms and candidate state updates for ORB, SIFT, sparse optical flow and ECC. The diagram's CMC improvement refers to these conditional rules. Mask exclusion is independent of whether refreshing is currently safe. Optional long-term re-ID can reuse an identity after its earlier tracklet terminates, with historical buffering for observations that were pending. These components do not imply that every scene or metric improves.
 
 ## Python usage
 
-Install the optional backend:
+Install the optional mask and re-ID dependencies:
 
 ```bash
-pip install "trackers[edgetam]"
+pip install "trackers[edgetam,reid]"
 ```
 
 ```python
-from trackers import McBytePlusPlusMaskConfig, McBytePlusPlusTracker
+from trackers import McBytePlusPlusTracker
 
 tracker = McBytePlusPlusTracker(
-    frame_rate=25,
     enable_mask_manager=True,
-    edgetam_config=McBytePlusPlusMaskConfig(device="cpu", max_session_frames=200),
+    reid_model="mcbyteplusplus_sports",
+    cmc_method="sparseOptFlow",
 )
 
 # detections is supervision.Detections; frame_bgr is an OpenCV uint8 image.
 tracked = tracker.update(detections, frame=frame_bgr)
 ```
 
+This is the complete reference setup: original sports re-ID at similarity 0.8, historical buffering, both feature-extraction/deadline pauses, mask refreshing/exclusion, and conditional sparse optical flow at downscale 4. Those policies use their defaults after the components are enabled. A bare `McBytePlusPlusTracker()` does not construct an EdgeTAM mask backend or a re-ID encoder, and does not download or load their model weights. Conditional CMC remains enabled with its default ORB method. The first model-enabled construction downloads weights unless already cached. CUDA is recommended for these backends; CPU is supported. See [device and encoder selection](#optional-long-term-re-identification).
+
+!!! info "Using an unreleased checkout"
+
+    If your installed release does not export `McBytePlusPlusTracker`, run `pip install -e ".[edgetam,reid]"` from a checkout containing this implementation. The [notebook](https://colab.research.google.com/github/roboflow/trackers/blob/develop/docs/cookbooks/how-to-track-objects-with-mcbyteplusplus-tracker.ipynb) provides a pinned source-install command for the implementation used by its example.
+
 The public API takes **BGR uint8** images. Camera motion compensation receives BGR; the tracker converts to RGB for the mask pipeline. Camera motion compensation defaults to enabled, using ORB with downscale 4, and can be disabled with `enable_cmc=False`.
+
+## Camera motion compensation
 
 Conditional CMC is enabled by default for `orb`, `sift`, `sparseOptFlow` and `ecc`. The independent `trackers.utils.conditional_cmc.ConditionalCMC` component follows the existing CMC interface and estimates motion on every accepted image, with no cached-transform interval. ORB and SIFT require `cmc_minimum_matches=12` candidate correspondences before statistical filtering and at least five afterwards. All methods reject non-finite transforms or affine column norms outside `[cmc_minimum_scale, cmc_maximum_scale]`, defaulting to `[0.3, 3.0]`.
 
 For the default centre/width/height state, accepted corrections retain the original McByte++ transformation of centre, dimensions, velocities and covariance. A non-finite candidate or non-positive width/height leaves that track's prediction and covariance unchanged; valid corrections for other tracks still apply. This protects against invalid states while retaining the original McByte++ approximation for positive dimensions. It does not compute the geometric enclosing box under rotation. Other state representations retain their existing transformation rules. Unavailable features return identity; expected OpenCV failures return identity and clear the reference. Reset and image-resolution changes start a fresh reference.
 
-Use `enable_conditional_cmc=False` to select part 2's original shared CMC behavior for any method. The inspector and benchmark expose this as `--cmc.conditional false`, alongside `--cmc.minimum_matches`, `--cmc.minimum_scale` and `--cmc.maximum_scale`. Saved configurations record these settings. Older configurations without the new fields use the new defaults; explicitly disable conditional CMC when reproducing part 2.
+Use `enable_conditional_cmc=False` to select the shared regular CMC behavior for any method. The inspector and benchmark expose this as `--cmc.conditional false`, alongside `--cmc.minimum_matches`, `--cmc.minimum_scale` and `--cmc.maximum_scale`. Saved configurations record these settings. Omitted fields use the constructor defaults. With re-ID enabled and regular CMC selected, also set `enable_reid_camera_motion_pause=False`, since that pause uses the conditional component's validated motion signal.
+
+### Enabling optional components
 
 `enable_mask_manager=False` is the Python API default. With no custom `mask_manager`, this runs box association without constructing or loading EdgeTAM. Set `enable_mask_manager=True` to construct the default EdgeTAM pipeline. A supplied `mask_manager` is used regardless of the flag and skips automatic EdgeTAM construction. `edgetam_config` configures only automatic construction: it requires `enable_mask_manager=True` and cannot accompany a custom manager.
 
@@ -47,12 +202,28 @@ Use `enable_conditional_cmc=False` to select part 2's original shared CMC behavi
 
 `lost_track_buffer` defaults to `30` in both the tracker and the shared CLI options. Trackers expresses this budget in 30 FPS units and scales it by the reference frame rate passed to the tracker. The SoccerNet inspection example uses `36` with the native 25 FPS rate: `25 / 30 * 36 = 30` frames (1.2 seconds). The [shared benchmark configuration](../evaluations/benchmark-runner.md#shared-configuration-for-all-four-datasets), `mcbyteplusplus-common.json`, instead sets `tracker_frame_rate=30` and `tracker.lost_track_buffer=30`, giving the original McByte++'s 30-frame budget on every dataset. Both settings give 30 frames on SoccerNet. The benchmark reference-rate override does not change image selection or video playback FPS. Using the default buffer of `30` with SoccerNet's native 25 FPS would give 25 frames (one second).
 
+To use masks without re-ID, omit the model:
+
+```python
+tracker = McBytePlusPlusTracker(enable_mask_manager=True, cmc_method="sparseOptFlow")
+```
+
+To use long-term joining without masks:
+
+```python
+tracker = McBytePlusPlusTracker(reid_model="mcbyteplusplus_sports", cmc_method="sparseOptFlow")
+```
+
+Re-ID and masks are independent. Without re-ID there is no pending re-ID history; ordinary unassigned or unconfirmed rows can still have ID `-1`. With re-ID enabled, collect both [current and historical output](#live-and-historical-output) for complete trajectories.
+
 ## Mask lifecycle
+
+**EdgeTAM session rollover** bounds the memory used for image features and object history. By default, after 200 processed images (including the session's initial or transferred image), EdgeTAM seeds a new session with the last image and existing masks before processing the next image. Object IDs and loaded model weights are retained; older session history is discarded. This transfers existing masks rather than creating replacements from new detector boxes.
 
 - Confirmed detector matches become eligible for creation after `minimum_mask_creation_frames` real-image observations (default 1). Boxes and images remain paired: prompts are applied to the stored image before propagation to the next image. Consequently, the first update returns tracks before masks become available.
 - Creation and refresh are deferred when another box with a greater bottom Y coordinate covers at least `mask_creation_bbox_overlap_threshold` of the target box (default 0.1). The largest individual overlap is used; unmasked and unconfirmed detections also participate in this check.
 - With `enable_mask_refresh=True`, a matched track can recover an empty mask or refresh a displaced mask whose foreground fraction inside the detector box is **strictly less than** `mask_refresh_coverage_threshold` (default 0.5). Exactly 0.5 does not trigger refresh. Previously excluded masks also remain eligible for refresh if they spontaneously reappear. `mask_refresh_interval` sets the minimum image interval between refreshes. `enable_mask_refresh=False` disables refreshing.
-- Lost or occluded objects retain their propagated masks, including empty masks. They are not box-prompted until a suitable detector match returns. Rollover alone does not trigger refresh.
+- Lost or occluded objects retain their propagated masks, including empty masks. They are not box-prompted until a suitable detector match returns. The session rollover described above does not itself trigger a box-prompted mask refresh.
 - Terminating a track removes its mask. New tracks can be inserted without changing existing internal IDs. These internal IDs own masks separately from the public identities returned to callers.
 
 With `enable_mask_trust_filter=True` (the default), mask trust is independent of refresh eligibility:
@@ -63,7 +234,7 @@ With `enable_mask_trust_filter=True` (the default), mask trust is independent of
 
 Displacement is **not checked against predicted boxes before association**, so a newly displaced mask can still affect its first bad frame. These geometric checks also cannot prove identity: a wrong mask and a wrong detector match can agree. This policy limits suspect mask evidence; it does not guarantee elimination of identity switches or erase EdgeTAM memory.
 
-Use `enable_mask_trust_filter=False` to restore the previous association/refresh policy for comparison. This control is independent of `enable_mask_refresh`: disabling only refresh leaves suspect masks excluded until removal or reset. `tracker.untrusted_mask_ids` reports excluded internal IDs after the latest update; `tracker.last_mask_output` still exposes the raw masks, including excluded ones.
+Use `enable_mask_trust_filter=False` to disable trust-based exclusion for comparison. This control is independent of `enable_mask_refresh`: disabling only refresh leaves suspect masks excluded until removal or reset. `tracker.untrusted_mask_ids` reports excluded internal IDs after the latest update; `tracker.last_mask_output` still exposes the raw masks, including excluded ones.
 
 `max_session_frames=200` bounds EdgeTAM history for both files and streams. The count includes the seed image. Masks transfer to a new session at the boundary. Use Python `None` or JSON `null` to disable the bound. The backend needs no future frames or final sequence length.
 
@@ -89,9 +260,78 @@ The default Hugging Face model is `yonigozlan/EdgeTAM-hf`, pinned to revision `c
 
 Use the [SoccerNet inspection example](../guides/inspect.md#inspect-mcbyte-with-oracle-detections) to run a short CPU sequence. `trackers inspect mcbyteplusplus` always enables EdgeTAM masks and defaults to CMC enabled with ORB at downscale 4. Oracle detections supply boxes; their identity column is never passed into the tracker. Ground-truth identities belong to evaluation.
 
-For full sequences or complete test splits, use [`trackers benchmark mcbyteplusplus`](../evaluations/benchmark-runner.md#mcbyte-on-soccernet). The [shared configuration and dataset commands](../evaluations/benchmark-runner.md#shared-configuration-for-all-four-datasets) cover SoccerNet, MOT17, DanceTrack and SportsMOT. The command saves MOT results, annotated frame images and per-sequence/pooled FPS for later evaluation. Annotated videos can also be enabled. This is an output-generation command; HOTA, IDF1 and MOTA are computed separately.
+For full sequences or complete test splits, use [`trackers benchmark mcbyteplusplus`](../evaluations/benchmark-runner.md#mcbyte-benchmarks). The [shared configuration and dataset commands](../evaluations/benchmark-runner.md#shared-configuration-for-all-four-datasets) cover SoccerNet, MOT17, DanceTrack and SportsMOT. The command saves MOT results, annotated frame images and per-sequence/pooled FPS for later evaluation. Annotated videos can also be enabled. This is an output-generation command; HOTA, IDF1 and MOTA are computed separately.
 
-See the [API reference](../api/trackers.md#mcbyte_1) for all constructor settings.
+See the [API reference](../api/trackers.md#mcbyte_1) for all constructor settings and the [notebook](https://colab.research.google.com/github/roboflow/trackers/blob/develop/docs/cookbooks/how-to-track-objects-with-mcbyteplusplus-tracker.ipynb) for live and completed videos, including saved masks by default.
+
+## Key parameters
+
+Defaults below describe the **Python constructor**, not automatic activation of every component. The complete reference example explicitly enables masks, selects the sports model, and changes CMC from ORB to sparse optical flow. Full signatures are in the [tracker API](../api/trackers.md#mcbyte_1) and [long-term re-ID API](../api/reid.md).
+
+### Box tracking and camera motion
+
+| Parameter                                 | Default                | Meaning                                                                                                                                                     |
+| :---------------------------------------- | :--------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lost_track_buffer`                       | `30`                   | Missed-frame budget in 30-FPS units. Without timestamps, the effective limit is `int(frame_rate / 30 * lost_track_buffer)`; expiry occurs after that limit. |
+| `frame_rate`                              | `30.0`                 | Reference rate for that budget and Kalman time. It does not change source or playback FPS. With timestamps, expiry uses `lost_track_buffer / 30` seconds.   |
+| `track_activation_threshold`              | `0.7`                  | Minimum confidence to start a new tracklet.                                                                                                                 |
+| `high_conf_det_threshold`                 | `0.6`                  | High-confidence boundary for stage one; scores at or below 0.1 are discarded, and intermediate scores enter stage two.                                      |
+| `minimum_consecutive_frames`              | `2`                    | Successful observations before confirmation. Despite the name, this count is cumulative, not reset by a miss.                                               |
+| `instant_first_frame_activation`          | `True`                 | Immediately confirm eligible tracks created on the first update.                                                                                            |
+| `minimum_iou_threshold_first_assoc`       | `0.1`                  | Stage-one minimum similarity, after detection-confidence fusion and any eligible mask conditioning.                                                         |
+| `minimum_iou_threshold_second_assoc`      | `0.5`                  | Stage-two minimum similarity, without confidence fusion.                                                                                                    |
+| `minimum_iou_threshold_unconfirmed_assoc` | `0.3`                  | Minimum similarity for tentative-track association.                                                                                                         |
+| `state_estimator_class`                   | `XCYCWHStateEstimator` | Centre/size Kalman state.                                                                                                                                   |
+| `iou`                                     | `None`                 | Use standard IoU, or supply another supported similarity implementation.                                                                                    |
+| `enable_cmc` / `enable_conditional_cmc`   | `True` / `True`        | Enable camera motion compensation and validated conditional corrections.                                                                                    |
+| `cmc_method` / `cmc_downscale`            | `"orb"` / `4`          | ORB by default; also `sift`, `sparseOptFlow`, `ecc`. The reference examples use `sparseOptFlow`.                                                            |
+| `cmc_minimum_matches`                     | `12`                   | ORB/SIFT candidate matches before filtering; five must remain afterwards.                                                                                   |
+| `cmc_minimum_scale` / `cmc_maximum_scale` | `0.3` / `3.0`          | Accepted affine column norms.                                                                                                                               |
+
+### Masks
+
+| Parameter                                           | Default         | Meaning                                                                                                  |
+| :-------------------------------------------------- | :-------------- | :------------------------------------------------------------------------------------------------------- |
+| `enable_mask_manager`                               | `False`         | Construct EdgeTAM when explicitly enabled.                                                               |
+| `mask_manager` / `edgetam_config`                   | `None` / `None` | Custom manager, or configuration for automatic EdgeTAM construction; mutually exclusive.                 |
+| `minimum_mask_coverage` / `minimum_mask_fill_ratio` | `0.9` / `0.05`  | Geometric gates for mask evidence.                                                                       |
+| `minimum_mask_creation_frames`                      | `1`             | Eligible consecutive image observations before mask creation; occlusion can still defer it.              |
+| `enable_isolated_mask_matching`                     | `False`         | Allow masks to rescue isolated positive-IoU candidates below the usual stage threshold.                  |
+| `enable_mask_refresh` / `enable_mask_trust_filter`  | `True` / `True` | Refresh poor masks and exclude untrusted ones from association. Neither enables the mask backend itself. |
+| `mask_refresh_coverage_threshold`                   | `0.5`           | Identify displacement when mask coverage against the matched detector box is strictly below this value.  |
+| `mask_refresh_interval`                             | `1`             | Minimum processed-image interval between refreshes.                                                      |
+
+`McBytePlusPlusMaskConfig` configures one EdgeTAM instance used for generation and propagation:
+
+| Setting                                | Default                   | Meaning                                                                                                                                                                                                 |
+| :------------------------------------- | :------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `model_id`                             | `"yonigozlan/EdgeTAM-hf"` | Hugging Face model and processor source.                                                                                                                                                                |
+| `revision`                             | `None`                    | For that default model, resolve to tested commit `c266ce53b3fc00f0f495b583f6a116c4e57f53bb`; for another model, use its default revision. Set a commit explicitly for a custom model's reproducibility. |
+| `device`                               | `"auto"`                  | Inference device; CPU and CUDA are supported, with explicit PyTorch device strings accepted.                                                                                                            |
+| `max_session_frames`                   | `200`                     | Maximum processed images per session, including its initial/transferred image; `None` permits unbounded history and can exhaust memory.                                                                 |
+| `mask_threshold`                       | `0.0`                     | Threshold applied to resized mask logits.                                                                                                                                                               |
+| `mask_creation_bbox_overlap_threshold` | `0.1`                     | Foreground-box overlap fraction that postpones a box prompt for an occluded subject.                                                                                                                    |
+
+### Long-term identity joining
+
+`reid_model=None` keeps re-ID disabled. Selecting a source or encoder enables `LongTermReIDConfig` defaults:
+
+| Configuration field                                                   | Default              | Meaning                                                                                                                        |
+| :-------------------------------------------------------------------- | :------------------- | :----------------------------------------------------------------------------------------------------------------------------- |
+| `minimum_cosine_similarity`                                           | `0.8`                | Minimum similarity for a mutual-best eligible join; larger is stricter.                                                        |
+| `maximum_reconnection_age`                                            | `10`                 | Joining opportunity through this decision age, inclusive, excluding paused steps.                                              |
+| `minimum_feature_samples`                                             | `1`                  | Required successful descriptors on each side, counted once per extraction.                                                     |
+| `minimum_feature_frame_gap`                                           | `5`                  | Minimum processing steps between successful samples.                                                                           |
+| `feature_history_size`                                                | `50`                 | Latest descriptors retained per tracklet for normalized-mean aggregation.                                                      |
+| `minimum_detection_confidence`                                        | `0.6`                | Minimum matched-box confidence for a new descriptor.                                                                           |
+| `minimum_box_width` / `minimum_box_height` / `minimum_box_area`       | `25` / `50` / `1024` | Minimum crop dimensions and area in input-image pixels.                                                                        |
+| `border_margin`                                                       | `4`                  | Crop must lie strictly inside this image margin.                                                                               |
+| `buffer_results`                                                      | `True`               | Retain pending eligible observations for later delivery with final IDs.                                                        |
+| `enable_feature_occlusion_filter` / `pause_reconnection_on_occlusion` | `True` / `True`      | Suppress occluded descriptors and pause the affected pending decision age.                                                     |
+| `feature_occlusion_overlap_threshold`                                 | `0.6`                | Maximum individual foreground-box overlap divided by target area, not IoU.                                                     |
+| `maximum_reconnection_pause_steps`                                    | `None`               | No cap on accumulated pauses per pending tracklet; e.g. `1000` caps extension, `0` keeps filtering without deadline extension. |
+
+The separate tracker settings `enable_reid_camera_motion_pause=True` and `reid_camera_motion_threshold=0.02` control the CMC-triggered pause. See the detailed pause and output rules below before disabling buffering.
 
 ## Optional long-term re-identification
 
@@ -114,7 +354,7 @@ Install the additional model dependency:
 pip install "trackers[edgetam,reid]"
 ```
 
-Select the original McByte++ sports checkpoint explicitly:
+Select the GTA-link sports checkpoint used by the original McByte++ explicitly:
 
 ```python
 from trackers import LongTermReIDConfig, McBytePlusPlusTracker
@@ -126,7 +366,7 @@ tracker = McBytePlusPlusTracker(
 )
 ```
 
-`mcbyteplusplus_sports` is a Trackers model alias. On first use it downloads and verifies the original [GTA-link sports checkpoint](https://github.com/sjc042/gta-link/blob/main/reid_checkpoints/sports_model.pth.tar-60), then creates a cached Roboflow-compatible OSNet x1.0 model. The checkpoint SHA-256 is `8d5b2fd8763db34c2aad69810466adf413f0426d9f8119d322227e0e639c5fbd`. Conversion preserves all 565 inference tensors, excludes only the training classifier, and records provenance and artifact hashes. It uses restricted tensor loading, never an unrestricted pickle fallback. Cached files live under `$XDG_CACHE_HOME/trackers/reid` or `~/.cache/trackers/reid`.
+`mcbyteplusplus_sports` is a Trackers model alias. On first use it downloads and verifies the originally used [GTA-link sports checkpoint](https://github.com/sjc042/gta-link/blob/main/reid_checkpoints/sports_model.pth.tar-60), then creates a cached Roboflow-compatible OSNet x1.0 model. The checkpoint SHA-256 is `8d5b2fd8763db34c2aad69810466adf413f0426d9f8119d322227e0e639c5fbd`. Conversion preserves all 565 inference tensors, excludes only the training classifier, and records provenance and artifact hashes. It uses restricted tensor loading, never an unrestricted pickle fallback. Cached files live under `$XDG_CACHE_HOME/trackers/reid` or `~/.cache/trackers/reid`.
 
 The `reid` dependency is pinned to `0.1.0`. To prepare an already downloaded checkpoint, choose a cache directory, or select an explicit inference device:
 
@@ -147,6 +387,8 @@ Other Roboflow model sources or injected `ReIDEncoder` implementations are suppo
 **Scores obtained with Roboflow-trained re-ID models have only an indicative character.** They illustrate the potential of McByte++ with models adapted to particular data. Custom models may benefit from validation and adjustment of the joining threshold.
 
 ### Joining policy
+
+**Historical buffering** stores eligible detection observations while their public identity is pending (`-1` in the live output). When the tracklet reconnects to an earlier identity or receives a new ID, those stored observations become available with their original frame references and final IDs. Images and masks are not stored in this buffer. See [live and historical output](#live-and-historical-output) for collecting the records.
 
 The policy follows the [original McByte++ implementation](https://github.com/tstanczyk95/McBytePlusPlus/blob/be1bbc03f18e33e93e0a359bbcbfdfc4dc4ab6b9/yolox/tracker/mcbyteplusplus_tracker__with_reid.py):
 
@@ -244,7 +486,7 @@ To retain only the strong-camera-motion policy, disable the two occlusion option
 | `data["tracklet_id"]`  | Internal tracklet/mask owner; ordinary unassigned rows have `-1`.         |
 | `data["reid_pending"]` | True only for output-eligible observations awaiting an identity decision. |
 
-Visualize current output directly, including `-1` if desired. For MOT text output, write only nonnegative IDs. Historical buffering defaults to enabled when re-ID is enabled. `pop_finalized_results()` adds previously pending observations with their resolved IDs; it does not repeat current observations that `update()` already returned with final IDs.
+Visualize current output directly, including `-1` if desired. For MOT text output, write only nonnegative IDs. [Historical buffering](#joining-policy), which retains pending detection observations until their IDs resolve, defaults to enabled when re-ID is enabled. `pop_finalized_results()` adds previously pending observations with their resolved IDs; it does not repeat current observations that `update()` already returned with final IDs.
 
 For an application's frame loop, the collection pattern is:
 
@@ -288,6 +530,22 @@ For complete text output, keep buffering enabled, especially with either of the 
 
 ### Command-line examples
 
+For a video and a supported detection model, the generic command handles current rows, historical rows and the final flush automatically:
+
+```bash
+pip install "trackers[detection,edgetam,reid]"
+trackers track \
+    --source input.mp4 \
+    --tracker.name mcbyteplusplus \
+    --tracker.enable_mask_manager true \
+    --tracker.cmc_method sparseOptFlow \
+    --reid.model mcbyteplusplus_sports \
+    --output.video live.mp4 \
+    --output.mot_results results.txt
+```
+
+This command uses its default detector; use `--detection.model` for another supported model or `--detection.mot_file` for precomputed MOT-format detections. The video shows current identities, including pending `-1` labels; the text output includes finalized history. The [notebook](https://colab.research.google.com/github/roboflow/trackers/blob/develop/docs/cookbooks/how-to-track-objects-with-mcbyteplusplus-tracker.ipynb) shows how to render that completed history on the original images. See [Track Objects](../guides/track.md) for detector and output options.
+
 From a checkout, this runs a short CPU inspection with the original sports encoder:
 
 ```bash
@@ -302,3 +560,11 @@ trackers inspect mcbyteplusplus \
 ```
 
 Inspection, benchmarking and `trackers track --tracker.name mcbyteplusplus` accept `--reid.model` and `--reid.device`. McByte++ requires an explicit model selection. Joining settings use `--tracker.reid_joining_config.*`, for example `--tracker.reid_joining_config.buffer_results false` or `--tracker.reid_joining_config.pause_reconnection_on_occlusion false`. Existing configurations remain re-ID-disabled until a model is selected. Inspection and benchmark run metadata record the selected model and joining settings; visualizations show public identity separately from internal mask ownership.
+
+## References
+
+- [Original McByte++ paper](https://arxiv.org/abs/2608.15688) and [implementation](https://github.com/tstanczyk95/McBytePlusPlus): sports tracking and long-term joining policy.
+- [McByte](https://arxiv.org/abs/2506.01373): mask-conditioned association; see also the [McByte guide](mcbyte.md).
+- [EdgeTAM](https://github.com/facebookresearch/EdgeTAM) and [the Hugging Face backend](https://huggingface.co/yonigozlan/EdgeTAM-hf): mask model and streaming implementation used here.
+- [GTA-link sports checkpoint](https://github.com/sjc042/gta-link/blob/main/reid_checkpoints/sports_model.pth.tar-60): original sports appearance encoder.
+- [Roboflow Re-ID loading guide](https://reid.roboflow.com/guides/loading/): alternative pretrained models and exported custom encoders.
