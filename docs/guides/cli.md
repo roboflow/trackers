@@ -12,7 +12,7 @@ Every command the `trackers` CLI exposes, in one table, plus the full flag refer
 - Every top-level command and subcommand the CLI exposes
 - Where each command's detailed guide and flag table lives
 - The flag reference for `trackers inspect sam` / `cutie` / `edgetam` / `mask-manager` / `mcbyte` / `mcbyteplusplus`
-- The [EdgeTAM inspection workflow](inspect.md#inspect-edgetam) and its built-in `trackers inspect edgetam --help` reference
+- The EdgeTAM inspection workflow and its built-in `trackers inspect edgetam --help` reference
 
 ---
 
@@ -97,7 +97,7 @@ pip install trackers
     <tr>
       <td><code>trackers benchmark mcbyteplusplus</code></td>
       <td>Run McByte++ on SoccerNet oracle or MOT17/DanceTrack/SportsMOT YOLOX detections; save MOT results, selected annotated frames and FPS measurements.</td>
-      <td><a href="../../evaluations/benchmark-runner/#mcbyte-on-soccernet">McByte++ benchmark guide</a></td>
+      <td><a href="../../evaluations/benchmark-runner/#mcbyte-benchmarks">McByte++ benchmark guide</a></td>
     </tr>
   </tbody>
 </table>

@@ -91,6 +91,12 @@ These short forms are **CLI aliases only**. The Python constructor keywords are 
 
 Note this differs from `trackers inspect mcbyte`, whose own comparison-only `--mask.*` group is a peer of `--sequence.*` and `--cmc.*` rather than nested under a tracker selector — see the [Inspect the Mask Pipeline guide](inspect.md).
 
+### mcbyteplusplus mask settings
+
+`mcbyteplusplus` follows the same CLI naming rule: its Python `edgetam_config` argument appears as `--tracker.edgetam.*` in `trackers track`, for example `--tracker.edgetam.device cpu`. Use `trackers track --tracker.edgetam.help` for the available fields. This is a Python-to-CLI naming convention, not a change to the Python keyword or an old McByte++ option that users need to migrate.
+
+The dedicated `trackers inspect mcbyteplusplus` and `trackers benchmark mcbyteplusplus` commands instead use a top-level `--edgetam.*` group. Their configuration files are specific to those commands; do not copy the nested `track --tracker.edgetam.*` paths into them. See the [McByte++ inspection guide](inspect.md#inspect-mcbyte-with-oracle-detections) and [benchmark guide](../evaluations/benchmark-runner.md#mcbyte-benchmarks).
+
 ## Hyphens and underscores
 
 Interchangeable in every option name, on every command, without a warning. Only the name is rewritten: each `-` after the leading `--` becomes `_`, and values are left alone, so `--detection.model rfdetr-base` and `--source my-dir/clip.mp4` keep their hyphens. This covers dotted paths and negations alike — `--show.no-ids`, `--tracker.min-iou-threshold` and `--no-display` all reach the parser as their underscore spellings. The canonical documentation spelling uses underscores.
