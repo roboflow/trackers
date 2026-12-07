@@ -9,6 +9,8 @@ BoT-SORT can fuse appearance embeddings with IoU during association. Embeddings 
 
 McByte++ uses the same encoder interface for a separate optional long-term joining policy. Its terminated-identity gallery, mutual-best matching and historical output contract are described in the [McByte++ guide](../trackers/mcbyteplusplus.md#optional-long-term-re-identification). With a model selected, McByte++ defaults to pausing new re-ID feature extraction during strong estimated camera motion and subject occlusion, with corresponding pending identity deadline extensions and historical buffering. The BoT-SORT fusion settings and results below do not describe that policy; McByte++ requires an explicit model selection on the CLI.
 
+See the [McByte++ re-ID models and joining thresholds](../evaluations/mcbyteplusplus.md) for all four datasets with the original sports encoder and dataset-trained alternatives. **The scores based on the Roboflow-trained models have only an indicative character.** McByte++ retains a common minimum cosine similarity of 0.8; a custom encoder may benefit from threshold validation. Its long-term similarity threshold is distinct from the BoT-SORT appearance-distance gates below. The [McByte++ notebook](https://colab.research.google.com/github/roboflow/trackers/blob/develop/docs/cookbooks/how-to-track-objects-with-mcbyteplusplus-tracker.ipynb) shows direct tracker calls and optional model selection.
+
 **What you'll learn:**
 
 - How to enable appearance association on BoT-SORT

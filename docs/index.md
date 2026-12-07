@@ -1,7 +1,7 @@
 ---
 title: Object Tracking in Python
 comments: false
-description: Get started with Roboflow Trackers — install SORT, ByteTrack, OC-SORT, C-BIoU, BoT-SORT, and McByte, run your first tracking pipeline, and evaluate results with HOTA, IDF1, and MOTA metrics.
+description: Get started with Roboflow Trackers — install SORT, ByteTrack, OC-SORT, C-BIoU, BoT-SORT, McByte, and McByte++, run your first tracking pipeline, and evaluate results with HOTA, IDF1, and MOTA metrics.
 ---
 
 <div align="center">
@@ -10,9 +10,9 @@ description: Get started with Roboflow Trackers — install SORT, ByteTrack, OC-
 
 </div>
 
-<!-- BENCH-XREF copy-of: [docs/evaluations/results.md](evaluations/results.md) mot17-default table, McByte HOTA cell. Update results.md first, then mirror here. -->
+<!-- BENCH-XREF copy-of: [docs/evaluations/results.md](evaluations/results.md) sportsmot-default table, McByte++ HOTA cell. Update results.md first, then mirror here. -->
 
-Roboflow Trackers achieves 64.1 HOTA on MOT17 with McByte, benchmarked across four standard datasets, with ByteTrack and OC-SORT as zero-extra-dependency defaults. Apache 2.0, Python 3.10+.
+Roboflow Trackers achieves **79.8 HOTA on SportsMOT with McByte++**, with benchmarks across four standard datasets. SORT, ByteTrack, OC-SORT, C-BIoU and BoT-SORT without re-ID work with the base installation; they need no optional neural-model dependencies. Apache 2.0, Python 3.10+.
 
 Current release: v2.7.0 — see the [changelog](changelog.md) for release history.
 
@@ -119,9 +119,9 @@ For the full evaluation workflow, see the [evaluation guide](evaluations/evaluat
 
 ## Algorithms
 
-Clean, modular implementations of leading trackers. All HOTA scores use default parameters.
+Clean, modular implementations of leading trackers. HOTA scores use the configurations described below, including explicit mask and re-ID setup for McByte++.
 
-<!-- BENCH-XREF copy-of: [docs/evaluations/results.md](evaluations/results.md) mot17/sportsmot/soccernet/dancetrack-default tables, HOTA column only, SORT/ByteTrack/OC-SORT/C-BIoU/BoT-SORT/BoT-SORT + ReID/McByte rows; the BoT-SORT + ReID footnote also copies the Tuned ReID HOTA of all four Tuned tables. Also duplicated in [README.md](../README.md)'s Algorithms table. Update results.md first, then mirror both copies. -->
+<!-- BENCH-XREF copy-of: [docs/evaluations/results.md](evaluations/results.md) mot17/sportsmot/soccernet/dancetrack-default tables, HOTA column only, SORT/ByteTrack/OC-SORT/C-BIoU/BoT-SORT/BoT-SORT + ReID/McByte/McByte++ rows; the BoT-SORT + ReID footnote also copies the Tuned ReID HOTA of all four Tuned tables. Also duplicated in [README.md](../README.md)'s Algorithms table. Update results.md first, then mirror both copies. -->
 
 |                   Algorithm                   |                                Description                                | MOT17 HOTA | SportsMOT HOTA | SoccerNet HOTA | DanceTrack HOTA |
 | :-------------------------------------------: | :-----------------------------------------------------------------------: | :--------: | :------------: | :------------: | :-------------: |
@@ -131,13 +131,16 @@ Clean, modular implementations of leading trackers. All HOTA scores use default 
 |  [C-BIoU](https://arxiv.org/abs/2211.14317)   |       Cascaded buffered IoU matching for fast or irregular motion.        |    63.0    |      73.1      |      82.6      |      56.7       |
 | [BoT-SORT](https://arxiv.org/abs/2206.14651)  |                        Camera motion compensation.                        |    63.7    |      73.8      |      84.5      |      57.8       |
 |       [BoT-SORT + ReID](guides/reid.md)       |    Appearance embeddings fused with motion, for harder association.\*     |    63.9    |      75.5      |      84.3      |      57.0       |
-|         [McByte](trackers/mcbyte.md)          | Mask-conditioned tracking — adds propagated SAM/Cutie masks as a cue.\*\* |  **64.1**  |    **76.5**    |    **85.0**    |    **67.2**     |
+|         [McByte](trackers/mcbyte.md)          | Mask-conditioned tracking — adds propagated SAM/Cutie masks as a cue.\*\* |  **64.1**  |      76.5      |      85.0      |    **67.2**     |
+|    [McByte++](trackers/mcbyteplusplus.md)     |   EdgeTAM masks, conditional CMC, and long-term identity joining.\*\*\*   |    61.5    |    **79.8**    |    **87.2**    |      66.7       |
 
 !!! note
 
     \*BoT-SORT + ReID is listed with library default parameters and the default encoder `fastreid_mot17_sbs50` (BoT-SORT's own ReID model, trained on MOT17) on all four datasets. At its best tuned configuration on each dataset, it reaches 64.6 (MOT17), 77.8 (SportsMOT), 88.4 (SoccerNet) and 60.8 (DanceTrack) HOTA on the test sets, above BoT-SORT without ReID on all four. See the [ReID guide](guides/reid.md).
 
-    \*\*McByte needs optional heavyweight deps (`torch`, SAM, Cutie) not installed by default. It tops HOTA on all four benchmarks above. See the [McByte docs](trackers/mcbyte.md) for setup.
+    \*\*McByte needs optional heavyweight deps (`torch`, SAM, Cutie) not installed by default. It has the highest HOTA on MOT17 and DanceTrack in this comparison. See the [McByte docs](trackers/mcbyte.md) for setup.
+
+    \*\*\*McByte++ as reported here uses the GTA-link sports re-ID model used by the original McByte++ at similarity 0.8, EdgeTAM masks with refreshing/exclusion, conditional sparse optical flow at downscale 4, historical buffering, and both pauses for re-ID feature extraction and pending identity decisions (camera motion and subject occlusion). In Python, explicitly enable masks with `enable_mask_manager=True`, select `reid_model="mcbyteplusplus_sports"`, and set `cmc_method="sparseOptFlow"`. CMC is already enabled by default with ORB; mask refreshing/exclusion, re-ID buffering and the two pause policies use their defaults once the relevant components are enabled. See the [McByte++ guide](trackers/mcbyteplusplus.md) for the details.
 
 For detailed benchmarks and tuned configurations, see the [tracker comparison](evaluations/results.md).
 
@@ -212,6 +215,16 @@ Try trackers in your browser with our [Hugging Face Playground](https://huggingf
 
     [:simple-googlecolab: Run Google Colab](https://colab.research.google.com/github/roboflow/trackers/blob/develop/docs/cookbooks/how-to-track-objects-with-mcbyte-tracker.ipynb)
 
+- **Long-Term Sports Tracking with McByte++**
+
+    ---
+
+    <a href="https://colab.research.google.com/github/roboflow/trackers/blob/develop/docs/cookbooks/how-to-track-objects-with-mcbyteplusplus-tracker.ipynb"><img src="assets/mcbyteplusplus/soccernet-original-poster.webp" alt="McByte++ long-term soccer tracking notebook preview" width="1280" height="720" loading="lazy" decoding="async"></a>
+
+    Track soccer players using the McByte++ tracker with EdgeTAM and keep their long-term IDs with a selected re-ID model.
+
+    [:simple-googlecolab: Run Google Colab](https://colab.research.google.com/github/roboflow/trackers/blob/develop/docs/cookbooks/how-to-track-objects-with-mcbyteplusplus-tracker.ipynb)
+
 - **How to Track Objects on a Moving Camera with BoT-SORT**
 
     ---
@@ -252,9 +265,9 @@ Object detection finds and classifies objects in a single image frame. Multi-obj
 
 **Which tracker should I use?**
 
-<!-- BENCH-XREF derived-claim: "McByte leads HOTA on every benchmark at default parameters" depends on McByte being the bolded HOTA best in ALL FOUR [docs/evaluations/results.md](evaluations/results.md) Default tables (mot17/sportsmot/soccernet/dancetrack). If any Default table's HOTA leader changes, re-verify this sentence. -->
+<!-- BENCH-XREF derived-claim: verify McByte leads MOT17/DanceTrack and McByte++ leads SportsMOT/SoccerNet against the Default tables in evaluations/results.md whenever these scores change. -->
 
-Start with ByteTrack — it's the default, has no extra dependencies, handles variable-confidence detectors well, and runs at real time latency. For the highest accuracy, McByte leads HOTA on every benchmark at default parameters but requires optional SAM/Cutie mask dependencies; BoT-SORT is the best lightweight option when camera motion is significant. Use SORT if speed or device constraints require the lightest possible tracker. See the [tracker comparison](evaluations/results.md) for benchmark scores.
+Start with ByteTrack — it's the default, has no extra dependencies, handles variable-confidence detectors well, and runs at real time latency. For the highest accuracy, McByte leads HOTA on MOT17 and DanceTrack in the reference comparison, while McByte++ with long-term re-ID leads on SportsMOT and SoccerNet. Both require optional model dependencies; BoT-SORT is the best lightweight option when camera motion is significant. Use SORT if speed or device constraints require the lightest possible tracker. See the [tracker comparison](evaluations/results.md) for benchmark scores.
 
 **Do I need a specific detector?**
 

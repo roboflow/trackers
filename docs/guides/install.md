@@ -130,7 +130,7 @@ The `mask` extra installs `torch`, `torchvision`, `rf-segment-anything`, and `rf
 
 ### EdgeTAM
 
-The `edgetam` extra installs `torch`, `torchvision`, `timm`, and `transformers`, enabling EdgeTAM mask creation and propagation through the shared mask interfaces and `trackers inspect edgetam` — see the [EdgeTAM inspection guide](inspect.md#inspect-edgetam).
+The `edgetam` extra installs `torch`, `torchvision`, `timm`, and `transformers`, enabling lightweight EdgeTAM mask creation and propagation through the shared mask interfaces and `trackers inspect edgetam` — see the [EdgeTAM inspection guide](inspect.md#inspect-edgetam).
 
 === "pip"
 
@@ -144,7 +144,9 @@ The `edgetam` extra installs `torch`, `torchvision`, `timm`, and `transformers`,
     uv pip install "trackers[edgetam]"
     ```
 
-To inspect both EdgeTAM and SAM/Cutie, install `trackers[edgetam,mask]`. In a local checkout, use `uv sync --extra edgetam --extra mask --group dev`. The default model revision is pinned and inference uses fp32. Automatic device selection uses CUDA when available, otherwise CPU; pass an explicit device to override it.
+To inspect both EdgeTAM and SAM/Cutie, install `trackers[edgetam,mask]`. In a local checkout, use `uv sync --extra edgetam --extra mask --group dev`. The default model revision is pinned and inference uses 32-bit floating-point precision (FP32). Automatic device selection uses CUDA when available, otherwise CPU; pass an explicit device to override it.
+
+For McByte++ with both EdgeTAM masks and long-term re-ID, install `trackers[edgetam,reid]`. In a checkout, use `pip install -e ".[edgetam,reid]"`. The [McByte++ guide](../trackers/mcbyteplusplus.md#python-usage) shows the required opt-in arguments; installing extras alone does not enable masks or re-ID. Its [notebook](https://colab.research.google.com/github/roboflow/trackers/blob/develop/docs/cookbooks/how-to-track-objects-with-mcbyteplusplus-tracker.ipynb) installs the exact source revision used by the example, plus the optional PyAV dependency for creating demonstration videos. This also lets you run it when your installed release does not yet include McByte++.
 
 ---
 

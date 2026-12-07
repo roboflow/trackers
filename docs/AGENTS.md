@@ -48,33 +48,40 @@ BoT-SORT row (mot17/sportsmot/soccernet/dancetrack):
   -> [../README.md](../README.md)                              (Algorithms table, HOTA column only)
   -> [trackers/mcbyte.md](trackers/mcbyte.md)                  (BoT-SORT baseline row, matching benchmark tab, full row)
 
-C-BIoU row (mot17/sportsmot/soccernet/dancetrack — the only tracker doc with a DanceTrack row):
+C-BIoU row (mot17/sportsmot/soccernet/dancetrack):
   -> [trackers/cbiou.md](trackers/cbiou.md)                    (table, full row, all 4 benchmarks)
   -> [index.md](index.md)                                      (Algorithms table, HOTA column only)
   -> [../README.md](../README.md)                              (Algorithms table, HOTA column only)
 
 McByte row (mot17/sportsmot/soccernet/dancetrack):
   -> [trackers/mcbyte.md](trackers/mcbyte.md)                  (McByte row, matching benchmark tab, full row)
-  -> [index.md](index.md)                                      (Algorithms table, HOTA column only; FAQ "Which tracker should I use?" answer: "McByte leads every benchmark in our evaluation")
+  -> [index.md](index.md)                                      (Algorithms table, HOTA column only; FAQ "Which tracker should I use?" answer, distinguishing McByte and McByte++ by dataset)
   -> [../README.md](../README.md)                              (Algorithms table, HOTA column only; includes C-BIoU row too)
-     — the index.md FAQ claim above is TRUE only while McByte is bolded-best in all 4 Default tables. Re-verify, don't assume.
+     — re-verify the index.md FAQ claim against each Default table; do not assume one tracker leads every dataset.
 
 BoT-SORT + ReID row (mot17/sportsmot/soccernet/dancetrack; Default = `fastreid_mot17_sbs50` at library defaults):
   -> [index.md](index.md)                                      (Algorithms table, HOTA column only)
   -> [../README.md](../README.md)                              (Algorithms table, HOTA column only)
   -> [guides/reid.md](guides/reid.md) is where the Tuned ReID rows come FROM, see Canonical tables above.
 
+McByte++ original-sports-model row (mot17/sportsmot/soccernet/dancetrack, explicit full reference configuration):
+  -> [trackers/mcbyteplusplus.md](trackers/mcbyteplusplus.md) (all Default tracker rows, full metrics)
+  -> [evaluations/mcbyteplusplus.md](evaluations/mcbyteplusplus.md) (original-model rows, greater precision; other rows are supplementary)
+  -> [index.md](index.md), [../README.md](../README.md) (HOTA only; index.md headline also uses SportsMOT HOTA)
+  McByte++ uses masks, conditional sparseOptFlow and re-ID explicitly; distinguish this reference from its bare constructor.
+  The current HOTA leaders are McByte on MOT17/DanceTrack and McByte++ on SportsMOT/SoccerNet; verify derived claims.
+
 ## Structural asymmetries (intentional — do not "fix" by adding rows)
 - docs/trackers/{sort,bytetrack,ocsort,botsort}.md tables cover MOT17/SportsMOT/SoccerNet only, no DanceTrack row.
-- docs/trackers/cbiou.md is the only individual-tracker doc with a DanceTrack row.
-- docs/index.md and README.md Algorithms tables have the same 7 rows, in the same order as the results.md tables:
-  SORT/ByteTrack/OC-SORT/C-BIoU/BoT-SORT/BoT-SORT + ReID/McByte.
+- docs/trackers/{cbiou,mcbyte,mcbyteplusplus}.md include DanceTrack; other individual-tracker pages retain their existing narrower scope.
+- docs/index.md and README.md Algorithms tables have the same 8 rows, in the same order as the results.md tables:
+  SORT/ByteTrack/OC-SORT/C-BIoU/BoT-SORT/BoT-SORT + ReID/McByte/McByte++.
 - The root AGENTS.md carries NO benchmark table — it links to evaluations/results.md. That is deliberate;
   don't add a table back (it replaced .github/copilot-instructions.md, deleted 2026-08-12, which had one).
 - docs/trackers/mcbyte.md reports McByte vs a BoT-SORT baseline only (not vs SORT/ByteTrack/OC-SORT/C-BIoU).
 
 ## Derived prose claims (not raw copies, but stale if the tables move)
-- [index.md](index.md) FAQ: "McByte leads every benchmark in our evaluation" (needs McByte = best in all 4 Default tables)
+- [index.md](index.md) FAQ and README footnotes: dataset-specific McByte/McByte++ HOTA leadership must match the Default tables.
 - [evaluations/results.md](evaluations/results.md) "When to Use Each Tracker" section: multiple leader/ranking claims
   ("C-BIoU ... leads on SoccerNet when tuned", "McByte improves HOTA and IDF1 on all four datasets", etc.)
   sourced from the Default+Tuned tables above it on the same page.
