@@ -26,7 +26,6 @@ from typing import Any
 _SOURCE_URL = "https://raw.githubusercontent.com/sjc042/gta-link/main/reid_checkpoints/sports_model.pth.tar-60"
 _SOURCE_SHA256 = "8d5b2fd8763db34c2aad69810466adf413f0426d9f8119d322227e0e639c5fbd"
 _SOURCE_SIZE = 30_393_613
-_REID_VERSION = "0.1.0"
 _INFERENCE_TENSOR_COUNT = 565
 _EXCLUDED_KEYS = ("classifier.bias", "classifier.weight")
 _PREPROCESSING = {
@@ -101,8 +100,8 @@ def _verify_cache(directory: Path) -> None:
         if any(provenance.get(key) != value for key, value in _model_provenance().items()):
             raise ValueError("source or conversion provenance does not match")
         packages = provenance.get("packages")
-        if not isinstance(packages, dict) or packages.get("reid") != _REID_VERSION:
-            raise ValueError("conversion package version does not match")
+        if not isinstance(packages, dict) or not isinstance(packages.get("reid"), str) or not packages["reid"]:
+            raise ValueError("conversion package version is missing")
         for filename, key in (("weights.safetensors", "converted_sha256"), ("reid_config.json", "config_sha256")):
             if _sha256(directory / filename) != provenance.get(key):
                 raise ValueError(f"{filename} SHA256 mismatch")
@@ -113,20 +112,16 @@ def _verify_cache(directory: Path) -> None:
 
 
 def _convert_checkpoint(data: bytes | None, directory: Path) -> None:
-    """Safely convert verified tensors using the supported ReID package version."""
+    """Safely convert verified tensors through ReID's public saved-model API."""
     try:
         import numpy as np
         import torch
         from numpy._core.multiarray import scalar as numpy_scalar
         from reid import ReIDModel
-        from reid.preprocessing import ReIDPreprocessing
-        from safetensors.torch import load_file
+        from safetensors.torch import load_file, save_file
     except ImportError as exc:
         raise ImportError("Sports ReID preparation requires the optional extra: pip install 'trackers[reid]'.") from exc
 
-    reid_version = importlib.metadata.version("reid")
-    if reid_version != _REID_VERSION:
-        raise ValueError(f"Sports conversion requires reid=={_REID_VERSION}; found {reid_version}.")
     if data is None:
         data = _download_checkpoint()
 
@@ -155,10 +150,14 @@ def _convert_checkpoint(data: bytes | None, directory: Path) -> None:
     if not all(key in weights for key in _EXCLUDED_KEYS):
         raise ValueError("Sports checkpoint is missing the expected classifier tensors.")
     inference = {key: value for key, value in weights.items() if key not in _EXCLUDED_KEYS}
-    model = ReIDModel("osnet_x1_0", preprocessing=ReIDPreprocessing.from_dict(_PREPROCESSING), device="cpu")
-    # ReID 0.1.0 has no public tensor-state import API; this narrow, version-checked
-    # conversion uses its backbone once and publishes its supported save format.
-    model._backbone.load_state_dict(inference, strict=True)
+    # Stage the documented model format, then verify a public load/save round trip
+    # before publishing the cache. No private backbone attributes are needed.
+    directory.mkdir()
+    save_file(inference, str(directory / "weights.safetensors"))
+    (directory / "reid_config.json").write_text(
+        json.dumps({"architecture": "osnet_x1_0", "preprocessing": _PREPROCESSING})
+    )
+    model = ReIDModel.from_pretrained(str(directory), device="cpu")
     model.save(str(directory))
     converted = load_file(str(directory / "weights.safetensors"), device="cpu")
     if converted.keys() != inference.keys():
@@ -186,9 +185,13 @@ def prepare_sports_reid_model(checkpoint: str | Path | None = None, *, cache_dir
     tensors and RGB preprocessing at 256 pixels high and 128 pixels wide are
     preserved in a model directory containing ``weights.safetensors``,
     ``reid_config.json`` and provenance.
-    Conversion requires ``trackers[reid]`` with ``reid==0.1.0`` and uses CPU
-    without changing thread or precision settings. A valid cache needs no
-    optional imports or network access.
+    Conversion requires ``trackers[reid]`` with ``reid>=0.1.0`` and PyTorch
+    ``2.5.0+``. It uses the public saved-model API on CPU without changing
+    thread or precision settings. Caches are validated by their source,
+    format, preprocessing and file hashes; the conversion package version
+    is recorded for provenance. A valid cache, including one prepared by
+    the previous version-pinned converter, needs no optional imports or
+    network access.
 
     Args:
         checkpoint: Local original checkpoint. If omitted and no prepared cache
@@ -202,7 +205,7 @@ def prepare_sports_reid_model(checkpoint: str | Path | None = None, *, cache_dir
         ``reid_model`` or as ``source`` to ``ReIDModel.from_pretrained``.
 
     Raises:
-        ValueError: If the checkpoint, conversion, package version or cache
+        ValueError: If the checkpoint, conversion or cache
             fails verification. A corrupt cache must be removed explicitly.
         ImportError: If the optional conversion dependencies are unavailable.
         OSError: If local files cannot be read or written.
@@ -218,10 +221,14 @@ def prepare_sports_reid_model(checkpoint: str | Path | None = None, *, cache_dir
     else:
         root = Path(cache_dir)
     root = root.expanduser().resolve()
-    directory = root / f"sports-osnet-{_SOURCE_SHA256[:12]}-reid-{_REID_VERSION}-v1"
-    if directory.exists():
-        _verify_cache(directory)
-        return directory
+    directory = root / f"sports-osnet-{_SOURCE_SHA256[:12]}-v1"
+    # Reuse verified caches from the original converter without requiring a
+    # download or tying future conversions to its ReID package version.
+    legacy = root / f"sports-osnet-{_SOURCE_SHA256[:12]}-reid-0.1.0-v1"
+    for cached in (directory, legacy):
+        if cached.exists():
+            _verify_cache(cached)
+            return cached
 
     root.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".sports-", dir=root) as temporary:
