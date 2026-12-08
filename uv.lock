@@ -4626,6 +4626,7 @@ mask = [
 reid = [
     { name = "matplotlib" },
     { name = "reid" },
+    { name = "torch" },
 ]
 tune = [
     { name = "optuna" },
@@ -4669,7 +4670,7 @@ requires-dist = [
     { name = "opencv-python", specifier = ">=4.8.0" },
     { name = "optuna", marker = "extra == 'tune'", specifier = ">=3.0.0" },
     { name = "pydeprecate", specifier = ">=0.12.0" },
-    { name = "reid", marker = "extra == 'reid'", specifier = "==0.1.0" },
+    { name = "reid", marker = "extra == 'reid'", specifier = ">=0.1.0" },
     { name = "requests", specifier = ">=2.28.0" },
     { name = "rf-cutie", extras = ["inference"], marker = "extra == 'mask'", specifier = ">=1.0.0" },
     { name = "rf-segment-anything", marker = "extra == 'mask'", specifier = ">=1.0" },
@@ -4679,6 +4680,7 @@ requires-dist = [
     { name = "timm", marker = "extra == 'edgetam'", specifier = ">=1.0,<2" },
     { name = "torch", marker = "extra == 'edgetam'" },
     { name = "torch", marker = "extra == 'mask'" },
+    { name = "torch", marker = "extra == 'reid'", specifier = ">=2.5.0" },
     { name = "torchvision", marker = "extra == 'edgetam'" },
     { name = "torchvision", marker = "extra == 'mask'" },
     { name = "transformers", marker = "extra == 'edgetam'", specifier = ">=5.15.0,<5.18.0" },

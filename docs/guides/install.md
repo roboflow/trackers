@@ -72,7 +72,7 @@ The `detection` extra installs `inference-models`, enabling the CLI to run detec
 
 ### ReID (appearance and long-term joining)
 
-The `reid` extra installs the standalone [`reid`](https://github.com/roboflow/re-ID) package, which brings PyTorch, timm, Hugging Face Hub, safetensors, Pillow, and gdown for ReID model loading (OSNet, FastReID SBS, and `timm:` backbones). Trackers uses it for BoT-SORT appearance association and optional McByte++ long-term identity joining. The package is pinned to `reid==0.1.0`.
+The `reid` extra installs the standalone [`reid`](https://github.com/roboflow/re-ID) package, which brings PyTorch, timm, Hugging Face Hub, safetensors, Pillow, and gdown for ReID model loading (OSNet, FastReID SBS, and `timm:` backbones). Trackers uses it for BoT-SORT appearance association and optional McByte++ long-term identity joining. This extra requires `reid>=0.1.0` and PyTorch `2.5.0+` so the original McByte++ sports checkpoint can be loaded with `torch.serialization.safe_globals` while retaining `weights_only=True`. Sports-model preparation uses re-ID's public saved-model API and verifies the inference tensors and preprocessing before caching them; existing verified caches remain reusable after package upgrades.
 
 === "pip"
 
