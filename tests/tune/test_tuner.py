@@ -300,6 +300,27 @@ class TestTunerInit:
 
         assert tuner._sequences == ["seq1", "seq2"]
 
+    @pytest.mark.parametrize(
+        "content",
+        [
+            pytest.param("  # note\nseq1\nseq2\n", id="space-top"),
+            pytest.param("seq1\n  # note\nseq2\n", id="space-between"),
+            pytest.param("\t# note\nseq1\nseq2\n", id="tab-top"),
+            pytest.param("seq1\n\t# note\nseq2\n", id="tab-between"),
+        ],
+    )
+    def test_seqmap_skips_indented_comments(self, tmp_path: Path, content: str) -> None:
+        """An indented comment line is a comment, not a sequence name."""
+        gt_dir, det_dir = _setup_dirs(tmp_path)
+        (gt_dir / "seq2.txt").write_text(_MOT_LINE)
+        (det_dir / "seq2.txt").write_text(_MOT_LINE)
+        seqmap = tmp_path / "seqmap.txt"
+        seqmap.write_text(content)
+
+        tuner = Tuner("bytetrack", gt_dir, det_dir, seqmap=seqmap)
+
+        assert tuner._sequences == ["seq1", "seq2"]
+
     def test_hidden_detection_files_are_skipped(self, tmp_path: Path) -> None:
         """Skip hidden metadata and hidden sequences even when ground truth exists."""
         gt_dir, det_dir = _setup_dirs(tmp_path)
