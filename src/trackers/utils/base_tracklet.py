@@ -11,6 +11,7 @@ from collections.abc import Sequence
 
 import numpy as np
 
+from trackers.utils.motion_models import _NOMINAL_FRAME_STEP_TOLERANCE_SECONDS
 from trackers.utils.predict_timing import FIXED_RATE_TIMING, PredictTiming
 from trackers.utils.state_representations import BaseStateEstimator
 
@@ -104,6 +105,11 @@ class BaseTracklet(ABC):
         the check uses ``tracklet.time_since_update_seconds``; otherwise it
         falls back to the frame count ``tracklet.time_since_update``.
 
+        The seconds check allows the same clock error as the near-nominal Kalman
+        step. Elapsed seconds are differences of clock readings, so a gap equal to
+        the budget lands a hair either side of it, and without the slack a track
+        at steady FPS is dropped one frame early for some budgets and not others.
+
         Args:
             tracklet: The tracklet to evaluate.
             maximum_frames_without_update: Maximum number of frames a track may
@@ -117,7 +123,10 @@ class BaseTracklet(ABC):
             it should be pruned.
         """
         if maximum_time_without_update is not None:
-            return tracklet.time_since_update_seconds <= maximum_time_without_update
+            return (
+                tracklet.time_since_update_seconds
+                <= maximum_time_without_update + _NOMINAL_FRAME_STEP_TOLERANCE_SECONDS
+            )
         return tracklet.time_since_update <= maximum_frames_without_update
 
     @abstractmethod
