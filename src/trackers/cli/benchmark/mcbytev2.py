@@ -37,28 +37,28 @@ from rich.console import Console
 from rich.progress import BarColumn, MofNCompleteColumn, Progress, TextColumn, TimeElapsedColumn, TimeRemainingColumn
 
 from trackers.cli._detections import DetectionFileFormat, build_detections, find_frame_path, read_detection_file
-from trackers.cli._mcbyteplusplus import (
+from trackers.cli._mcbytev2 import (
     CMCOptions,
     TrackerOptions,
     _add_reid_arguments,
     _HubAuthNoticeFilter,
-    _load_mcbyteplusplus_reid,
+    _load_mcbytev2_reid,
     _reid_provenance,
     _tracker_kwargs,
     _validate_reid_options,
-    visualize_mcbyteplusplus,
+    visualize_mcbytev2,
 )
 from trackers.cli._parser import register_argument_adder
 from trackers.cli._reid_output import _ReIDResultWriter, _sort_mot_results
 from trackers.cli._tracking import append_mot_results
 from trackers.cli.track import ReIDModelConfig
 from trackers.core.masks.edgetam import EdgeTAMMaskBackend
-from trackers.core.mcbyteplusplus.tracker import McBytePlusPlusMaskConfig, McBytePlusPlusTracker
+from trackers.core.mcbytev2.tracker import McByteV2MaskConfig, McByteV2Tracker
 from trackers.io.video import _VideoOutput
 from trackers.reid.encoder import ReIDEncoder
 from trackers.reid.long_term_config import LongTermReIDConfig
 
-DEFAULT_OUTPUT_ROOT = Path("outputs/mcbyteplusplus_benchmarks")
+DEFAULT_OUTPUT_ROOT = Path("outputs/mcbytev2_benchmarks")
 BenchmarkDataset = Literal["soccernet", "mot17", "dancetrack", "sportsmot"]
 
 
@@ -238,7 +238,7 @@ def _run_sequence(
             )
             loading_started = perf_counter()
             tracker_frame_rate = options["tracker_frame_rate"] or sequence.frame_rate
-            tracker = McBytePlusPlusTracker(
+            tracker = McByteV2Tracker(
                 frame_rate=tracker_frame_rate,
                 enable_cmc=options["cmc"]["enable"],
                 cmc_method=options["cmc"]["method"],
@@ -248,7 +248,7 @@ def _run_sequence(
                 cmc_minimum_scale=options["cmc"]["minimum_scale"],
                 cmc_maximum_scale=options["cmc"]["maximum_scale"],
                 enable_mask_manager=True,
-                edgetam_config=McBytePlusPlusMaskConfig(**options["edgetam"]),
+                edgetam_config=McByteV2MaskConfig(**options["edgetam"]),
                 reid_model=reid_model,
                 **_tracker_kwargs(options["tracker"]),
             )
@@ -308,7 +308,7 @@ def _run_sequence(
                             if options["save_video"] or options["save_frames"]:
                                 rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
                                 visual = cv2.cvtColor(
-                                    visualize_mcbyteplusplus(rgb, number, tracked, tracker), cv2.COLOR_RGB2BGR
+                                    visualize_mcbytev2(rgb, number, tracked, tracker), cv2.COLOR_RGB2BGR
                                 )
                                 if not video.write(visual):
                                     raise OSError(f"Could not write {video_path}.")
@@ -401,7 +401,7 @@ def benchmark_command(
     dataset_root: Path,
     sequences: list[str] | None = None,
     cmc: CMCOptions | None = None,
-    edgetam: McBytePlusPlusMaskConfig | None = None,
+    edgetam: McByteV2MaskConfig | None = None,
     tracker: TrackerOptions | None = None,
     output_root: Path = DEFAULT_OUTPUT_ROOT,
     save_video: bool = False,
@@ -471,7 +471,7 @@ def benchmark_command(
     """
     started = perf_counter()
     cmc = cmc or CMCOptions()
-    edgetam = edgetam or McBytePlusPlusMaskConfig()
+    edgetam = edgetam or McByteV2MaskConfig()
     tracker = tracker or TrackerOptions()
     reid = reid or ReIDModelConfig()
     try:
@@ -531,7 +531,7 @@ def benchmark_command(
         _write_report(run_dir / "config.json", options)
         _write_report(run_dir / "run.json", report)
         reid_loading_started = perf_counter()
-        reid_model = _load_mcbyteplusplus_reid(reid)
+        reid_model = _load_mcbytev2_reid(reid)
         if reid_model is not None:
             _synchronize(str(getattr(reid_model, "device", reid.device)))
         report["reid_model_load_seconds"] = perf_counter() - reid_loading_started
@@ -612,7 +612,7 @@ def _add_benchmark_arguments(parser: ArgumentParser) -> list[str]:
     """Use the same nested options and boolean handling as the inspector."""
     parser.description = "Run McByte++ on saved detections; save MOT results, selected annotated frames and FPS."
     added: list[str] = []
-    for option_class, key in ((CMCOptions, "cmc"), (McBytePlusPlusMaskConfig, "edgetam"), (TrackerOptions, "tracker")):
+    for option_class, key in ((CMCOptions, "cmc"), (McByteV2MaskConfig, "edgetam"), (TrackerOptions, "tracker")):
         added.extend(parser.add_class_arguments(option_class, key))
     added.extend(_add_reid_arguments(parser))
     parser.add_argument(

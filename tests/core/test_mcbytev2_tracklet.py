@@ -9,13 +9,13 @@
 import numpy as np
 import pytest
 
-from trackers.core.mcbyteplusplus.tracklet import McBytePlusPlusTracklet
+from trackers.core.mcbytev2.tracklet import McByteV2Tracklet
 from trackers.utils.predict_timing import PredictTiming
 from trackers.utils.state_representations import XCYCSRStateEstimator, XCYCWHStateEstimator, XYXYStateEstimator
 
 
 def test_tracklet_predict_and_update_clocks() -> None:
-    tracklet = McBytePlusPlusTracklet(np.array([1.0, 1.0, 5.0, 9.0]))
+    tracklet = McByteV2Tracklet(np.array([1.0, 1.0, 5.0, 9.0]))
     tracklet.predict(PredictTiming(frame_step=2.0, elapsed_seconds=0.08, frame_rate=25.0))
     assert tracklet.time_since_update == 1 and tracklet.time_since_update_seconds == 0.08
     tracklet.update(np.array([2.0, 1.0, 6.0, 9.0]))
@@ -30,9 +30,9 @@ def bbox() -> np.ndarray:
 
 
 @pytest.fixture(params=[XCYCWHStateEstimator, XYXYStateEstimator, XCYCSRStateEstimator])
-def tracklet(bbox: np.ndarray, request: pytest.FixtureRequest) -> McBytePlusPlusTracklet:
+def tracklet(bbox: np.ndarray, request: pytest.FixtureRequest) -> McByteV2Tracklet:
     estimator_class = request.param
-    return McBytePlusPlusTracklet(bbox, state_estimator_class=estimator_class)
+    return McByteV2Tracklet(bbox, state_estimator_class=estimator_class)
 
 
 @pytest.mark.parametrize("frame_step", [0.5, 1.0, 2.0])
@@ -54,20 +54,20 @@ def test_stationary_prediction_and_update_preserve_identity(tracklet, bbox, fram
 def test_predict_forwards_frame_rate_for_mid_band_gap() -> None:
     """At 60 FPS a 1.15-frame step remains within the nominal-noise tolerance."""
     box = np.array([100.0, 100.0, 150.0, 200.0])
-    nominal = McBytePlusPlusTracklet(box)
+    nominal = McByteV2Tracklet(box)
     nominal.predict(PredictTiming(frame_step=1.0, elapsed_seconds=1.0 / 60.0, frame_rate=60.0))
-    gapped = McBytePlusPlusTracklet(box)
+    gapped = McByteV2Tracklet(box)
     gapped.predict(PredictTiming(frame_step=1.15, elapsed_seconds=1.15 / 60.0, frame_rate=60.0))
     np.testing.assert_array_equal(gapped.state_estimator.kf.process_noise, nominal.state_estimator.kf.process_noise)
 
 
-class TestMcBytePlusPlusNoise:
-    """Scale-aware noise refresh behavior for McBytePlusPlusTracklet."""
+class TestMcByteV2Noise:
+    """Scale-aware noise refresh behavior for McByteV2Tracklet."""
 
     def test_larger_box_has_larger_process_noise(self) -> None:
         """A bigger bounding box must produce strictly larger Q diagonal values."""
-        small = McBytePlusPlusTracklet(np.array([0.0, 0.0, 20.0, 20.0]))
-        large = McBytePlusPlusTracklet(np.array([0.0, 0.0, 200.0, 200.0]))
+        small = McByteV2Tracklet(np.array([0.0, 0.0, 20.0, 20.0]))
+        large = McByteV2Tracklet(np.array([0.0, 0.0, 200.0, 200.0]))
 
         small_Q = np.diag(small.state_estimator.kf.process_noise)
         large_Q = np.diag(large.state_estimator.kf.process_noise)
@@ -76,8 +76,8 @@ class TestMcBytePlusPlusNoise:
 
     def test_larger_box_has_larger_measurement_noise(self) -> None:
         """A bigger bounding box must produce strictly larger R diagonal values."""
-        small = McBytePlusPlusTracklet(np.array([0.0, 0.0, 20.0, 20.0]))
-        large = McBytePlusPlusTracklet(np.array([0.0, 0.0, 200.0, 200.0]))
+        small = McByteV2Tracklet(np.array([0.0, 0.0, 20.0, 20.0]))
+        large = McByteV2Tracklet(np.array([0.0, 0.0, 200.0, 200.0]))
 
         small_R = np.diag(small.state_estimator.kf.measurement_noise)
         large_R = np.diag(large.state_estimator.kf.measurement_noise)
@@ -86,7 +86,7 @@ class TestMcBytePlusPlusNoise:
 
     def test_gap_predict_uses_refreshed_dwna_noise(
         self,
-        tracklet: McBytePlusPlusTracklet,
+        tracklet: McByteV2Tracklet,
     ) -> None:
         """A second gap predict must DWNA-scale Q from the post-update box size."""
         gap_timing = PredictTiming(frame_step=2.0, elapsed_seconds=None)
@@ -108,7 +108,7 @@ class TestMcBytePlusPlusNoise:
 
     def test_interleaved_predict_update_predict_refreshes_split_noise(
         self,
-        tracklet: McBytePlusPlusTracklet,
+        tracklet: McByteV2Tracklet,
     ) -> None:
         """Interleaved calls must refresh only the noise matrix consumed by each operation."""
         bbox = tracklet.get_state_bbox()

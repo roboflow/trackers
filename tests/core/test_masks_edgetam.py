@@ -17,7 +17,7 @@ import numpy as np
 import pytest
 import supervision as sv
 
-from trackers import McBytePlusPlusTracker
+from trackers import McByteV2Tracker
 from trackers.core.masks.base import MaskOutput, TrackletSnapshot
 from trackers.core.masks.edgetam import DEFAULT_EDGETAM_MODEL, EdgeTAMMaskBackend
 from trackers.core.masks.manager import MaskManager
@@ -114,7 +114,7 @@ def assert_owned_masks(output: MaskOutput | None, expected: dict[int, np.ndarray
 def test_tracker_exclusion_survives_rollover_and_requires_refresh(backend_factory: Any, monkeypatch) -> None:
     """Keep tracker trust separate from EdgeTAM session and mask transfer state."""
     backend = backend_factory(max_session_frames=2)
-    tracker = McBytePlusPlusTracker(mask_manager=MaskManager(backend, backend), enable_cmc=False)
+    tracker = McByteV2Tracker(mask_manager=MaskManager(backend, backend), enable_cmc=False)
     target = sv.Detections(xyxy=np.array([[1.0, 1.0, 6.0, 7.0]]), confidence=np.ones(1))
     infer = backend._runtime.infer
 

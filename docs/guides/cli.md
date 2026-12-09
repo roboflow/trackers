@@ -11,7 +11,7 @@ Every command the `trackers` CLI exposes, in one table, plus the full flag refer
 
 - Every top-level command and subcommand the CLI exposes
 - Where each command's detailed guide and flag table lives
-- The flag reference for `trackers inspect sam` / `cutie` / `edgetam` / `mask-manager` / `mcbyte` / `mcbyteplusplus`
+- The flag reference for `trackers inspect sam` / `cutie` / `edgetam` / `mask-manager` / `mcbyte` / `mcbytev2`
 - The EdgeTAM inspection workflow and its built-in `trackers inspect edgetam --help` reference
 
 ---
@@ -95,9 +95,9 @@ pip install trackers
       <td><a href="../../evaluations/benchmark-runner/#cli-reference">Benchmark Runner guide</a></td>
     </tr>
     <tr>
-      <td><code>trackers benchmark mcbyteplusplus</code></td>
+      <td><code>trackers benchmark mcbytev2</code></td>
       <td>Run McByte++ on SoccerNet oracle or MOT17/DanceTrack/SportsMOT YOLOX detections; save MOT results, selected annotated frames and FPS measurements.</td>
-      <td><a href="../../evaluations/benchmark-runner/#mcbyte-benchmarks">McByte++ benchmark guide</a></td>
+      <td><a href="../../evaluations/benchmark-runner/#mcbytev2-benchmarks">McByte++ benchmark guide</a></td>
     </tr>
   </tbody>
 </table>
@@ -116,7 +116,7 @@ For `sam`, `cutie`, `mask-manager` and `mcbyte`, install the SAM/Cutie dependenc
 pip install "trackers[mask]"
 ```
 
-For `edgetam` and `mcbyteplusplus`, install the EdgeTAM dependencies:
+For `edgetam` and `mcbytev2`, install the EdgeTAM dependencies:
 
 ```bash
 pip install "trackers[edgetam]"
@@ -535,9 +535,9 @@ Each tab lists all arguments accepted by that `trackers inspect` subcommand.
       </tbody>
     </table>
 
-=== "mcbyteplusplus"
+=== "mcbytev2"
 
-    `trackers inspect mcbyteplusplus` replays detector boxes through `McBytePlusPlusTracker` with EdgeTAM masks always enabled. McByte++ includes dedicated conditional CMC, enabled by default with ORB at downscale 4. Install `trackers[edgetam]`. Optional long-term re-ID additionally requires `trackers[reid]` and an explicit `--reid.model`, for example `mcbyteplusplus_sports`; joining settings use `--tracker.reid_joining_config.*`. Once a model is selected, re-ID feature extraction pauses for strong estimated camera motion and subject occlusion are enabled by default, together with pending identity deadline extensions and historical buffering. Historical text-output collection is automatic. See the [McByte++ guide](../trackers/mcbyteplusplus.md#optional-long-term-re-identification).
+    `trackers inspect mcbytev2` replays detector boxes through `McByteV2Tracker` with EdgeTAM masks always enabled. McByte++ includes dedicated conditional CMC, enabled by default with ORB at downscale 4. Install `trackers[edgetam]`. Optional long-term re-ID additionally requires `trackers[reid]` and an explicit `--reid.model`, for example `mcbytev2_sports`; joining settings use `--tracker.reid_joining_config.*`. Once a model is selected, re-ID feature extraction pauses for strong estimated camera motion and subject occlusion are enabled by default, together with pending identity deadline extensions and historical buffering. Historical text-output collection is automatic. See the [McByte++ guide](../trackers/mcbytev2.md#optional-long-term-re-identification).
 
     | Group          | Settings                                                                                                                                                                                                                                                    |
     | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -545,6 +545,6 @@ Each tab lists all arguments accepted by that `trackers inspect` subcommand.
     | `--edgetam.*`  | `model_id`, `revision`, `device`, `max_session_frames` (200), `mask_threshold`, `mask_creation_bbox_overlap_threshold` (0.1). JSON `null` disables the session bound.                                                                                       |
     | `--cmc.*`      | `enable` (true), `method` (`orb`), `downscale` (4).                                                                                                                                                                                                         |
     | `--tracker.*`  | Association and confirmation settings, `minimum_mask_creation_frames` (1), `enable_mask_refresh` (true), `enable_mask_trust_filter` (true), `mask_refresh_coverage_threshold` (0.5, strict `<`), `mask_refresh_interval` (1). Run `--help` for every field. |
-    | `--output_dir` | Output root, default `outputs/inspect/mcbyteplusplus`. Each run saves frames, MOT results, reusable config and provenance.                                                                                                                                  |
+    | `--output_dir` | Output root, default `outputs/inspect/mcbytev2`. Each run saves frames, MOT results, reusable config and provenance.                                                                                                                                        |
 
-    See the [worked SoccerNet example](inspect.md#inspect-mcbyte-with-oracle-detections). For the generic `trackers track` command, select `--tracker mcbyteplusplus`, enable masks with `--tracker.enable_mask_manager true`, and configure the backend with `--tracker.edgetam.*`.
+    See the [worked SoccerNet example](inspect.md#inspect-mcbytev2-with-oracle-detections). For the generic `trackers track` command, select `--tracker mcbytev2`, enable masks with `--tracker.enable_mask_manager true`, and configure the backend with `--tracker.edgetam.*`.

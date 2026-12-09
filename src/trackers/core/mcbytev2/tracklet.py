@@ -13,7 +13,7 @@ from trackers.utils.scale_aware_tracklet import ScaleAwareNoiseTracklet
 from trackers.utils.state_representations import BaseStateEstimator, XCYCWHStateEstimator
 
 
-class McBytePlusPlusTracklet(ScaleAwareNoiseTracklet):
+class McByteV2Tracklet(ScaleAwareNoiseTracklet):
     """Maintain one object's motion estimate and lifecycle counters for McByte++.
 
     Uses ``XCYCWHStateEstimator`` (box center, width and height) by default,

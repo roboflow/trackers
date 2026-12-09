@@ -8,13 +8,13 @@
 
 from trackers.reid.encoder import ReIDEncoder, _load_reid_encoder
 
-SPORTS_REID_MODEL = "mcbyteplusplus_sports"
+SPORTS_REID_MODEL = "mcbytev2_sports"
 
 
 def _load_long_term_encoder(source: str, *, device: str = "auto", architecture: str | None = None) -> ReIDEncoder:
     """Load a Roboflow encoder, converting the original sports model on request.
 
-    ``mcbyteplusplus_sports`` is a Trackers alias for the verified original McByte++ checkpoint. All other sources use
+    ``mcbytev2_sports`` is a Trackers alias for the verified original McByte++ checkpoint. All other sources use
     the existing Roboflow loader. The conversion helper imports its optional dependencies only when selected.
 
     Raises:
@@ -23,7 +23,7 @@ def _load_long_term_encoder(source: str, *, device: str = "auto", architecture: 
     """
     if source == SPORTS_REID_MODEL:
         if architecture is not None:
-            raise ValueError("mcbyteplusplus_sports fixes architecture to osnet_x1_0; omit architecture.")
+            raise ValueError("mcbytev2_sports fixes architecture to osnet_x1_0; omit architecture.")
         from trackers.reid.sports_model import prepare_sports_reid_model
 
         try:

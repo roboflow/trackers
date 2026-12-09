@@ -157,7 +157,7 @@ class EdgeTAMMaskBackend(MaskGenerator, MaskPropagator):
     session. These operations are distinct from regenerating masks from boxes.
 
     The backend propagates out-of-memory exceptions to its caller. When used
-    by ``McBytePlusPlusTracker``, a recognized runtime out-of-memory error during
+    by ``McByteV2Tracker``, a recognized runtime out-of-memory error during
     a mask update causes the tracker to clear mask state, log the failure and
     continue association without masks. Three such failures without a successful
     mask result disable the mask manager until the tracker is reset. This is a

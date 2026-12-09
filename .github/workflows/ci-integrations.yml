@@ -115,12 +115,12 @@ jobs:
           import numpy as np
           import supervision as sv
 
-          from trackers import McBytePlusPlusMaskConfig, McBytePlusPlusTracker
+          from trackers import McByteV2MaskConfig, McByteV2Tracker
 
-          tracker = McBytePlusPlusTracker(
+          tracker = McByteV2Tracker(
               enable_cmc=True,
               enable_mask_manager=True,
-              edgetam_config=McBytePlusPlusMaskConfig(device="cpu"),
+              edgetam_config=McByteV2MaskConfig(device="cpu"),
           )
           frame = np.zeros((360, 640, 3), dtype=np.uint8)
           detections = sv.Detections(

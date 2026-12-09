@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 import supervision as sv
 
-from trackers import LongTermReIDConfig, McBytePlusPlusTracker
+from trackers import LongTermReIDConfig, McByteV2Tracker
 from trackers.core.masks.dummy import DummyBoxMaskGenerator, DummyIdentityMaskPropagator
 from trackers.core.masks.manager import MaskManager
 from trackers.utils.conditional_cmc import ConditionalCMC
@@ -37,7 +37,7 @@ def observation(x: float = 20) -> sv.Detections:
 def test_default_camera_pause_accounts_for_birth_before_confirmation(monkeypatch) -> None:
     """Default camera-motion pauses preserve the decision window and buffered history."""
     model = ConstantEncoder()
-    tracker = McBytePlusPlusTracker(
+    tracker = McByteV2Tracker(
         reid_model=model,
         minimum_consecutive_frames=3,
         reid_joining_config=LongTermReIDConfig(maximum_reconnection_age=1),
@@ -73,7 +73,7 @@ def test_default_camera_pause_accounts_for_birth_before_confirmation(monkeypatch
 def test_occlusion_pause_preserves_birth_window_through_confirmation(monkeypatch, camera_pause: bool) -> None:
     """Occluded tentative updates count once, even alongside a CMC pause."""
     model = ConstantEncoder()
-    tracker = McBytePlusPlusTracker(
+    tracker = McByteV2Tracker(
         reid_model=model,
         enable_cmc=camera_pause,
         minimum_consecutive_frames=4,
@@ -110,7 +110,7 @@ def test_occlusion_pause_preserves_birth_window_through_confirmation(monkeypatch
 
 def test_camera_pause_does_not_reuse_signal_on_missing_duplicate_or_unavailable_images(monkeypatch) -> None:
     model = ConstantEncoder()
-    tracker = McBytePlusPlusTracker(
+    tracker = McByteV2Tracker(
         reid_model=model,
         enable_reid_camera_motion_pause=True,
         reid_joining_config=LongTermReIDConfig(minimum_feature_frame_gap=1),
@@ -140,20 +140,20 @@ def test_camera_pause_does_not_reuse_signal_on_missing_duplicate_or_unavailable_
 @pytest.mark.parametrize("threshold", [0, -1, np.nan, np.inf, True])
 def test_camera_pause_rejects_invalid_threshold(threshold) -> None:
     with pytest.raises(ValueError, match="reid_camera_motion_threshold"):
-        McBytePlusPlusTracker(reid_camera_motion_threshold=threshold)
+        McByteV2Tracker(reid_camera_motion_threshold=threshold)
 
 
 def test_camera_pause_compatibility_with_legacy_and_disabled_cmc() -> None:
     with pytest.raises(ValueError, match="conditional CMC"):
-        McBytePlusPlusTracker(reid_model=ConstantEncoder(), enable_conditional_cmc=False)
+        McByteV2Tracker(reid_model=ConstantEncoder(), enable_conditional_cmc=False)
     legacy_model = ConstantEncoder()
-    legacy = McBytePlusPlusTracker(
+    legacy = McByteV2Tracker(
         reid_model=legacy_model, enable_conditional_cmc=False, enable_reid_camera_motion_pause=False
     )
     legacy.update(observation(), np.zeros((160, 240, 3), dtype=np.uint8))
     assert len(legacy_model.calls) == 1
     model = ConstantEncoder()
-    tracker = McBytePlusPlusTracker(reid_model=model, enable_cmc=False)
+    tracker = McByteV2Tracker(reid_model=model, enable_cmc=False)
     tracker.update(observation(), np.zeros((160, 240, 3), dtype=np.uint8))
     assert len(model.calls) == 1
 
@@ -161,7 +161,7 @@ def test_camera_pause_compatibility_with_legacy_and_disabled_cmc() -> None:
 def test_reconnection_preserves_internal_owner_and_delivers_only_history() -> None:
     """The old public ID is recovered once, independently of the new tracklet ID."""
     model = ConstantEncoder()
-    tracker = McBytePlusPlusTracker(
+    tracker = McByteV2Tracker(
         enable_cmc=False,
         lost_track_buffer=1,
         reid_model=model,
@@ -197,7 +197,7 @@ def test_masks_use_new_internal_id_after_public_identity_reconnection() -> None:
     """Re-ID changes output labels; newly generated masks belong to tracklet 1."""
     model = ConstantEncoder()
     manager = MaskManager(DummyBoxMaskGenerator(), DummyIdentityMaskPropagator())
-    tracker = McBytePlusPlusTracker(
+    tracker = McByteV2Tracker(
         enable_cmc=False,
         mask_manager=manager,
         enable_mask_refresh=False,
@@ -225,7 +225,7 @@ def test_masks_use_new_internal_id_after_public_identity_reconnection() -> None:
 def test_duplicate_and_missing_images_preserve_pending_history_and_birth_clock() -> None:
     """Only new accepted steps advance the window; a missing image loses no rows."""
     model = ConstantEncoder()
-    tracker = McBytePlusPlusTracker(
+    tracker = McByteV2Tracker(
         enable_cmc=False,
         reid_model=model,
         reid_joining_config=LongTermReIDConfig(maximum_reconnection_age=2, minimum_feature_frame_gap=1),
@@ -256,7 +256,7 @@ def test_duplicate_and_missing_images_preserve_pending_history_and_birth_clock()
 def test_timestamp_removal_survives_mask_failure_and_keeps_processing_references(monkeypatch) -> None:
     """An early expiry remains visible to re-ID after a partially failed update."""
     manager = MaskManager(DummyBoxMaskGenerator(), DummyIdentityMaskPropagator())
-    tracker = McBytePlusPlusTracker(
+    tracker = McByteV2Tracker(
         enable_cmc=False,
         mask_manager=manager,
         enable_mask_refresh=False,
@@ -287,7 +287,7 @@ def test_timestamp_removal_survives_mask_failure_and_keeps_processing_references
 def test_reid_occlusion_uses_discarded_current_detections_without_masks() -> None:
     """Even a low-confidence non-trackable box can block a feature crop."""
     model = ConstantEncoder()
-    tracker = McBytePlusPlusTracker(
+    tracker = McByteV2Tracker(
         enable_cmc=False,
         reid_model=model,
         reid_joining_config=LongTermReIDConfig(enable_feature_occlusion_filter=True),
@@ -304,7 +304,7 @@ def test_reid_occlusion_uses_discarded_current_detections_without_masks() -> Non
 def test_duplicate_after_failed_mask_update_does_not_extract_features(monkeypatch) -> None:
     """A clock advanced by the failed call does not turn its retry into a sample."""
     model = ConstantEncoder()
-    tracker = McBytePlusPlusTracker(
+    tracker = McByteV2Tracker(
         enable_cmc=False,
         mask_manager=MaskManager(DummyBoxMaskGenerator(), DummyIdentityMaskPropagator()),
         enable_mask_refresh=False,
@@ -334,7 +334,7 @@ def test_duplicate_after_failed_mask_update_does_not_extract_features(monkeypatc
 def test_finish_reset_and_disabled_retrieval(mode) -> None:
     """Closure is safe in every mode; reset retains the encoder, not identities."""
     model = ConstantEncoder()
-    tracker = McBytePlusPlusTracker(
+    tracker = McByteV2Tracker(
         enable_cmc=False,
         reid_model=None if mode == "disabled" else model,
         reid_joining_config=None if mode == "disabled" else LongTermReIDConfig(buffer_results=mode == "buffered"),
@@ -365,9 +365,9 @@ def test_joining_config_requires_model_and_disabled_mode_does_not_load_one(monke
     def unexpected_load(*args, **kwargs):
         pytest.fail("Disabled re-ID must not load an encoder")
 
-    monkeypatch.setattr("trackers.core.mcbyteplusplus.tracker._load_long_term_encoder", unexpected_load)
+    monkeypatch.setattr("trackers.core.mcbytev2.tracker._load_long_term_encoder", unexpected_load)
     with pytest.raises(ValueError, match="requires reid_model"):
-        McBytePlusPlusTracker(reid_joining_config=LongTermReIDConfig())
-    result = McBytePlusPlusTracker(enable_cmc=False).update(observation())
+        McByteV2Tracker(reid_joining_config=LongTermReIDConfig())
+    result = McByteV2Tracker(enable_cmc=False).update(observation())
     assert result.tracker_id.tolist() == [0]
     assert "reid_pending" not in result.data and "tracklet_id" not in result.data

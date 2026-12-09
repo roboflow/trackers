@@ -39,7 +39,7 @@
         "reid_camera_motion_threshold": 0.02,
         "reid_joining_config": null
     },
-    "output_root": "outputs/mcbyteplusplus_benchmarks",
+    "output_root": "outputs/mcbytev2_benchmarks",
     "save_video": false,
     "save_frames": true,
     "max_frames": null

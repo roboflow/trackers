@@ -12,7 +12,7 @@ description: Get started with Roboflow Trackers — install SORT, ByteTrack, OC-
 
 <!-- BENCH-XREF copy-of: [docs/evaluations/results.md](evaluations/results.md) sportsmot-default table, McByte++ HOTA cell. Update results.md first, then mirror here. -->
 
-Roboflow Trackers achieves **79.8 HOTA on SportsMOT with McByte++**, with benchmarks across four standard datasets. SORT, ByteTrack, OC-SORT, C-BIoU and BoT-SORT without re-ID work with the base installation; they need no optional neural-model dependencies. Apache 2.0, Python 3.10+.
+Roboflow Trackers achieves **79.8 HOTA on SportsMOT with McByte++ (McByteV2).** Benchmarks cover four standard datasets. SORT, ByteTrack, OC-SORT, C-BIoU and BoT-SORT without re-ID work with the base installation; they need no optional neural-model dependencies. Apache 2.0, Python 3.10+.
 
 Current release: v2.7.0 — see the [changelog](changelog.md) for release history.
 
@@ -132,7 +132,7 @@ Clean, modular implementations of leading trackers. HOTA scores use the configur
 | [BoT-SORT](https://arxiv.org/abs/2206.14651)  |                        Camera motion compensation.                        |    63.7    |      73.8      |      84.5      |      57.8       |
 |       [BoT-SORT + ReID](guides/reid.md)       |    Appearance embeddings fused with motion, for harder association.\*     |    63.9    |      75.5      |      84.3      |      57.0       |
 |         [McByte](trackers/mcbyte.md)          | Mask-conditioned tracking — adds propagated SAM/Cutie masks as a cue.\*\* |  **64.1**  |      76.5      |      85.0      |    **67.2**     |
-|    [McByte++](trackers/mcbyteplusplus.md)     |   EdgeTAM masks, conditional CMC, and long-term identity joining.\*\*\*   |    61.5    |    **79.8**    |    **87.2**    |      66.7       |
+|       [McByte++](trackers/mcbytev2.md)        |   EdgeTAM masks, conditional CMC, and long-term identity joining.\*\*\*   |    61.5    |    **79.8**    |    **87.2**    |      66.7       |
 
 !!! note
 
@@ -140,7 +140,7 @@ Clean, modular implementations of leading trackers. HOTA scores use the configur
 
     \*\*McByte needs optional heavyweight deps (`torch`, SAM, Cutie) not installed by default. It has the highest HOTA on MOT17 and DanceTrack in this comparison. See the [McByte docs](trackers/mcbyte.md) for setup.
 
-    \*\*\*McByte++ as reported here uses the GTA-link sports re-ID model used by the original McByte++ at similarity 0.8, EdgeTAM masks with refreshing/exclusion, conditional sparse optical flow at downscale 4, historical buffering, and both pauses for re-ID feature extraction and pending identity decisions (camera motion and subject occlusion). In Python, explicitly enable masks with `enable_mask_manager=True`, select `reid_model="mcbyteplusplus_sports"`, and set `cmc_method="sparseOptFlow"`. CMC is already enabled by default with ORB; mask refreshing/exclusion, re-ID buffering and the two pause policies use their defaults once the relevant components are enabled. See the [McByte++ guide](trackers/mcbyteplusplus.md) for the details.
+    \*\*\*McByte++ as reported here uses the GTA-link sports re-ID model used by the original McByte++ at similarity 0.8, EdgeTAM masks with refreshing/exclusion, conditional sparse optical flow at downscale 4, historical buffering, and both pauses for re-ID feature extraction and pending identity decisions (camera motion and subject occlusion). In Python, explicitly enable masks with `enable_mask_manager=True`, select `reid_model="mcbytev2_sports"`, and set `cmc_method="sparseOptFlow"`. CMC is already enabled by default with ORB; mask refreshing/exclusion, re-ID buffering and the two pause policies use their defaults once the relevant components are enabled. See the [McByte++ guide](trackers/mcbytev2.md) for the details.
 
 For detailed benchmarks and tuned configurations, see the [tracker comparison](evaluations/results.md).
 
@@ -219,11 +219,11 @@ Try trackers in your browser with our [Hugging Face Playground](https://huggingf
 
     ---
 
-    <a href="https://colab.research.google.com/github/roboflow/trackers/blob/develop/docs/cookbooks/how-to-track-objects-with-mcbyteplusplus-tracker.ipynb"><img src="assets/mcbyteplusplus/soccernet-original-poster.webp" alt="McByte++ long-term soccer tracking notebook preview" width="1280" height="720" loading="lazy" decoding="async"></a>
+    <a href="https://colab.research.google.com/github/roboflow/trackers/blob/develop/docs/cookbooks/how-to-track-objects-with-mcbytev2-tracker.ipynb"><img src="assets/mcbytev2/soccernet-original-poster.webp" alt="McByte++ long-term soccer tracking notebook preview" width="1280" height="720" loading="lazy" decoding="async"></a>
 
-    Track soccer players using the McByte++ tracker with EdgeTAM and keep their long-term IDs with a selected re-ID model.
+    Track soccer players using McByte++ (McByteV2) with EdgeTAM and keep their long-term IDs with a selected re-ID model.
 
-    [:simple-googlecolab: Run Google Colab](https://colab.research.google.com/github/roboflow/trackers/blob/develop/docs/cookbooks/how-to-track-objects-with-mcbyteplusplus-tracker.ipynb)
+    [:simple-googlecolab: Run Google Colab](https://colab.research.google.com/github/roboflow/trackers/blob/develop/docs/cookbooks/how-to-track-objects-with-mcbytev2-tracker.ipynb)
 
 - **How to Track Objects on a Moving Camera with BoT-SORT**
 

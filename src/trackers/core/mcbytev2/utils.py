@@ -6,16 +6,16 @@
 
 from collections.abc import Sequence
 
-from trackers.core.mcbyteplusplus.tracklet import McBytePlusPlusTracklet
+from trackers.core.mcbytev2.tracklet import McByteV2Tracklet
 from trackers.utils.base_tracklet import BaseTracklet
 
 
 def _get_alive_tracklets(
-    tracklets: Sequence[McBytePlusPlusTracklet],
+    tracklets: Sequence[McByteV2Tracklet],
     minimum_consecutive_frames: int,
     maximum_frames_without_update: int,
     maximum_time_without_update: float | None = None,
-) -> list[McBytePlusPlusTracklet]:
+) -> list[McByteV2Tracklet]:
     """Remove dead or immature lost tracklets and return alive ones.
 
     A tracklet is kept if it is within ``maximum_frames_without_update`` **and**
@@ -29,7 +29,7 @@ def _get_alive_tracklets(
       updates.
 
     Args:
-        tracklets: List of McBytePlusPlusTracklet objects.
+        tracklets: List of McByteV2Tracklet objects.
         minimum_consecutive_frames: Number of successful updates required for
             maturity. Ignored for tracklets that already hold a real
             ``tracker_id`` (sticky maturity path).

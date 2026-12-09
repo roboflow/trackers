@@ -133,6 +133,8 @@ plugins:
         benchmarking/benchmark-runner.md: evaluations/benchmark-runner.md
         benchmarking/results.md: evaluations/results.md
         benchmarking/methodology.md: evaluations/methodology.md
+        trackers/mcbyteplusplus.md: trackers/mcbytev2.md
+        evaluations/mcbyteplusplus.md: evaluations/mcbytev2.md
   - git-revision-date-localized:
       enable_creation_date: true
       type: iso_date
@@ -180,7 +182,7 @@ nav:
     - Benchmark Trackers: evaluations/evaluate.md
     - Benchmark Runner: evaluations/benchmark-runner.md
     - Results: evaluations/results.md
-    - McByte++ re-ID configurations: evaluations/mcbyteplusplus.md
+    - McByte++ re-ID configurations: evaluations/mcbytev2.md
     - Methodology: evaluations/methodology.md
   - Trackers:
     - SORT: trackers/sort.md
@@ -189,7 +191,7 @@ nav:
     - BoT-SORT: trackers/botsort.md
     - C-BIoU: trackers/cbiou.md
     - McByte: trackers/mcbyte.md
-    - McByte++: trackers/mcbyteplusplus.md
+    - McByte++: trackers/mcbytev2.md
   - API Reference:
     - Trackers: api/trackers.md
     - Motion: api/motion.md

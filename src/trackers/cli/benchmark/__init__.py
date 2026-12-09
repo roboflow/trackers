@@ -6,19 +6,20 @@
 
 """Trackers benchmarked by ``trackers benchmark``.
 
-Each key in :data:`BENCHMARK_COMMANDS` names a tracker run over a benchmark test set. McByte supports several datasets;
-McByte++ currently supports SoccerNet.
+Each key in :data:`BENCHMARK_COMMANDS` names a tracker run over a benchmark test set. McByte and McByte++ support
+SoccerNet, MOT17, DanceTrack and SportsMOT. McByte++ uses the ``McByteV2Tracker`` class and the ``mcbytev2`` CLI
+identifier.
 
 McByte needs the ``mask`` extra and McByte++ needs ``edgetam``. Heavy imports are deferred until execution so CLI
 discovery does not load inference dependencies.
 """
 
 from trackers.cli.benchmark.mcbyte import benchmark_command
-from trackers.cli.benchmark.mcbyteplusplus import benchmark_command as mcbyteplusplus_benchmark_command
+from trackers.cli.benchmark.mcbytev2 import benchmark_command as mcbytev2_benchmark_command
 
-__all__ = ["BENCHMARK_COMMANDS", "benchmark_command", "mcbyteplusplus_benchmark_command"]
+__all__ = ["BENCHMARK_COMMANDS", "benchmark_command", "mcbytev2_benchmark_command"]
 
 BENCHMARK_COMMANDS = {
     "mcbyte": benchmark_command,
-    "mcbyteplusplus": mcbyteplusplus_benchmark_command,
+    "mcbytev2": mcbytev2_benchmark_command,
 }

@@ -25,14 +25,14 @@ from trackers.core.botsort.utils import _fuse_score
 from trackers.core.masks.base import MaskOutput, TrackletSnapshot
 from trackers.core.masks.edgetam import DEFAULT_EDGETAM_MODEL
 from trackers.core.masks.manager import MaskManager
-from trackers.core.mcbyteplusplus.mask_association import (
+from trackers.core.mcbytev2.mask_association import (
     MINIMUM_MASK_COVERAGE,
     MINIMUM_MASK_FILL_RATIO,
     _get_mask_metrics,
     condition_similarity_with_masks,
 )
-from trackers.core.mcbyteplusplus.tracklet import McBytePlusPlusTracklet
-from trackers.core.mcbyteplusplus.utils import _get_alive_tracklets
+from trackers.core.mcbytev2.tracklet import McByteV2Tracklet
+from trackers.core.mcbytev2.utils import _get_alive_tracklets
 from trackers.reid.encoder import ReIDEncoder
 from trackers.reid.long_term import LongTermReID
 from trackers.reid.long_term_config import LongTermReIDConfig
@@ -73,7 +73,7 @@ def _is_out_of_memory(exc: BaseException) -> bool:
 
 
 @dataclass(frozen=True)
-class McBytePlusPlusMaskConfig:
+class McByteV2MaskConfig:
     """Configure automatic EdgeTAM mask-pipeline construction for McByte++.
 
     Pass this configuration as ``edgetam_config`` with
@@ -117,7 +117,7 @@ class McBytePlusPlusMaskConfig:
             new session. The limit applies to files and live streams alike;
             it bounds history length, not total RAM or device memory. Disabling
             the limit can exhaust available memory on long sequences; see
-            ``McBytePlusPlusTracker.update`` for the tracker's out-of-memory handling.
+            ``McByteV2Tracker.update`` for the tracker's out-of-memory handling.
         mask_threshold: Finite logit threshold applied independently to every
             object's mask. Pixels with logits strictly above this value become
             foreground. Object masks may overlap; this is not a mask-confidence
@@ -138,7 +138,7 @@ class McBytePlusPlusMaskConfig:
     mask_creation_bbox_overlap_threshold: float = 0.1
 
 
-def _build_default_mask_manager(config: McBytePlusPlusMaskConfig) -> MaskManager:
+def _build_default_mask_manager(config: McByteV2MaskConfig) -> MaskManager:
     """Build the shared mask manager with one EdgeTAM backend in both roles.
 
     ``MaskManager`` accepts separate ``mask_generator`` and ``mask_propagator``
@@ -173,8 +173,11 @@ def _build_default_mask_manager(config: McBytePlusPlusMaskConfig) -> MaskManager
     return MaskManager(backend, backend, mask_creation_bbox_overlap_threshold=overlap)
 
 
-class McBytePlusPlusTracker(BaseTracker):
+class McByteV2Tracker(BaseTracker):
     """Track detections with Kalman motion, CMC, optional EdgeTAM masks and long-term re-ID joining.
+
+    This class implements McByte++. Its Python API name is ``McByteV2Tracker``
+    and its CLI identifier is ``mcbytev2``.
 
     This independent tracker associates detections in three stages: high-confidence
     detections with confirmed and lost tracks, low-confidence detections with the
@@ -295,7 +298,7 @@ class McBytePlusPlusTracker(BaseTracker):
             stay excluded until removal or reset. When false, association uses
             available propagated masks without persistent exclusion.
         reid_model: Optional encoder implementing ``ReIDEncoder``, or a Roboflow
-            model source. The explicit ``"mcbyteplusplus_sports"`` source loads
+            model source. The explicit ``"mcbytev2_sports"`` source loads
             the verified original sports checkpoint through a cached conversion.
             A string source uses automatic device selection. Supply an already
             loaded encoder to select its device/preprocessing explicitly.
@@ -324,14 +327,14 @@ class McBytePlusPlusTracker(BaseTracker):
             affects displacement. No additional image-quality pass is run.
 
     Example:
-        >>> tracker = McBytePlusPlusTracker(enable_cmc=False)
+        >>> tracker = McByteV2Tracker(enable_cmc=False)
         >>> detections = sv.Detections(xyxy=np.array([[0., 0., 10., 20.]]))
         >>> tracker.update(detections).tracker_id.tolist()
         [0]
         >>> tracker.reset()
     """
 
-    tracker_id = "mcbyteplusplus"
+    tracker_id = "mcbytev2"
 
     def __init__(
         self,
@@ -351,7 +354,7 @@ class McBytePlusPlusTracker(BaseTracker):
         iou: BaseIoU | None = None,
         enable_mask_manager: bool = False,
         mask_manager: MaskManager | None = None,
-        edgetam_config: McBytePlusPlusMaskConfig | None = None,
+        edgetam_config: McByteV2MaskConfig | None = None,
         minimum_mask_coverage: float = MINIMUM_MASK_COVERAGE,
         minimum_mask_fill_ratio: float = MINIMUM_MASK_FILL_RATIO,
         enable_isolated_mask_matching: bool = False,
@@ -445,7 +448,7 @@ class McBytePlusPlusTracker(BaseTracker):
                 self.cmc = CMC(CMCConfig(method=cmc_method, downscale=cmc_downscale))
         self.mask_manager = mask_manager
         if mask_manager is None and enable_mask_manager:
-            self.mask_manager = _build_default_mask_manager(edgetam_config or McBytePlusPlusMaskConfig())
+            self.mask_manager = _build_default_mask_manager(edgetam_config or McByteV2MaskConfig())
         self.minimum_mask_creation_frames = minimum_mask_creation_frames
         self.enable_mask_refresh = enable_mask_refresh
         self.mask_refresh_coverage_threshold = mask_refresh_coverage_threshold
@@ -472,7 +475,7 @@ class McBytePlusPlusTracker(BaseTracker):
         self._mask_pending_ages: dict[int, int] = {}
         self._mask_last_refresh: dict[int, int] = {}
         self._mask_image_count = 0
-        self.tracks: list[McBytePlusPlusTracklet] = []
+        self.tracks: list[McByteV2Tracklet] = []
         self.frame_id = 0
         self._reset_id_allocator()
         self._init_timestamp_state(frame_rate)
@@ -703,9 +706,9 @@ class McBytePlusPlusTracker(BaseTracker):
         # After predict(), time_since_update == 1 means the track was matched in
         # the previous frame ("tracked"), while time_since_update > 1 means the
         # track has been unmatched for multiple frames ("lost").
-        confirmed_tracks: list[McBytePlusPlusTracklet] = []
-        unconfirmed_tracks: list[McBytePlusPlusTracklet] = []
-        lost_tracks: list[McBytePlusPlusTracklet] = []
+        confirmed_tracks: list[McByteV2Tracklet] = []
+        unconfirmed_tracks: list[McByteV2Tracklet] = []
+        lost_tracks: list[McByteV2Tracklet] = []
         for track in self.tracks:
             if track.time_since_update > 1:
                 lost_tracks.append(track)
@@ -1283,7 +1286,7 @@ class McBytePlusPlusTracker(BaseTracker):
 
     def _get_iou_matrix(
         self,
-        tracklets: list[McBytePlusPlusTracklet],
+        tracklets: list[McByteV2Tracklet],
         detections: np.ndarray,
         tracklet_boxes_by_id: dict[int, np.ndarray],
     ) -> np.ndarray:
@@ -1322,7 +1325,7 @@ class McBytePlusPlusTracker(BaseTracker):
         self,
         similarity_matrix: np.ndarray,
         raw_iou_similarity: np.ndarray,
-        tracklets: list[McBytePlusPlusTracklet],
+        tracklets: list[McByteV2Tracklet],
         detection_boxes: np.ndarray,
         min_similarity_thresh: float,
     ) -> tuple[list[tuple[int, int]], list[int], list[int]]:
@@ -1472,7 +1475,7 @@ class McBytePlusPlusTracker(BaseTracker):
             # first-frame instant-activated spawn is emitted with its internal ID.
             tracker_id_out = -1
             if conf >= self.track_activation_threshold:
-                tracklet = McBytePlusPlusTracklet(
+                tracklet = McByteV2Tracklet(
                     initial_bbox=detection_boxes[global_idx],
                     state_estimator_class=self.state_estimator_class,
                 )

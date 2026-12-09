@@ -263,8 +263,8 @@ def test_sports_alias_reports_preparation_failures_as_contextual_loader_errors(
         raise failure
 
     monkeypatch.setattr(sports_model, "prepare_sports_reid_model", fail_preparation)
-    with pytest.raises(ValueError, match=r"mcbyteplusplus_sports.*original preparation failure") as caught:
-        _load_long_term_encoder("mcbyteplusplus_sports", device="cpu")
+    with pytest.raises(ValueError, match=r"mcbytev2_sports.*original preparation failure") as caught:
+        _load_long_term_encoder("mcbytev2_sports", device="cpu")
     assert caught.value.__cause__ is failure
 
 

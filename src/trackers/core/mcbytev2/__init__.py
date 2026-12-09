@@ -6,6 +6,6 @@
 
 """McByte++ tracking with streaming EdgeTAM masks."""
 
-from .tracker import McBytePlusPlusMaskConfig, McBytePlusPlusTracker
+from .tracker import McByteV2MaskConfig, McByteV2Tracker
 
-__all__ = ["McBytePlusPlusMaskConfig", "McBytePlusPlusTracker"]
+__all__ = ["McByteV2MaskConfig", "McByteV2Tracker"]

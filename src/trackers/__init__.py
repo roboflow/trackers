@@ -11,7 +11,7 @@ from trackers.core.botsort.tracker import BoTSORTTracker
 from trackers.core.bytetrack.tracker import ByteTrackTracker
 from trackers.core.cbiou.tracker import CBIoUTracker
 from trackers.core.mcbyte.tracker import McByteMaskConfig, McByteTracker
-from trackers.core.mcbyteplusplus.tracker import McBytePlusPlusMaskConfig, McBytePlusPlusTracker
+from trackers.core.mcbytev2.tracker import McByteV2MaskConfig, McByteV2Tracker
 from trackers.core.ocsort.tracker import OCSORTTracker
 from trackers.core.sort.tracker import SORTTracker
 from trackers.datasets.download import download_dataset
@@ -73,9 +73,9 @@ __all__ = [
     "LongTermReID",
     "LongTermReIDConfig",
     "McByteMaskConfig",
-    "McBytePlusPlusMaskConfig",
-    "McBytePlusPlusTracker",
     "McByteTracker",
+    "McByteV2MaskConfig",
+    "McByteV2Tracker",
     "MotionAwareTraceAnnotator",
     "MotionEstimator",
     "OCSORTTracker",

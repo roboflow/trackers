@@ -51,7 +51,7 @@ class TestInspectRegistration:
 
     def test_every_component_names_what_it_inspects(self) -> None:
         """Component keys name the inspected thing, not the tracker that uses it."""
-        assert set(INSPECT_COMPONENTS) == {"sam", "cutie", "edgetam", "mask-manager", "mcbyte", "mcbyteplusplus"}
+        assert set(INSPECT_COMPONENTS) == {"sam", "cutie", "edgetam", "mask-manager", "mcbyte", "mcbytev2"}
 
     def test_components_are_callables(self) -> None:
         """Each entry dispatches to a command function."""
@@ -70,19 +70,19 @@ sys.modules["transformers"] = None
 
 import numpy as np
 import supervision as sv
-from trackers import McBytePlusPlusTracker
+from trackers import McByteV2Tracker
 from trackers.cli.inspect import INSPECT_COMPONENTS
 from trackers.core.masks.dummy import DummyBoxMaskGenerator, DummyIdentityMaskPropagator
 from trackers.core.masks.manager import MaskManager
 
 assert "edgetam" in INSPECT_COMPONENTS
-assert "mcbyteplusplus" in INSPECT_COMPONENTS
+assert "mcbytev2" in INSPECT_COMPONENTS
 detections = sv.Detections(xyxy=np.array([[1.0, 1.0, 5.0, 7.0]]), confidence=np.ones(1))
-tracker = McBytePlusPlusTracker(enable_cmc=False, enable_mask_manager=False)
+tracker = McByteV2Tracker(enable_cmc=False, enable_mask_manager=False)
 assert tracker.update(detections).tracker_id.tolist() == [0]
 
 manager = MaskManager(DummyBoxMaskGenerator(), DummyIdentityMaskPropagator())
-tracker = McBytePlusPlusTracker(enable_cmc=False, mask_manager=manager, enable_mask_refresh=False)
+tracker = McByteV2Tracker(enable_cmc=False, mask_manager=manager, enable_mask_refresh=False)
 frame = np.zeros((8, 12, 3), dtype=np.uint8)
 tracker.update(detections, frame)
 tracker.update(detections, frame)
@@ -90,7 +90,7 @@ assert tracker.last_mask_output is not None
 assert tracker.last_mask_output.tracklet_mask_dict == {0: 0}
 
 try:
-    McBytePlusPlusTracker(enable_cmc=False, enable_mask_manager=True)
+    McByteV2Tracker(enable_cmc=False, enable_mask_manager=True)
 except ImportError as error:
     assert "trackers[edgetam]" in str(error)
 else:

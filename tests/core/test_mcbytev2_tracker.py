@@ -10,12 +10,12 @@ import numpy as np
 import pytest
 import supervision as sv
 
-from trackers import McBytePlusPlusMaskConfig, McBytePlusPlusTracker
+from trackers import McByteV2MaskConfig, McByteV2Tracker
 from trackers.core.base import BaseTracker
 from trackers.core.masks.base import MaskOutput, TrackletSnapshot
 from trackers.core.masks.dummy import DummyBoxMaskGenerator, DummyIdentityMaskPropagator
 from trackers.core.masks.manager import MaskManager
-from trackers.core.mcbyteplusplus.tracklet import McBytePlusPlusTracklet
+from trackers.core.mcbytev2.tracklet import McByteV2Tracklet
 from trackers.utils.cmc import CMC
 from trackers.utils.conditional_cmc import ConditionalCMC
 from trackers.utils.iou import DIoU, GIoU, IoU
@@ -35,15 +35,15 @@ def detection(box=(2.0, 2.0, 8.0, 12.0), confidence=1.0) -> sv.Detections:
 
 
 @pytest.fixture
-def masked_tracker() -> tuple[McBytePlusPlusTracker, RecordingGenerator]:
+def masked_tracker() -> tuple[McByteV2Tracker, RecordingGenerator]:
     generator = RecordingGenerator()
     manager = MaskManager(generator, DummyIdentityMaskPropagator(), mask_creation_bbox_overlap_threshold=0.1)
-    return McBytePlusPlusTracker(enable_cmc=False, mask_manager=manager, enable_mask_refresh=False), generator
+    return McByteV2Tracker(enable_cmc=False, mask_manager=manager, enable_mask_refresh=False), generator
 
 
 def test_independent_registered_tracker_and_reset() -> None:
-    tracker = McBytePlusPlusTracker(enable_cmc=False)
-    assert McBytePlusPlusTracker.__bases__ == (BaseTracker,)
+    tracker = McByteV2Tracker(enable_cmc=False)
+    assert McByteV2Tracker.__bases__ == (BaseTracker,)
     assert tracker.update(detection()).tracker_id.tolist() == [0]
     assert tracker.update(detection()).tracker_id.tolist() == [0]
     tracker.reset()
@@ -57,7 +57,7 @@ def test_confirmation_low_scores_and_expiry_have_explicit_ids(iou_class, use_tim
     """Only confirmed tracks get public IDs; expired IDs are never reassigned."""
     # GIoU/DIoU are normalized before score fusion. Use a threshold that keeps
     # these two disjoint boxes ineligible for matching for every IoU variant.
-    tracker = McBytePlusPlusTracker(
+    tracker = McByteV2Tracker(
         enable_cmc=False, lost_track_buffer=2, iou=iou_class(), minimum_iou_threshold_first_assoc=0.5
     )
     frames = [
@@ -107,7 +107,7 @@ def test_bgr_input_is_converted_once_and_mask_ids_ignore_public_identity(masked_
 
 
 def test_cmc_receives_bgr_and_skips_duplicate_timestamps(monkeypatch) -> None:
-    tracker = McBytePlusPlusTracker()
+    tracker = McByteV2Tracker()
     bgr = np.full((20, 30, 3), [11, 22, 33], dtype=np.uint8)
     observed = []
 
@@ -224,7 +224,7 @@ def test_invalid_or_backward_timestamp_leaves_observation_unchanged(masked_track
 
 @pytest.mark.parametrize("frame", [np.zeros((4, 4, 3), dtype=float), np.zeros((4, 4), dtype=np.uint8)])
 def test_bad_frame_is_rejected_before_state_mutation(frame) -> None:
-    tracker = McBytePlusPlusTracker(enable_cmc=False)
+    tracker = McByteV2Tracker(enable_cmc=False)
     with pytest.raises(ValueError, match="BGR uint8"):
         tracker.update(detection(), frame, timestamp=1.0)
     assert tracker.frame_id == 0 and tracker._last_timestamp is None and tracker.tracks == []
@@ -237,12 +237,12 @@ def test_bad_frame_is_rejected_before_state_mutation(frame) -> None:
         {"mask_refresh_interval": 0},
         {"minimum_mask_creation_frames": 0},
         {"high_conf_det_threshold": 0.1},
-        {"edgetam_config": McBytePlusPlusMaskConfig()},
+        {"edgetam_config": McByteV2MaskConfig()},
     ],
 )
 def test_invalid_configuration_rejected(kwargs) -> None:
     with pytest.raises(ValueError):
-        McBytePlusPlusTracker(enable_cmc=False, **kwargs)
+        McByteV2Tracker(enable_cmc=False, **kwargs)
 
 
 @pytest.mark.parametrize(
@@ -260,7 +260,7 @@ def test_invalid_configuration_rejected(kwargs) -> None:
             0.1,
         ),
         (
-            McBytePlusPlusMaskConfig(
+            McByteV2MaskConfig(
                 model_id="example/custom-edgetam",
                 revision="test-revision",
                 device="cuda:1",
@@ -294,7 +294,7 @@ def test_backend_is_shared_and_receives_all_config_options(
             pass
 
     monkeypatch.setattr(edgetam, "EdgeTAMMaskBackend", FakeBackend)
-    tracker = McBytePlusPlusTracker(enable_cmc=False, enable_mask_manager=True, edgetam_config=config)
+    tracker = McByteV2Tracker(enable_cmc=False, enable_mask_manager=True, edgetam_config=config)
     manager = tracker.mask_manager
     assert manager is not None and isinstance(manager.mask_generator, FakeBackend)
     assert manager.mask_generator is manager.mask_propagator
@@ -304,7 +304,7 @@ def test_backend_is_shared_and_receives_all_config_options(
 
 def test_association_stage_order_preserves_detection_metadata() -> None:
     """Return high matches, low matches, then tentative or newly confirmed tracks."""
-    tracker = McBytePlusPlusTracker(enable_cmc=False)
+    tracker = McByteV2Tracker(enable_cmc=False)
     boxes = np.array([[0.0, 0.0, 10.0, 20.0], [30.0, 0.0, 40.0, 20.0], [60.0, 0.0, 70.0, 20.0]])
     steps = [
         ([0, 1], [1.0, 1.0], [0, 1], [0, 1]),
@@ -331,7 +331,7 @@ def test_association_stage_order_preserves_detection_metadata() -> None:
 
 def test_duplicate_low_confidence_detection_does_not_enter_second_stage() -> None:
     """Without prediction, a just-matched track has age zero rather than stage two's required age one."""
-    tracker = McBytePlusPlusTracker(enable_cmc=False)
+    tracker = McByteV2Tracker(enable_cmc=False)
     tracker.update(detection(), timestamp=0.0)
     with pytest.warns(UserWarning, match="duplicate"):
         result = tracker.update(detection(confidence=0.3), timestamp=0.0)
@@ -343,9 +343,7 @@ def test_duplicate_low_confidence_detection_does_not_enter_second_stage() -> Non
 
 def test_unassigned_mature_track_survives_miss_and_gets_id_on_match() -> None:
     """Maturity by observation count remains sticky before an ID is assigned."""
-    tracker = McBytePlusPlusTracker(
-        enable_cmc=False, minimum_consecutive_frames=1, instant_first_frame_activation=False
-    )
+    tracker = McByteV2Tracker(enable_cmc=False, minimum_consecutive_frames=1, instant_first_frame_activation=False)
     assert tracker.update(detection()).tracker_id.tolist() == [-1]
     original = tracker.tracks[0]
     tracker.update(sv.Detections.empty())
@@ -370,7 +368,7 @@ def test_oom_streak_survives_deferred_creation_and_reset_restores_manager(caplog
 
     generator = OOMGenerator()
     manager = MaskManager(generator, DummyIdentityMaskPropagator())
-    tracker = McBytePlusPlusTracker(
+    tracker = McByteV2Tracker(
         enable_cmc=False, mask_manager=manager, enable_mask_refresh=False, minimum_mask_creation_frames=2
     )
     frame = np.zeros((20, 30, 3), dtype=np.uint8)
@@ -392,7 +390,7 @@ def test_cmc_update_preserves_internal_and_public_ids(
     monkeypatch: pytest.MonkeyPatch, enable_conditional_cmc: bool
 ) -> None:
     """Applying camera motion during update must preserve both kinds of track ID."""
-    tracker = McBytePlusPlusTracker(enable_conditional_cmc=enable_conditional_cmc)
+    tracker = McByteV2Tracker(enable_conditional_cmc=enable_conditional_cmc)
     frame = np.zeros((40, 60, 3), dtype=np.uint8)
     tracker.update(detection(box=(10.0, 10.0, 30.0, 30.0)), frame)
     tracker.tracks[0].public_id = 900
@@ -421,7 +419,7 @@ def test_custom_manager_does_not_construct_default_backend(monkeypatch, enable_m
 
     monkeypatch.setattr(edgetam, "EdgeTAMMaskBackend", unexpected_backend)
     manager = MaskManager(DummyBoxMaskGenerator(), DummyIdentityMaskPropagator())
-    tracker = McBytePlusPlusTracker(
+    tracker = McByteV2Tracker(
         enable_cmc=False, enable_mask_manager=enable_mask_manager, mask_manager=manager, enable_mask_refresh=False
     )
     assert tracker.mask_manager is manager
@@ -430,8 +428,8 @@ def test_custom_manager_does_not_construct_default_backend(monkeypatch, enable_m
 def test_config_cannot_be_combined_with_custom_manager(masked_tracker) -> None:
     tracker, _ = masked_tracker
     with pytest.raises(ValueError, match="without a custom mask_manager"):
-        McBytePlusPlusTracker(
-            enable_mask_manager=True, mask_manager=tracker.mask_manager, edgetam_config=McBytePlusPlusMaskConfig()
+        McByteV2Tracker(
+            enable_mask_manager=True, mask_manager=tracker.mask_manager, edgetam_config=McByteV2MaskConfig()
         )
 
 
@@ -444,9 +442,9 @@ def test_invalid_overlap_is_rejected_before_model_loading(monkeypatch, overlap: 
 
     monkeypatch.setattr(edgetam, "EdgeTAMMaskBackend", unexpected_backend)
     with pytest.raises(ValueError, match="mask_creation_bbox_overlap_threshold"):
-        McBytePlusPlusTracker(
+        McByteV2Tracker(
             enable_mask_manager=True,
-            edgetam_config=McBytePlusPlusMaskConfig(mask_creation_bbox_overlap_threshold=overlap),
+            edgetam_config=McByteV2MaskConfig(mask_creation_bbox_overlap_threshold=overlap),
         )
 
 
@@ -458,9 +456,9 @@ def test_invalid_overlap_is_rejected_before_model_loading(monkeypatch, overlap: 
     ],
 )
 def test_association_maps_reduced_matches_and_unmatched_indices(scores, expected_matches, expected_unmatched) -> None:
-    tracker = McBytePlusPlusTracker(enable_cmc=False)
+    tracker = McByteV2Tracker(enable_cmc=False)
     boxes = np.array([[0.0, 0.0, 5.0, 5.0], [5.0, 5.0, 10.0, 10.0], [10.0, 10.0, 15.0, 15.0]])
-    tracks = [McBytePlusPlusTracklet(box) for box in boxes]
+    tracks = [McByteV2Tracklet(box) for box in boxes]
     for track, tracker_id in zip(tracks, [10, 20, 30]):
         track.tracker_id = tracker_id
     similarity = np.array(scores)
@@ -495,14 +493,14 @@ def test_mask_creation_age_restarts_after_a_missed_detection(masked_tracker) -> 
 
 
 def test_disabled_mask_manager_does_not_retain_images() -> None:
-    tracker = McBytePlusPlusTracker(enable_cmc=False, enable_mask_manager=False)
+    tracker = McByteV2Tracker(enable_cmc=False, enable_mask_manager=False)
     tracker.update(detection(), np.zeros((20, 30, 3), dtype=np.uint8))
     assert tracker._previous_frame is None
     assert tracker.last_mask_output is None
 
 
 def test_rematch_restarts_elapsed_miss_clock() -> None:
-    tracker = McBytePlusPlusTracker(enable_cmc=False)
+    tracker = McByteV2Tracker(enable_cmc=False)
     tracker.update(detection(), timestamp=0.0)
     tracker.update(sv.Detections.empty(), timestamp=0.2)
     assert tracker.tracks[0].time_since_update_seconds == pytest.approx(0.2)
@@ -513,15 +511,15 @@ def test_rematch_restarts_elapsed_miss_clock() -> None:
 
 
 def test_high_confidence_below_activation_is_returned_without_spawning() -> None:
-    tracker = McBytePlusPlusTracker(enable_cmc=False, high_conf_det_threshold=0.6, track_activation_threshold=0.7)
+    tracker = McByteV2Tracker(enable_cmc=False, high_conf_det_threshold=0.6, track_activation_threshold=0.7)
     result = tracker.update(detection(confidence=0.65))
     assert result.tracker_id.tolist() == [-1]
     assert tracker.tracks == []
 
 
 def test_cmc_default_downscale_and_explicit_override() -> None:
-    default = McBytePlusPlusTracker()
-    custom = McBytePlusPlusTracker(cmc_downscale=2)
+    default = McByteV2Tracker()
+    custom = McByteV2Tracker(cmc_downscale=2)
     assert default.cmc is not None and default.cmc.downscale == 4
     assert custom.cmc is not None and custom.cmc.downscale == 2
 
@@ -529,16 +527,14 @@ def test_cmc_default_downscale_and_explicit_override() -> None:
 @pytest.mark.parametrize("method", ["orb", "sift", "sparseOptFlow", "ecc"])
 def test_conditional_cmc_selection_and_custom_settings(method) -> None:
     """Select the requested CMC backend and forward custom conditional settings for every method."""
-    tracker = McBytePlusPlusTracker(
-        cmc_method=method, cmc_minimum_matches=15, cmc_minimum_scale=0.5, cmc_maximum_scale=2.0
-    )
+    tracker = McByteV2Tracker(cmc_method=method, cmc_minimum_matches=15, cmc_minimum_scale=0.5, cmc_maximum_scale=2.0)
     assert isinstance(tracker.cmc, ConditionalCMC)
     assert tracker.cmc.cfg.method == method
     assert tracker.cmc.cfg.minimum_matches == 15
     assert tracker.cmc.cfg.minimum_scale == 0.5
     assert tracker.cmc.cfg.maximum_scale == 2.0
-    assert type(McBytePlusPlusTracker(cmc_method=method, enable_conditional_cmc=False).cmc) is CMC
-    assert McBytePlusPlusTracker(cmc_method=method, enable_cmc=False).cmc is None
+    assert type(McByteV2Tracker(cmc_method=method, enable_conditional_cmc=False).cmc) is CMC
+    assert McByteV2Tracker(cmc_method=method, enable_cmc=False).cmc is None
 
 
 @pytest.mark.parametrize(
@@ -552,7 +548,7 @@ def test_update_uses_conditional_state_warp_before_association(
     monkeypatch: pytest.MonkeyPatch, scale: float, expected_box: list[float]
 ) -> None:
     """Association uses the transformed prediction only when conditional CMC accepts the matrix."""
-    tracker = McBytePlusPlusTracker()
+    tracker = McByteV2Tracker()
     frame = np.zeros((200, 300, 3), dtype=np.uint8)
     tracker.update(detection((20.0, 30.0, 60.0, 130.0)), frame)
     # A 2x scale is accepted; 4x exceeds the default maximum of 3 and must preserve the prediction.
@@ -572,7 +568,7 @@ def test_update_uses_conditional_state_warp_before_association(
 
 def test_tracker_reset_clears_conditional_reference() -> None:
     """Reset must clear a reference previously initialized through tracker.update()."""
-    tracker = McBytePlusPlusTracker()
+    tracker = McByteV2Tracker()
     frame = np.zeros((40, 60, 3), dtype=np.uint8)
     tracker.update(detection(), frame)
     assert isinstance(tracker.cmc, ConditionalCMC)
@@ -582,7 +578,7 @@ def test_tracker_reset_clears_conditional_reference() -> None:
 
 
 def test_real_sparse_optical_flow_cmc_keeps_a_stationary_track() -> None:
-    tracker = McBytePlusPlusTracker(enable_cmc=True, cmc_method="sparseOptFlow")
+    tracker = McByteV2Tracker(enable_cmc=True, cmc_method="sparseOptFlow")
     frame = np.random.default_rng(42).integers(0, 256, size=(240, 320, 3), dtype=np.uint8)
     for _ in range(5):
         result = tracker.update(detection(box=(100.0, 80.0, 150.0, 180.0)), frame)
@@ -591,7 +587,7 @@ def test_real_sparse_optical_flow_cmc_keeps_a_stationary_track() -> None:
 
 
 def test_departed_tracks_do_not_accumulate_in_timestamp_mode() -> None:
-    tracker = McBytePlusPlusTracker(enable_cmc=False)
+    tracker = McByteV2Tracker(enable_cmc=False)
     frame_index = 0
     for object_index in range(12):
         x = 40.0 + (object_index % 4) * 200.0

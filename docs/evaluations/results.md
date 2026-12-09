@@ -5,7 +5,9 @@ description: Side-by-side MOT benchmark comparison of SORT, ByteTrack, OC-SORT, 
 
 # Tracker Comparison
 
-This page shows head-to-head performance of SORT, ByteTrack, OC-SORT, C-BIoU, BoT-SORT, McByte, and McByte++ on standard MOT benchmarks. Results are shown with default parameters and with parameter-tuned configurations found via grid search. McByte is reported at default parameters only (mask-conditioned association enabled); it is designed to require no per-dataset tuning, so there is no Tuned row. McByte++ is also reported with one common reference configuration across datasets: EdgeTAM masks with refreshing/exclusion, conditional sparse optical flow at downscale 4, the original sports re-ID model at similarity 0.8, historical buffering, and both feature-extraction/deadline pauses enabled. The reference explicitly enables masks, selects the re-ID model and changes CMC from its default ORB method to sparse optical flow; refreshing, exclusion, buffering and both pause policies then use their enabled defaults. See [McByte++ re-ID configurations](mcbyteplusplus.md); dataset-trained model results are supplementary and have **only an indicative character**. BoT-SORT + ReID is shown at library defaults in the Default tabs, with the default encoder `fastreid_mot17_sbs50` throughout; its Tuned rows show the best test result among the configurations in the [ReID guide](../guides/reid.md#results), each with an encoder trained on that dataset: `osnet_x1_0` fine-tuned on the SportsMOT, SoccerNet and DanceTrack train splits, and on MOT17 `fastreid_mot17_sbs50`, which the BoT-SORT authors trained on MOT17.
+**McByte++ (McByteV2)** is available as `McByteV2Tracker` in Python and `mcbytev2` on the CLI.
+
+This page shows head-to-head performance of SORT, ByteTrack, OC-SORT, C-BIoU, BoT-SORT, McByte, and McByte++ on standard MOT benchmarks. Results are shown with default parameters and with parameter-tuned configurations found via grid search. McByte is reported at default parameters only (mask-conditioned association enabled); it is designed to require no per-dataset tuning, so there is no Tuned row. McByte++ is also reported with one common reference configuration across datasets: EdgeTAM masks with refreshing/exclusion, conditional sparse optical flow at downscale 4, the original sports re-ID model at similarity 0.8, historical buffering, and both feature-extraction/deadline pauses enabled. The reference explicitly enables masks, selects the re-ID model and changes CMC from its default ORB method to sparse optical flow; refreshing, exclusion, buffering and both pause policies then use their enabled defaults. See [McByte++ re-ID configurations](mcbytev2.md); dataset-trained model results are supplementary and have **only an indicative character**. BoT-SORT + ReID is shown at library defaults in the Default tabs, with the default encoder `fastreid_mot17_sbs50` throughout; its Tuned rows show the best test result among the configurations in the [ReID guide](../guides/reid.md#results), each with an encoder trained on that dataset: `osnet_x1_0` fine-tuned on the SportsMOT, SoccerNet and DanceTrack train splits, and on MOT17 `fastreid_mot17_sbs50`, which the BoT-SORT authors trained on MOT17.
 
 !!! info "Benchmark version"
 
@@ -54,7 +56,7 @@ Pedestrian tracking with crowded scenes and frequent occlusions. Strongly tests 
          McByte row    -> docs/trackers/mcbyte.md (McByte row, "MOT17" tab), docs/index.md (Algorithms table + FAQ dataset-specific leader claim), README.md (Algorithms table)
          BoT-SORT + ReID row -> docs/index.md (Algorithms table), README.md (Algorithms table)
          Change any cell above -> update every listed location + re-check FAQ leader claim still true.
-         McByte++ row -> docs/trackers/mcbyteplusplus.md, docs/evaluations/mcbyteplusplus.md (original-model row), docs/index.md and README.md (HOTA).
+         McByte++ row -> docs/trackers/mcbytev2.md, docs/evaluations/mcbytev2.md (original-model row), docs/index.md and README.md (HOTA).
          -->
 
 === "Tuned"
@@ -169,7 +171,7 @@ Sports broadcast tracking with fast motion, camera pans, and similar-looking tar
          McByte row    -> docs/trackers/mcbyte.md (McByte row, "SportsMOT" tab), docs/index.md (Algorithms table + FAQ dataset-specific leader claim), README.md (Algorithms table)
          BoT-SORT + ReID row -> docs/index.md (Algorithms table), README.md (Algorithms table)
          Change any cell above -> update every listed location + re-check FAQ leader claim still true.
-         McByte++ row -> docs/trackers/mcbyteplusplus.md, docs/evaluations/mcbyteplusplus.md (original-model row), docs/index.md and README.md (HOTA).
+         McByte++ row -> docs/trackers/mcbytev2.md, docs/evaluations/mcbytev2.md (original-model row), docs/index.md and README.md (HOTA).
          -->
 
 === "Tuned"
@@ -281,7 +283,7 @@ Long sequences with dense interactions and partial occlusions. Tests long-term I
          McByte row    -> docs/trackers/mcbyte.md (McByte row, "SoccerNet" tab), docs/index.md (Algorithms table + FAQ dataset-specific leader claim), README.md (Algorithms table)
          BoT-SORT + ReID row -> docs/index.md (Algorithms table), README.md (Algorithms table)
          Change any cell above -> update every listed location + re-check FAQ leader claim still true.
-         McByte++ row -> docs/trackers/mcbyteplusplus.md, docs/evaluations/mcbyteplusplus.md (original-model row), docs/index.md and README.md (HOTA).
+         McByte++ row -> docs/trackers/mcbytev2.md, docs/evaluations/mcbytev2.md (original-model row), docs/index.md and README.md (HOTA).
          -->
 
 === "Tuned"
@@ -398,7 +400,7 @@ Group dancing tracking with uniform appearance, diverse motions, and extreme art
          McByte row    -> docs/trackers/mcbyte.md (McByte row, "DanceTrack" tab), docs/index.md (Algorithms table + FAQ dataset-specific leader claim), README.md (Algorithms table)
          BoT-SORT + ReID row -> docs/index.md (Algorithms table), README.md (Algorithms table)
          Change any cell above -> update every listed location + re-check FAQ leader claim still true.
-         McByte++ row -> docs/trackers/mcbyteplusplus.md, docs/evaluations/mcbyteplusplus.md (original-model row), docs/index.md and README.md (HOTA).
+         McByte++ row -> docs/trackers/mcbytev2.md, docs/evaluations/mcbytev2.md (original-model row), docs/index.md and README.md (HOTA).
          -->
 
 === "Tuned"
@@ -495,7 +497,7 @@ Group dancing tracking with uniform appearance, diverse motions, and extreme art
 
 **McByte** is the choice when you want the highest identity stability and can afford optional SAM/Cutie mask dependencies. It extends BoT-SORT-style association with temporally propagated segmentation masks as an extra matching cue, requiring no per-video tuning. Reported against Trackers' BoT-SORT baseline (without re-identification) at default parameters, McByte improves HOTA and IDF1 on all four datasets in this comparison, with the largest gain on DanceTrack. Use McByte when identity consistency matters more than raw throughput or dependency footprint. See [McByte](../trackers/mcbyte.md) for setup and the mask-conditioning parameters.
 
-**McByte++** adds streaming EdgeTAM masks, conditional CMC and optional long-term identity joining. It can reconnect a new tracklet to an identity whose earlier tracklet has already terminated, beyond the ordinary lost-track buffer. The original sports checkpoint and a common similarity threshold of 0.8 improve HOTA and IDF1 over McByte on SportsMOT and SoccerNet here; McByte retains higher HOTA on DanceTrack and MOT17. Model suitability and the frequency of genuine returns affect the benefit. See [McByte++](../trackers/mcbyteplusplus.md) for complete-output buffering and the [McByte++ re-ID models and joining thresholds](mcbyteplusplus.md) for alternative encoders.
+**McByte++** adds streaming EdgeTAM masks, conditional CMC and optional long-term identity joining. It can reconnect a new tracklet to an identity whose earlier tracklet has already terminated, beyond the ordinary lost-track buffer. The original sports checkpoint and a common similarity threshold of 0.8 improve HOTA and IDF1 over McByte on SportsMOT and SoccerNet here; McByte retains higher HOTA on DanceTrack and MOT17. Model suitability and the frequency of genuine returns affect the benefit. See [McByte++](../trackers/mcbytev2.md) for complete-output buffering and the [McByte++ re-ID models and joining thresholds](mcbytev2.md) for alternative encoders.
 
 ## Metric Definitions
 

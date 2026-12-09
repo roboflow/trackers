@@ -22,9 +22,9 @@ import supervision as sv
 
 from trackers.cli._parser import _CLIParser
 from trackers.cli.benchmark import BENCHMARK_COMMANDS
-from trackers.cli.benchmark import mcbyteplusplus as module
+from trackers.cli.benchmark import mcbytev2 as module
 from trackers.cli.track import ReIDModelConfig
-from trackers.core.mcbyteplusplus.tracker import McBytePlusPlusMaskConfig, McBytePlusPlusTracker
+from trackers.core.mcbytev2.tracker import McByteV2MaskConfig, McByteV2Tracker
 
 
 @pytest.fixture
@@ -54,7 +54,7 @@ def _install_tracker(monkeypatch: pytest.MonkeyPatch, error: BaseException | Non
 
         def __init__(self, **kwargs: Any) -> None:
             self.options = kwargs
-            self.maximum_frames_without_update = McBytePlusPlusTracker._compute_maximum_frames_without_update(
+            self.maximum_frames_without_update = McByteV2Tracker._compute_maximum_frames_without_update(
                 kwargs["lost_track_buffer"], kwargs["frame_rate"]
             )
             self.mask_manager = SimpleNamespace(
@@ -83,7 +83,7 @@ def _install_tracker(monkeypatch: pytest.MonkeyPatch, error: BaseException | Non
             self.finish_called = True
             return {}
 
-    monkeypatch.setattr(module, "McBytePlusPlusTracker", FakeTracker)
+    monkeypatch.setattr(module, "McByteV2Tracker", FakeTracker)
     return instances
 
 
@@ -98,12 +98,12 @@ def test_benchmark_saves_complete_sequences_and_replayable_config(
         def unexpected_render(*args: Any) -> None:
             pytest.fail("Text-only benchmarks must not render overlays.")
 
-        monkeypatch.setattr(module, "visualize_mcbyteplusplus", unexpected_render)
+        monkeypatch.setattr(module, "visualize_mcbytev2", unexpected_render)
     output_root = tmp_path / "runs"
     assert (
         module.benchmark_command(
             dataset,
-            edgetam=McBytePlusPlusMaskConfig(device="cpu"),
+            edgetam=McByteV2MaskConfig(device="cpu"),
             output_root=output_root,
             save_video=visuals,
             save_frames=visuals,
@@ -153,7 +153,7 @@ def test_benchmark_saves_complete_sequences_and_replayable_config(
             assert not (run / "videos").exists()
             assert not (run / "frames").exists()
     assert not list(run.rglob("*.partial*"))
-    assert BENCHMARK_COMMANDS["mcbyteplusplus"] is module.benchmark_command
+    assert BENCHMARK_COMMANDS["mcbytev2"] is module.benchmark_command
     parser = _CLIParser(exit_on_error=False)
     parser.add_argument("--config", action="config")
     parser.add_function_arguments(module.benchmark_command)
@@ -206,7 +206,7 @@ def test_tracker_rate_override_keeps_30_frame_buffer_and_native_video_fps(
     )
     options = instances[0].options
     assert options["frame_rate"] == options["lost_track_buffer"] == 30
-    actual_tracker = McBytePlusPlusTracker(
+    actual_tracker = McByteV2Tracker(
         frame_rate=options["frame_rate"],
         lost_track_buffer=options["lost_track_buffer"],
         enable_mask_manager=False,
@@ -296,13 +296,13 @@ def test_visual_selection_keeps_all_text_results(
     """Only selected sequences render, while every sequence still advances and writes text."""
     _install_tracker(monkeypatch)
     render_calls: list[int] = []
-    original = module.visualize_mcbyteplusplus
+    original = module.visualize_mcbytev2
 
     def render(*args: Any) -> np.ndarray:
         render_calls.append(args[1])
         return original(*args)
 
-    monkeypatch.setattr(module, "visualize_mcbyteplusplus", render)
+    monkeypatch.setattr(module, "visualize_mcbytev2", render)
     output_root = tmp_path / "runs"
     assert module.benchmark_command(dataset, output_root=output_root, visual_sequences=["SNMOT-117"]) == 0
     run = next(output_root.iterdir())
@@ -344,13 +344,13 @@ def test_subset_and_frame_limit_are_not_reported_as_full_dataset(
 ) -> None:
     instances = _install_tracker(monkeypatch)
     output_root = tmp_path / "runs"
-    original_visualize = module.visualize_mcbyteplusplus
+    original_visualize = module.visualize_mcbytev2
 
     def warn_and_visualize(*args: Any) -> np.ndarray:
         warnings.warn("example numerical warning", RuntimeWarning, stacklevel=2)
         return original_visualize(*args)
 
-    monkeypatch.setattr(module, "visualize_mcbyteplusplus", warn_and_visualize)
+    monkeypatch.setattr(module, "visualize_mcbytev2", warn_and_visualize)
     assert (
         module.benchmark_command(
             dataset,
@@ -416,7 +416,7 @@ def test_tracking_timer_includes_pending_inference_but_excludes_rendering(
 ) -> None:
     """A controlled clock separates model loading, update work and visual output."""
     _install_tracker(monkeypatch)
-    tracker_class = module.McBytePlusPlusTracker
+    tracker_class = module.McByteV2Tracker
     original_init = tracker_class.__init__
     original_update = tracker_class.update
     clock = {"seconds": 0.0, "pending": 0.0}
@@ -442,7 +442,7 @@ def test_tracking_timer_includes_pending_inference_but_excludes_rendering(
     monkeypatch.setattr(tracker_class, "update", update)
     monkeypatch.setattr(module, "_synchronize", synchronize)
     monkeypatch.setattr(module, "perf_counter", lambda: clock["seconds"])
-    monkeypatch.setattr(module, "visualize_mcbyteplusplus", render)
+    monkeypatch.setattr(module, "visualize_mcbytev2", render)
     output_root = tmp_path / "runs"
     assert module.benchmark_command(dataset, sequences=["SNMOT-116"], output_root=output_root) == 0
     report = json.loads(next(output_root.glob("*/run.json")).read_text())
@@ -471,7 +471,7 @@ def test_tracking_timer_waits_for_separate_reid_device_and_keeps_finalization_se
 ) -> None:
     """Appearance work counts inside updates even when masks use a different device."""
     _install_tracker(monkeypatch)
-    tracker_class = module.McBytePlusPlusTracker
+    tracker_class = module.McByteV2Tracker
     original_update = tracker_class.update
     original_finish = tracker_class.finish
     clock = {"seconds": 0.0, "pending": 0.0}
@@ -496,7 +496,7 @@ def test_tracking_timer_waits_for_separate_reid_device_and_keeps_finalization_se
             clock["seconds"] += clock["pending"]
             clock["pending"] = 0.0
 
-    monkeypatch.setattr(module, "_load_mcbyteplusplus_reid", load)
+    monkeypatch.setattr(module, "_load_mcbytev2_reid", load)
     monkeypatch.setattr(tracker_class, "update", update)
     monkeypatch.setattr(tracker_class, "finish", finish)
     monkeypatch.setattr(module, "_synchronize", synchronize)

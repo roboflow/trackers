@@ -22,15 +22,15 @@ import pytest
 import supervision as sv
 
 from trackers.cli import track as track_module
-from trackers.cli._mcbyteplusplus import CMCOptions, _reid_provenance, visualize_mcbyteplusplus
+from trackers.cli._mcbytev2 import CMCOptions, _reid_provenance, visualize_mcbytev2
 from trackers.cli._parser import _CLIParser
 from trackers.cli._progress import _SourceInfo
 from trackers.cli._reid_output import _ReIDResultWriter
-from trackers.cli.benchmark import mcbyteplusplus as benchmark_module
-from trackers.cli.inspect import mcbyteplusplus as inspect_module
+from trackers.cli.benchmark import mcbytev2 as benchmark_module
+from trackers.cli.inspect import mcbytev2 as inspect_module
 from trackers.cli.track import ReIDModelConfig, ShowOptions
 from trackers.core.masks.base import MaskOutput
-from trackers.core.mcbyteplusplus.tracker import McBytePlusPlusTracker
+from trackers.core.mcbytev2.tracker import McByteV2Tracker
 from trackers.reid.long_term import LongTermReID
 from trackers.reid.long_term_config import LongTermReIDConfig
 
@@ -68,7 +68,7 @@ def _write_sequence(sequence: Path, frame_numbers: range, detection_rows: list[s
 
 
 def test_writer_maps_repeated_historical_frames_without_retaining_completed_references() -> None:
-    tracker = McBytePlusPlusTracker(reid_model=_Encoder(), enable_cmc=False)
+    tracker = McByteV2Tracker(reid_model=_Encoder(), enable_cmc=False)
     joiner = tracker.reid_joiner
     assert joiner is not None
     written: list[tuple[int, int]] = []
@@ -107,7 +107,7 @@ def test_writer_maps_repeated_historical_frames_without_retaining_completed_refe
 def test_generic_track_maps_sparse_source_frames_and_finishes_before_writer_close(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, buffer_results: bool, interrupt: str | None
 ) -> None:
-    tracker = McBytePlusPlusTracker(
+    tracker = McByteV2Tracker(
         reid_model=_Encoder(),
         reid_joining_config=LongTermReIDConfig(buffer_results=buffer_results),
         minimum_consecutive_frames=1,
@@ -188,7 +188,7 @@ def test_generic_frameless_without_reid_preserves_unassigned_rows_and_finishes(t
 
     path = tmp_path / "detections.txt"
     path.write_text("1,-1,10,10,30,60,1,1,-1,-1\n2,-1,120,10,30,60,1,1,-1,-1\n")
-    tracker = McBytePlusPlusTracker(enable_cmc=False)
+    tracker = McByteV2Tracker(enable_cmc=False)
     assert (
         track_module._run_frameless(
             detections_data=load_mot_file(path),
@@ -215,7 +215,7 @@ def test_generic_failure_status_and_original_error_survive_output_cleanup(
 
     source = tmp_path / "detections.txt"
     source.write_text("1,-1,10,10,30,60,1,1,-1,-1\n")
-    tracker = McBytePlusPlusTracker(enable_cmc=False)
+    tracker = McByteV2Tracker(enable_cmc=False)
     failure = RuntimeError("original processing failure")
 
     def fail_update(*args: Any, **kwargs: Any) -> sv.Detections:
@@ -253,7 +253,7 @@ def test_joining_config_parses_from_none_and_replays(tmp_path: Path, command: st
     parser.add_argument("--config", action="config")
     required: dict[str, Any]
     if command == "inspect":
-        parser.add_function_arguments(inspect_module.mcbyteplusplus_inspection)
+        parser.add_function_arguments(inspect_module.mcbytev2_inspection)
         required = {
             "sequence": {
                 "image_dir": str(tmp_path),
@@ -267,7 +267,7 @@ def test_joining_config_parses_from_none_and_replays(tmp_path: Path, command: st
         required = {"dataset_root": str(tmp_path)}
     else:
         parser.add_function_arguments(track_module.track_command)
-        required = {"tracker": {"name": "mcbyteplusplus"}}
+        required = {"tracker": {"name": "mcbytev2"}}
     config = tmp_path / "config.json"
     config.write_text(json.dumps(required))
     args = parser.instantiate(
@@ -276,7 +276,7 @@ def test_joining_config_parses_from_none_and_replays(tmp_path: Path, command: st
                 "--config",
                 str(config),
                 "--reid.model",
-                "mcbyteplusplus_sports",
+                "mcbytev2_sports",
                 "--reid.enable",
                 "--tracker.reid_joining_config.minimum_cosine_similarity",
                 "0.91",
@@ -295,7 +295,7 @@ def test_joining_config_parses_from_none_and_replays(tmp_path: Path, command: st
             ]
         )
     )
-    assert args.reid.model == "mcbyteplusplus_sports"
+    assert args.reid.model == "mcbytev2_sports"
     assert args.reid.enable is True
     expected = LongTermReIDConfig(
         minimum_cosine_similarity=0.91,
@@ -316,7 +316,7 @@ def test_joining_config_parses_from_none_and_replays(tmp_path: Path, command: st
     assert replay.tracker.reid_camera_motion_threshold == 0.025
 
 
-def test_generic_mcbyteplusplus_uses_explicit_loader_and_accepts_joining_config(
+def test_generic_mcbytev2_uses_explicit_loader_and_accepts_joining_config(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     encoder = _Encoder()
@@ -328,16 +328,16 @@ def test_generic_mcbyteplusplus_uses_explicit_loader_and_accepts_joining_config(
 
     monkeypatch.setattr(track_module, "_load_long_term_encoder", load)
     joining = LongTermReIDConfig(minimum_cosine_similarity=0.9)
-    options = track_module.TrackerOptions(name="mcbyteplusplus", reid_joining_config=joining)
-    tracker = track_module._init_tracker(options, ReIDModelConfig(model="mcbyteplusplus_sports", device="cpu"))
-    assert isinstance(tracker, McBytePlusPlusTracker)
+    options = track_module.TrackerOptions(name="mcbytev2", reid_joining_config=joining)
+    tracker = track_module._init_tracker(options, ReIDModelConfig(model="mcbytev2_sports", device="cpu"))
+    assert isinstance(tracker, McByteV2Tracker)
     assert tracker.reid_joiner is not None
     assert tracker.reid_joiner.model is encoder
     assert tracker.reid_joiner.config is joining
     assert tracker.enable_reid_camera_motion_pause is True
     assert joining.enable_feature_occlusion_filter is True
     assert joining.pause_reconnection_on_occlusion is True
-    assert loaded == [("mcbyteplusplus_sports", {"device": "cpu", "architecture": None})]
+    assert loaded == [("mcbytev2_sports", {"device": "cpu", "architecture": None})]
     with pytest.raises(ValueError, match=r"requires --reid\.model"):
         track_module._init_tracker(options, ReIDModelConfig(enable=True))
     with pytest.raises(ValueError, match="requires reid_model"):
@@ -411,11 +411,11 @@ def test_dedicated_runs_flush_tail_and_record_replayable_encoder_provenance(
     output = tmp_path / "output"
     reid = ReIDModelConfig(model="fake-encoder", device="cpu")
     if command == "inspect":
-        monkeypatch.setattr(inspect_module, "McBytePlusPlusTracker", construct)
-        monkeypatch.setattr(inspect_module, "_load_mcbyteplusplus_reid", load)
+        monkeypatch.setattr(inspect_module, "McByteV2Tracker", construct)
+        monkeypatch.setattr(inspect_module, "_load_mcbytev2_reid", load)
         sequence = root / "SNMOT-001"
         assert (
-            inspect_module.mcbyteplusplus_inspection(
+            inspect_module.mcbytev2_inspection(
                 inspect_module.SequenceOptions(sequence / "img1", sequence / "det/det.txt", first_frame, last_frame),
                 cmc=CMCOptions(enable=False),
                 reid=reid,
@@ -424,8 +424,8 @@ def test_dedicated_runs_flush_tail_and_record_replayable_encoder_provenance(
             == 0
         )
     else:
-        monkeypatch.setattr(benchmark_module, "McBytePlusPlusTracker", construct)
-        monkeypatch.setattr(benchmark_module, "_load_mcbyteplusplus_reid", load)
+        monkeypatch.setattr(benchmark_module, "McByteV2Tracker", construct)
+        monkeypatch.setattr(benchmark_module, "_load_mcbytev2_reid", load)
         assert benchmark_module.benchmark_command(root, reid=reid, output_root=output, save_frames=False) == 0
     assert len(loads) == 1
     assert len(instances) == len(sequence_names)
@@ -456,7 +456,7 @@ def test_dedicated_runs_flush_tail_and_record_replayable_encoder_provenance(
     parser = _CLIParser(exit_on_error=False)
     parser.add_argument("--config", action="config")
     parser.add_function_arguments(
-        inspect_module.mcbyteplusplus_inspection if command == "inspect" else benchmark_module.benchmark_command
+        inspect_module.mcbytev2_inspection if command == "inspect" else benchmark_module.benchmark_command
     )
     replay = parser.instantiate(parser.parse_args(["--config", str(run / "config.json")]))
     assert replay.reid == reid
@@ -468,7 +468,7 @@ def test_provenance_hashes_local_artifacts_and_records_sports_source(tmp_path: P
     checkpoint.write_bytes(b"synthetic checkpoint")
     provenance = _reid_provenance(ReIDModelConfig(model=str(checkpoint)), _Encoder())
     assert provenance["artifact_sha256"] == {str(checkpoint): hashlib.sha256(checkpoint.read_bytes()).hexdigest()}
-    sports = _reid_provenance(ReIDModelConfig(model="mcbyteplusplus_sports"), _Encoder())
+    sports = _reid_provenance(ReIDModelConfig(model="mcbytev2_sports"), _Encoder())
     assert sports["architecture"] == "osnet_x1_0"
     assert len(sports["source_sha256"]) == 64
     assert sports["preprocessing"]["input_size"] == [256, 128]
@@ -519,12 +519,12 @@ def test_dedicated_failure_flushes_completed_pending_rows_and_preserves_partial_
                 raise OSError("reset also failed")
 
     module = inspect_module if command == "inspect" else benchmark_module
-    monkeypatch.setattr(module, "McBytePlusPlusTracker", InterruptingTracker)
-    monkeypatch.setattr(module, "_load_mcbyteplusplus_reid", lambda _: _Encoder())
+    monkeypatch.setattr(module, "McByteV2Tracker", InterruptingTracker)
+    monkeypatch.setattr(module, "_load_mcbytev2_reid", lambda _: _Encoder())
     output = tmp_path / "output"
     reid = ReIDModelConfig(model="fake-encoder", device="cpu")
     if command == "inspect":
-        code = inspect_module.mcbyteplusplus_inspection(
+        code = inspect_module.mcbytev2_inspection(
             inspect_module.SequenceOptions(images, detection_file, 1, 4), reid=reid, output_dir=output
         )
     else:
@@ -560,10 +560,10 @@ def test_dedicated_failure_flushes_completed_pending_rows_and_preserves_partial_
 
 
 def test_visualization_keeps_internal_mask_owners_and_labels_public_or_pending(monkeypatch: pytest.MonkeyPatch) -> None:
-    from trackers.cli import _mcbyteplusplus as visual_module
+    from trackers.cli import _mcbytev2 as visual_module
 
     masks = np.ones((2, 96, 200), dtype=bool)
-    tracker = McBytePlusPlusTracker(enable_cmc=False, reid_model=_Encoder())
+    tracker = McByteV2Tracker(enable_cmc=False, reid_model=_Encoder())
     monkeypatch.setattr(
         type(tracker), "last_mask_output", property(lambda _: MaskOutput(masks=masks, tracklet_mask_dict={8: 0, 9: 1}))
     )
@@ -583,13 +583,13 @@ def test_visualization_keeps_internal_mask_owners_and_labels_public_or_pending(m
         return frame
 
     monkeypatch.setattr(visual_module, "draw_status_lines", status)
-    visualize_mcbyteplusplus(np.zeros((96, 200, 3), dtype=np.uint8), 5, detections, tracker)
+    visualize_mcbytev2(np.zeros((96, 200, 3), dtype=np.uint8), 5, detections, tracker)
     assert captured == {"ids": [8, 9], "labels": ["0", "-1 pending (9)"]}
-    mask_detections = track_module._mcbyteplusplus_mask_detections(detections, tracker)
+    mask_detections = track_module._mcbytev2_mask_detections(detections, tracker)
     np.testing.assert_array_equal(mask_detections.tracker_id, [8, 9])
     np.testing.assert_array_equal(mask_detections.mask, masks)
     assert track_module._format_labels(detections, [], ShowOptions()) == ["#0", "#-1 pending"]
-    visualize_mcbyteplusplus(np.zeros((96, 200, 3), dtype=np.uint8), 6, _detections([]), tracker)
+    visualize_mcbytev2(np.zeros((96, 200, 3), dtype=np.uint8), 6, _detections([]), tracker)
     pending_lines = [line for lines in status_lines for line in lines if line.startswith("Pending internal IDs:")]
     expected_pending_lines = ["Pending internal IDs: [9]", "Pending internal IDs: []"]
     assert pending_lines == expected_pending_lines

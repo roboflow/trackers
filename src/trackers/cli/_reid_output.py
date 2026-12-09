@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 import supervision as sv
 
-from trackers.core.mcbyteplusplus.tracker import McBytePlusPlusTracker
+from trackers.core.mcbytev2.tracker import McByteV2Tracker
 
 
 class _ReIDResultWriter:
@@ -27,7 +27,7 @@ class _ReIDResultWriter:
     that accounting.
     """
 
-    def __init__(self, tracker: McBytePlusPlusTracker, write: Callable[[int, sv.Detections], None]) -> None:
+    def __init__(self, tracker: McByteV2Tracker, write: Callable[[int, sv.Detections], None]) -> None:
         self.tracker = tracker
         self._write = write
         self._pending: dict[int, tuple[int, int]] = {}

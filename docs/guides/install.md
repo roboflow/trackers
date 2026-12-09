@@ -86,7 +86,7 @@ The `reid` extra installs the standalone [`reid`](https://github.com/roboflow/re
     uv pip install "trackers[reid]"
     ```
 
-Use via `from reid import ReIDModel` and `BoTSORTTracker(reid_model=...)` or `McBytePlusPlusTracker(reid_model=...)`. The generic `trackers track` command supports `--reid.model`, `--reid.device` and `--reid.architecture`. McByte++ requires an explicit model; `--reid.model mcbyteplusplus_sports` selects the verified original sports checkpoint. See the [Re-ID guide](reid.md) for appearance association and the [McByte++ guide](../trackers/mcbyteplusplus.md#optional-long-term-re-identification) for joining and historical outputs.
+Use via `from reid import ReIDModel` and `BoTSORTTracker(reid_model=...)` or `McByteV2Tracker(reid_model=...)`. The generic `trackers track` command supports `--reid.model`, `--reid.device` and `--reid.architecture`. McByte++ requires an explicit model; `--reid.model mcbytev2_sports` selects the verified original sports checkpoint. See the [Re-ID guide](reid.md) for appearance association and the [McByte++ guide](../trackers/mcbytev2.md#optional-long-term-re-identification) for joining and historical outputs.
 
 !!! tip "GPU Acceleration"
 
@@ -146,7 +146,7 @@ The `edgetam` extra installs `torch`, `torchvision`, `timm`, and `transformers`,
 
 To inspect both EdgeTAM and SAM/Cutie, install `trackers[edgetam,mask]`. In a local checkout, use `uv sync --extra edgetam --extra mask --group dev`. The default model revision is pinned and inference uses 32-bit floating-point precision (FP32). Automatic device selection uses CUDA when available, otherwise CPU; pass an explicit device to override it.
 
-For McByte++ with both EdgeTAM masks and long-term re-ID, install `trackers[edgetam,reid]`. In a checkout, use `pip install -e ".[edgetam,reid]"`. The [McByte++ guide](../trackers/mcbyteplusplus.md#python-usage) shows the required opt-in arguments; installing extras alone does not enable masks or re-ID. Its [notebook](https://colab.research.google.com/github/roboflow/trackers/blob/develop/docs/cookbooks/how-to-track-objects-with-mcbyteplusplus-tracker.ipynb) installs the exact source revision used by the example, plus the optional PyAV dependency for creating demonstration videos. This also lets you run it when your installed release does not yet include McByte++.
+For McByte++ with both EdgeTAM masks and long-term re-ID, install `trackers[edgetam,reid]`. In a checkout, use `pip install -e ".[edgetam,reid]"`. The [McByte++ guide](../trackers/mcbytev2.md#python-usage) shows the required opt-in arguments; installing extras alone does not enable masks or re-ID. Its [notebook](https://colab.research.google.com/github/roboflow/trackers/blob/develop/docs/cookbooks/how-to-track-objects-with-mcbytev2-tracker.ipynb) installs from the `feat/mcbyteplusplus` development branch until the implementation is released, plus the optional PyAV dependency for creating demonstration videos. This also lets you run it when your installed release does not yet include McByte++.
 
 ---
 

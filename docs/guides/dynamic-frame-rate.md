@@ -39,7 +39,7 @@ Turn on timestamps when the **capture-time gap** between two `update()` calls is
 
 Stick with the default when you process **every** frame in order at a steady rate. A normal `VideoCapture` loop that reads all frames does not need timestamps.
 
-`SORTTracker`, `ByteTrackTracker`, `OCSORTTracker`, `BoTSORTTracker`, `CBIoUTracker`, `McByteTracker`, and `McBytePlusPlusTracker` all accept `timestamp` on `update()`.
+`SORTTracker`, `ByteTrackTracker`, `OCSORTTracker`, `BoTSORTTracker`, `CBIoUTracker`, `McByteTracker`, and `McByteV2Tracker` all accept `timestamp` on `update()`.
 
 ---
 
@@ -122,7 +122,7 @@ Call **`tracker.reset()`** when you switch videos so the last timestamp does not
 
 **McByte:** the optional mask pipeline (`enable_mask_manager=True`) still propagates one step per `update()` call; timestamps scale Kalman prediction and lost-track pruning, not mask propagation.
 
-**McByte++:** timestamps likewise control Kalman prediction and lost-track expiry, while EdgeTAM advances only on supplied, accepted images. Missing images and duplicate timestamps skip masks, CMC and re-ID feature extraction. Re-ID sampling and joining decision ages count accepted, non-duplicate updates rather than elapsed seconds; missing-image updates still advance these clocks. A timestamp gap does not create extra mask steps or appearance samples. See the [McByte++ lifecycle rules](../trackers/mcbyteplusplus.md#mask-lifecycle).
+**McByte++:** timestamps likewise control Kalman prediction and lost-track expiry, while EdgeTAM advances only on supplied, accepted images. Missing images and duplicate timestamps skip masks, CMC and re-ID feature extraction. Re-ID sampling and joining decision ages count accepted, non-duplicate updates rather than elapsed seconds; missing-image updates still advance these clocks. A timestamp gap does not create extra mask steps or appearance samples. See the [McByte++ lifecycle rules](../trackers/mcbytev2.md#mask-lifecycle).
 
 ---
 
