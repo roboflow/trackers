@@ -14,7 +14,7 @@ Run a tracker over a complete benchmark test set — MOT17, DanceTrack, SportsMO
 - Select one or more datasets to run
 - Read the output layout, including the MOT17 submission files
 
-`trackers benchmark` is a command group, one subcommand per tracker with a benchmark harness. McByte is the only one available today, so every example below reads `trackers benchmark mcbyte`; the steps and the output layout are the same for any harness added later.
+`trackers benchmark` is a command group, one subcommand per tracker. The steps below describe `trackers benchmark mcbyte`. For McByte++, see [its benchmark examples](#mcbyte-benchmarks); that command reads unzipped sequence directories and also saves visual outputs and timings.
 
 !!! note "McByte specifics"
 
@@ -215,3 +215,156 @@ All arguments accepted by `trackers benchmark mcbyte`.
     </tr>
   </tbody>
 </table>
+
+## McByte++ benchmarks
+
+`trackers benchmark mcbyteplusplus` runs one dataset per invocation. Use the same common configuration with the appropriate image and detection paths for SoccerNet, MOT17, DanceTrack or SportsMOT. The examples below show those layouts and how to select visual outputs.
+
+### SoccerNet with oracle detections
+
+Install `trackers[edgetam]` and point `--dataset_root` at the unzipped **test** directory. Each sequence must contain `seqinfo.ini`, `img1/`, and `det/det.txt`. Ground-truth files are reserved for separate evaluation and are not read by this command. Oracle detections supply boxes with confidence set to 1.0; input identity columns are ignored.
+
+The [common benchmark config](https://github.com/roboflow/trackers/blob/a70a553813201e30b0d8dcfb718b6d78953a96b3/src/trackers/cli/benchmark/configs/mcbyteplusplus-common.json) ([download JSON](https://raw.githubusercontent.com/roboflow/trackers/a70a553813201e30b0d8dcfb718b6d78953a96b3/src/trackers/cli/benchmark/configs/mcbyteplusplus-common.json)) provides shared settings for all four datasets. Supply the dataset name, input paths and visual sequence selection through CLI arguments. From a repository checkout:
+
+```bash
+trackers benchmark mcbyteplusplus \
+    --config src/trackers/cli/benchmark/configs/mcbyteplusplus-common.json \
+    --dataset soccernet \
+    --dataset_root /path/to/SoccerNet/tracking/test \
+    --visual_sequences '[SNMOT-116,SNMOT-128]' \
+    --output_root outputs/mcbyteplusplus_benchmarks/soccernet_on
+```
+
+This saves text results for all discovered `SNMOT-*` directories and annotated frames for SNMOT-116 and SNMOT-128. For a short CPU trial, add `--sequences '[SNMOT-116]' --visual_sequences '[SNMOT-116]' --max_frames 10 --edgetam.device cpu` instead. Omit `--max_frames` for complete sequences. Every declared frame is processed, including frames without detections; sequence length and playback FPS come from `seqinfo.ini` (25 FPS for SoccerNet).
+
+EdgeTAM masks are always enabled. The `--edgetam.*`, `--cmc.*` and `--tracker.*` groups expose the same options as the [McByte++ inspector](../guides/inspect.md#inspect-mcbyte-with-oracle-detections). The benchmark example selects conditional sparse optical flow at downscale 4, with EdgeTAM sessions bounded to 200 images and mask refreshing and exclusion enabled. The CLI default method remains ORB when no method is supplied. Conditional CMC supports all four methods; use `--cmc.conditional false` to select the shared regular CMC implementation for the chosen method. Configurations record the selected mode and acceptance thresholds. A fresh tracker is constructed for each sequence and reset on exit.
+
+Long-term re-ID is optional; the common JSON does not select a model. Add `--reid.model mcbyteplusplus_sports` to any dataset command below to use the GTA-link sports encoder used by the original McByte++. Install `trackers[reid]` as well, and select its inference device with `--reid.device cpu` or `--reid.device cuda`.
+
+The encoder converts person crops into appearance feature vectors. Its weights are loaded once for the benchmark invocation and reused for each sequence. Each sequence still gets independent tracking state: public IDs, pending observations and the **gallery** of terminated identities and their appearance features are cleared between sequences, so people are never joined across videos.
+
+Configure feature sampling, identity joining and historical output with `--tracker.reid_joining_config.*`; for example, `--tracker.reid_joining_config.minimum_cosine_similarity 0.8` sets the minimum appearance similarity for a join. In the common JSON, `reid_joining_config: null` means “use the default joining configuration if a model is selected.” It does not turn off feature-occlusion filtering or buffering. With no model selected, long-term re-ID remains disabled.
+
+Once a re-ID model is selected, two enabled-by-default policies can skip new appearance features: strong estimated camera motion affects all subjects on that image, while box overlap can identify individual subjects as occluded. For affected new tracklets, paused steps also stop counting toward the decision deadline: they get more time to reconnect to a terminated identity before receiving a new ID. Features already collected can still support a join. Tracking, mask propagation and lost-track expiry continue normally.
+
+Keep **historical buffering** enabled for complete trajectories: it stores observations returned with pending live ID `-1`, then supplies those earlier observations with their original frame numbers and final IDs after the identity decision. Without buffering, observations skipped while pending cannot be recovered, and a long pause can remove a substantial part of a trajectory from text output.
+
+The camera-motion policy uses `--tracker.enable_reid_camera_motion_pause true` and a displacement threshold of `0.02` of the image diagonal. The subject-occlusion policy uses `--tracker.reid_joining_config.enable_feature_occlusion_filter true` and `--tracker.reid_joining_config.pause_reconnection_on_occlusion true`, with foreground-box overlap threshold `0.6`. If both reasons apply, that step extends the deadline only once. The [tracker guide](../trackers/mcbyteplusplus.md#re-id-feature-extraction-pauses-for-subject-occlusion) explains the checks and how to disable them. When using re-ID with regular CMC (`--cmc.conditional false`), also pass `--tracker.enable_reid_camera_motion_pause false`, because that pause requires the conditional CMC signal. Saved configurations containing explicit OFF values retain them when replayed.
+
+The command automatically writes current observations with final, nonnegative IDs and collects previously pending observations as soon as their IDs are resolved. It never writes the live `-1` placeholders. After the last frame of each sequence, it calls `finish()` once: remaining pending tracklets receive new IDs, and their buffered observations are written with those IDs. If historical rows were added, the command sorts the MOT records by frame so that recovered early observations appear in chronological order.
+
+Visual frames show the identities known during processing; earlier images are not rerendered after a later identity decision. Saved configurations and reports include the re-ID settings and model provenance. Feature extraction and joining are included in the timed tracker update. See [the output contract and model details](../trackers/mcbyteplusplus.md#optional-long-term-re-identification).
+
+The benchmark example sets `tracker_frame_rate=30` and `tracker.lost_track_buffer=30` to target the original McByte++'s 30-frame lost-track buffer on every dataset: `30 / 30 * 30 = 30` processed frames. This is 1.2 seconds of SoccerNet's 25 FPS video. The reference-rate override does not change image selection or playback FPS. Without this override, the benchmark uses each sequence's native FPS; with the default buffer of `30`, SoccerNet would then have a 25-frame budget.
+
+The source and download links point to a fixed published revision matching this example, so they work before the new documentation is merged. With an installed package and no checkout, download the common JSON and pass its local path to `--config`; this example file is not included in the installed package. Replace the dataset path in either case. The separate SoccerNet inspection JSON has a different command schema; use `mcbyteplusplus-common.json` for this benchmark command.
+
+For the variant with both mask refreshing and exclusion set as OFF, append `--tracker.enable_mask_refresh false --tracker.enable_mask_trust_filter false`. Both flags must be disabled: turning off refreshing alone leaves the mask-trust filter active. Keep the buffer and other settings unchanged when comparing the variants. To use conditional ORB, append `--cmc.method orb`.
+
+Each run creates a timestamped directory:
+
+```text
+outputs/mcbyteplusplus_benchmarks/soccernet_on/<timestamp>/
+├── config.json              # reusable CLI settings, resolved device/revision
+├── run.json                 # per-sequence and pooled timing, warnings, status
+├── run.log                  # library diagnostics, including any OOM fallbacks
+├── results/
+│   ├── SNMOT-116.txt         # ten-column MOT results; original frame numbers
+│   └── ...
+└── frames/
+    ├── SNMOT-116/
+    │   ├── 000001.jpg       # masks, boxes, IDs and exclusion status
+    │   └── ...
+    └── ...
+```
+
+Annotated JPEGs are enabled by default (`--save_frames true`), with one image per processed frame under `frames/<sequence>/`. Videos are disabled by default; `--save_video true` additionally writes `videos/<sequence>.mp4`. To save only text results and reports, use `--save_frames false --save_video false`; with both visual options off, the command skips drawing entirely. The CLI beta notice remains visible; captured Python warnings are saved in `run.json`.
+
+Use `--visual_sequences '[SNMOT-116,SNMOT-128]'` to restrict enabled visual outputs to those sequences while retaining text results for every sequence. This differs from `--sequences`, which restricts tracking itself. An empty visual list (`[]`) disables all visuals; the default (`null`) includes every selected sequence.
+
+### MOT17, DanceTrack and SportsMOT with YOLOX detections
+
+Select `--dataset mot17`, `dancetrack` or `sportsmot` and supply `--detection_root`. Each detection file must be named `<sequence>.txt` and contain `frame,x1,y1,x2,y2,confidence`. The command preserves these confidences and processes every frame declared in `seqinfo.ini` in source order, without resampling or real-time pacing. Native FPS determines video playback and, unless overridden, the tracker's reference frame rate. The command never reads ground-truth files.
+
+MOT17 uses canonical names such as `MOT17-01` for detection files, sequence selection and results. Image folders may include `-FRCNN`, `-DPM` or `-SDP`; duplicate videos are processed once, preferring FRCNN when available. Completed results are also copied into `submission/` under all three suffixes (21 files for the seven test videos). DanceTrack and SportsMOT retain their original sequence names.
+
+### Shared configuration for all four datasets
+
+The [common benchmark config](https://github.com/roboflow/trackers/blob/a70a553813201e30b0d8dcfb718b6d78953a96b3/src/trackers/cli/benchmark/configs/mcbyteplusplus-common.json) ([download JSON](https://raw.githubusercontent.com/roboflow/trackers/a70a553813201e30b0d8dcfb718b6d78953a96b3/src/trackers/cli/benchmark/configs/mcbyteplusplus-common.json)) explicitly lists every field in the `cmc`, `edgetam` and `tracker` groups: conditional sparse optical flow at downscale 4, mask refreshing and exclusion ON, the pinned EdgeTAM model on CUDA with 200-image sessions, and a 30-frame lost-track budget. It also sets the shared frame-limit and output options. The dataset name, input paths and visual sequence selection are supplied through the command line. The same JSON is used for all four datasets, with one command invocation per dataset.
+
+The commands below illustrate different dataset paths and visual-sequence selections for variety; the shared tracker settings remain the same. Each command runs one complete test split, writes text results for every discovered sequence, and saves annotated frames for the specified visual sequences. Replace the placeholder paths with existing dataset and detection directories. Run the commands one after another to process all four datasets. With an installed package and no checkout, download the common JSON and replace `--config` with its local path.
+
+**SoccerNet — visual outputs for SNMOT-116 and SNMOT-128:**
+
+```bash
+trackers benchmark mcbyteplusplus \
+    --config src/trackers/cli/benchmark/configs/mcbyteplusplus-common.json \
+    --dataset soccernet \
+    --dataset_root /path/to/SoccerNet/tracking/test \
+    --visual_sequences '[SNMOT-116,SNMOT-128]' \
+    --output_root outputs/mcbyteplusplus_benchmarks/soccernet_on
+```
+
+**MOT17 — visual outputs for all seven test sequences:**
+
+```bash
+trackers benchmark mcbyteplusplus \
+    --config src/trackers/cli/benchmark/configs/mcbyteplusplus-common.json \
+    --dataset mot17 \
+    --dataset_root /path/to/MOT17/test \
+    --detection_root /path/to/detections/mot17/test \
+    --visual_sequences '[MOT17-01,MOT17-03,MOT17-06,MOT17-07,MOT17-08,MOT17-12,MOT17-14]' \
+    --output_root outputs/mcbyteplusplus_benchmarks/mot17_on
+```
+
+**DanceTrack — visual outputs for dancetrack0003 and dancetrack0091:**
+
+```bash
+trackers benchmark mcbyteplusplus \
+    --config src/trackers/cli/benchmark/configs/mcbyteplusplus-common.json \
+    --dataset dancetrack \
+    --dataset_root /path/to/dancetrack/test \
+    --detection_root /path/to/detections/dancetrack/test \
+    --visual_sequences '[dancetrack0003,dancetrack0091]' \
+    --output_root outputs/mcbyteplusplus_benchmarks/dancetrack_on
+```
+
+**SportsMOT — visual outputs for three selected test sequences:**
+
+```bash
+trackers benchmark mcbyteplusplus \
+    --config src/trackers/cli/benchmark/configs/mcbyteplusplus-common.json \
+    --dataset sportsmot \
+    --dataset_root /path/to/SportsMOT/test \
+    --detection_root /path/to/detections/sportsmot/test \
+    --visual_sequences '[v_-9kabh1K8UA_c008,v_-hhDbvY5aAM_c001,v_2Dnx8BpgUEs_c003]' \
+    --output_root outputs/mcbyteplusplus_benchmarks/sportsmot_on
+```
+
+For the OFF variant, append `--tracker.enable_mask_refresh false --tracker.enable_mask_trust_filter false` and choose an output root ending in `_off`. The common JSON leaves `visual_sequences` unspecified; omitting that CLI argument saves visuals for every processed sequence. Use `--visual_sequences '[]'` for text outputs and reports only.
+
+These commands enable masks and conditional CMC. To reproduce the complete long-term re-ID reference, also append `--reid.model mcbyteplusplus_sports`. The model selection enables the default similarity threshold of 0.8, historical buffering, and both pauses for re-ID feature extraction and pending identity decisions (strong camera motion and subject occlusion). The common JSON deliberately leaves the model unspecified. For a dataset-trained alternative, replace the model name with the corresponding `osnet_x1_0_*` alias. See [McByte++ re-ID models and joining thresholds](mcbyteplusplus.md) for scores and interpretation; those Roboflow-trained model results have **only an indicative character**.
+
+The common JSON sets the following values to reproduce the original McByte++'s **30-frame lost-track buffer on every dataset**:
+
+```bash
+--tracker_frame_rate 30 --tracker.lost_track_buffer 30
+```
+
+`--tracker_frame_rate` overrides only the reference FPS passed to the tracker. Its default, `null`, uses the sequence's native FPS. Every input image is still processed once, without timestamps or resampling, and saved videos retain their native playback FPS. Each sequence's report records the native `frame_rate`, the `tracker_frame_rate`, and the tracker's actual `effective_lost_track_buffer_frames`. Setting `lost_track_buffer=36` with native FPS gives 30 frames at 25 FPS, but gives different frame budgets at other frame rates.
+
+Each annotated image has colored masks and tracked boxes with ID labels. A fixed, left-aligned panel in the top-left corner shows the tracker name, original frame number, current output track IDs, internal mask-owner IDs and excluded mask IDs. Raw masks remain visible even when excluded from association, making the exclusion status useful for debugging.
+
+**Timing definitions:**
+
+These measurements show throughput on the machine used for the run. FPS depends on the GPU type, available CPU resources, software and settings, and whether inference runs on a GPU or CPU. Compare timings only with those conditions in mind; they are not a hardware-independent tracker speed.
+
+- `tracking_fps` is completed frames divided by the sum of their `tracker.update()` times. It includes CMC, EdgeTAM generation/propagation, additions, removals, refreshes and session rollover. CUDA/MPS work is synchronized before and after each update. The first update is included; there is no discarded warm-up.
+- `end_to_end_fps` divides completed frames by the total run time, including model loading, detection-file reading, image decoding, rendering, writing outputs and tracker reset. The report also records model-loading time separately per sequence.
+- Pooled tracking FPS uses **total frames / total tracking seconds**, not the mean of per-sequence FPS. Precomputed detections mean there is no detector inference in either measurement. Hardware, software versions, model revision and settings are recorded for comparison.
+
+Results retain `.partial` names until the sequence succeeds. A failed sequence is recorded and the remaining sequences continue; the command exits nonzero if any fail. Ctrl-C preserves completed outputs, partial files and the run report. After interruption or a processing error, buffered re-ID history from successfully returned updates is finalized when possible before the result file closes; an update that failed before returning is excluded. A finalization failure is reported without replacing the original processing error. The sequence remains incomplete. Failed sequences are excluded from pooled tracking FPS, so an incomplete run must not be reported as a full-test-set result. `all_discovered_sequences_completed` is true only when every discovered sequence completed its full declared length; this is a check against the supplied directory, not an independent check that the download contains the official complete split.
+
+Check completion and `run.log` before evaluating HOTA, IDF1 and MOTA from `results/*.txt` with the SoccerNet ground truth. The tracker retains its OOM fallback, so any logged fallback must be considered when interpreting quality and speed. The benchmark command itself does not calculate these metrics. Replay the saved configuration with `trackers benchmark mcbyteplusplus --config <run>/config.json`; command-line options can override it, and replay creates a new output directory.
+
+Run `trackers benchmark mcbyteplusplus --help` for all options.

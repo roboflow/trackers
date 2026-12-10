@@ -11,6 +11,7 @@ from trackers.core.botsort.tracker import BoTSORTTracker
 from trackers.core.bytetrack.tracker import ByteTrackTracker
 from trackers.core.cbiou.tracker import CBIoUTracker
 from trackers.core.mcbyte.tracker import McByteMaskConfig, McByteTracker
+from trackers.core.mcbyteplusplus.tracker import McBytePlusPlusMaskConfig, McBytePlusPlusTracker
 from trackers.core.ocsort.tracker import OCSORTTracker
 from trackers.core.sort.tracker import SORTTracker
 from trackers.datasets.download import download_dataset
@@ -27,6 +28,8 @@ from trackers.reid import (
     DEFAULT_FRAME_GAP_BANDS,
     AppearanceDistances,
     FeatureBank,
+    LongTermReID,
+    LongTermReIDConfig,
     ReIDConfig,
     ReIDEncoder,
     ThresholdLines,
@@ -35,6 +38,7 @@ from trackers.reid import (
     extract_ground_truth_embeddings,
     plot_appearance_distances,
     plot_frame_gap_sweep,
+    prepare_sports_reid_model,
     roc_auc,
     sample_appearance_distances,
     sweep_frame_gap,
@@ -66,7 +70,11 @@ __all__ = [
     "HomographyTransformation",
     "IdentityTransformation",
     "IoU",
+    "LongTermReID",
+    "LongTermReIDConfig",
     "McByteMaskConfig",
+    "McBytePlusPlusMaskConfig",
+    "McBytePlusPlusTracker",
     "McByteTracker",
     "MotionAwareTraceAnnotator",
     "MotionEstimator",
@@ -83,6 +91,7 @@ __all__ = [
     "load_mot_file",
     "plot_appearance_distances",
     "plot_frame_gap_sweep",
+    "prepare_sports_reid_model",
     "roc_auc",
     "sample_appearance_distances",
     "sweep_frame_gap",

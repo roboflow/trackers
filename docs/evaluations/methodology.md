@@ -16,3 +16,5 @@ Best parameters per tracker and dataset were found via grid search (SORT, ByteTr
 - Train + validation + test: tune on validation, report on test.
 - Train + validation: tune on train, report on validation.
 - Train + test: tune on train, report on test.
+
+**McByte++** is reported with one common reference configuration across all four datasets, without per-dataset parameter tuning: the GTA-link sports re-ID model used by the original McByte++, similarity threshold 0.8, masks and both re-ID feature-extraction/deadline pause policies enabled. The [McByte++ re-ID configurations](mcbyteplusplus.md) page additionally compares pretrained model weights and joining thresholds to show their effect. Those test-set comparisons have **only an indicative character**; they are descriptive experiments, not separately validated tuning results or replacements for the common reference setup.

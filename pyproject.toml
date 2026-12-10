@@ -49,12 +49,18 @@ dependencies = [
 [project.optional-dependencies]
 detection = ["inference-models>=0.36.0"]
 tune = ["optuna>=3.0.0"]
-reid = ["reid==0.1.0", "matplotlib>=3.7.0"]
+reid = ["reid>=0.1.0", "torch>=2.5.0", "matplotlib>=3.7.0"]
 mask = [
     "torch",
     "torchvision",
     "rf-segment-anything>=1.0",
     "rf-cutie[inference]>=1.0.0",
+]
+edgetam = [
+    "torch",
+    "torchvision",
+    "timm>=1.0,<2",
+    "transformers>=5.15.0,<5.18.0", # bounded to the validated session API
 ]
 
 [project.scripts]

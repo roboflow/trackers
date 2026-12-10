@@ -7,18 +7,27 @@
 
 </div>
 
-`trackers` is an object tracking library for Python. It gives you clean-room, benchmarked implementations of SORT, ByteTrack, OC-SORT, BoT-SORT, C-BIoU, and McByte — so occlusions, fast motion, and moving cameras stop being your problem to solve from scratch. It speaks `supervision.Detections` natively, slotting into any detector you already use — YOLO, DETR, RT-DETR, or anything else — without glue code. One consistent interface, whether you're a researcher comparing algorithms, an engineer shipping a production pipeline, or a hobbyist building something cool. Requires Python ≥ 3.10.
+`trackers` is an object tracking library for Python. It gives you clean-room, benchmarked implementations of SORT, ByteTrack, OC-SORT, BoT-SORT, C-BIoU, McByte, and McByte++ — so occlusions, fast motion, and moving cameras stop being your problem to solve from scratch. It speaks `supervision.Detections` natively, slotting into any detector you already use — YOLO, DETR, RT-DETR, or anything else — without glue code. One consistent interface, whether you're a researcher comparing algorithms, an engineer shipping a production pipeline, or a hobbyist building something cool. Requires Python ≥ 3.10.
 
 ## Why trackers?
 
 - **Clean-room implementations.** Every algorithm is re-implemented from the original paper — not vendored or wrapped. You can read it, understand it, and modify it.
+
 - **Apache 2.0, no copyleft.** Ship it inside closed-source products — unlike AGPL-3.0 alternatives such as BoxMOT.
+
 - **Detector-agnostic.** Works with YOLO, DETR, RT-DETR, or any model that produces bounding boxes. No inference library required or assumed.
+
 - **`supervision.Detections` native.** Plugs directly into the supervision ecosystem. Pass detections in, get tracked detections back — zero glue code.
+
 - **Benchmarked across four datasets.** MOT17, SportsMOT, SoccerNet, and DanceTrack — at default parameters and after hyperparameter tuning (McByte: defaults only, by design), so you know what to expect before you deploy.
+
 - **Tunable with one extra.** Optuna-based hyperparameter search via `trackers tune` (`pip install "trackers[tune]"`) so you can optimize for your specific scene and detector.
-- **Camera motion compensation.** BoT-SORT and McByte handle moving cameras natively, keeping track IDs stable even when the whole frame shifts.
+
+- **Camera motion compensation.** BoT-SORT, McByte and McByte++ handle moving cameras natively, keeping track IDs stable even when the whole frame shifts.
+
 - **Optional appearance ReID.** BoT-SORT can fuse visual embeddings with motion for harder association scenes: install `trackers[reid]` (pulls in the [`reid`](https://github.com/roboflow/re-ID) package), pass an encoder name such as `reid_model="fastreid_mot17_sbs50"`, and supply `frame=` to `update()`.
+
+- **Optional long-term identity joining.** McByte++ can reconnect new tracklets to terminated identities with a pretrained re-ID encoder. Historical buffering recovers pending observations for complete trajectories. See the [McByte++ guide](https://trackers.roboflow.com/develop/trackers/mcbyteplusplus/).
 
 ## Install
 
@@ -83,25 +92,28 @@ For all CLI options, see the [tracking guide](https://trackers.roboflow.com/deve
 
 ## Algorithms
 
-Each tracker below is a faithful implementation of its original paper's motion and association pipeline; appearance/ReID branches are off by default, though BoT-SORT accepts one through `reid_model` (see the [ReID guide](https://trackers.roboflow.com/latest/guides/reid/)). Each tracker's docs page states the exact scope. Pick the one that fits your scene, or run the benchmark to find out which performs best on your data.
+Each tracker below is a faithful implementation of its original paper's motion and association pipeline; appearance/ReID branches are off by default, and BoT-SORT and McByte++ accept an encoder through `reid_model` (see the [ReID guide](https://trackers.roboflow.com/latest/guides/reid/)). Each tracker's docs page states the exact scope. Pick the one that fits your scene, or run the benchmark to find out which performs best on your data.
 
-<!-- BENCH-XREF copy-of: [docs/evaluations/results.md](docs/evaluations/results.md) mot17/sportsmot/soccernet/dancetrack-default tables, HOTA column only, all 7 rows (SORT/ByteTrack/OC-SORT/BoT-SORT/C-BIoU/McByte/BoT-SORT + ReID). Also duplicated in [docs/index.md](docs/index.md)'s Algorithms table (all 7 rows). The BoT-SORT + ReID footnote below also copies the Tuned ReID HOTA of all four results.md Tuned tables. Update results.md first, then mirror both copies. -->
+<!-- BENCH-XREF copy-of: [docs/evaluations/results.md](docs/evaluations/results.md) mot17/sportsmot/soccernet/dancetrack-default tables, HOTA column only, all 8 rows (SORT/ByteTrack/OC-SORT/BoT-SORT/C-BIoU/McByte/BoT-SORT + ReID/McByte++). Also duplicated in [docs/index.md](docs/index.md)'s Algorithms table (all 8 rows). The BoT-SORT + ReID footnote below also copies the Tuned ReID HOTA of all four results.md Tuned tables. Update results.md first, then mirror both copies. -->
 
-|                               Algorithm                               |                                    Description                                     | MOT17 HOTA | SportsMOT HOTA | SoccerNet HOTA | DanceTrack HOTA |
-| :-------------------------------------------------------------------: | :--------------------------------------------------------------------------------: | :--------: | :------------: | :------------: | :-------------: |
-|               [SORT](https://arxiv.org/abs/1602.00763)                |                    Kalman filter + Hungarian matching baseline.                    |    58.4    |      70.8      |      81.6      |      47.2       |
-|             [ByteTrack](https://arxiv.org/abs/2110.06864)             |          Two-stage association using high and low confidence detections.           |    60.1    |      73.0      |      84.0      |      53.3       |
-|              [OC-SORT](https://arxiv.org/abs/2203.14360)              |                   Observation-centric recovery for lost tracks.                    |    61.9    |      71.7      |      78.4      |      54.1       |
-|              [C-BIoU](https://arxiv.org/abs/2211.14317)               |            Cascaded buffered IoU matching for fast or irregular motion.            |    63.0    |      73.1      |      82.6      |      56.7       |
-|             [BoT-SORT](https://arxiv.org/abs/2206.14651)              |                            Camera motion compensation.                             |    63.7    |      73.8      |      84.5      |      57.8       |
-| [BoT-SORT + ReID](https://trackers.roboflow.com/develop/guides/reid/) |         Appearance embeddings fused with motion, for harder association.\*         |    63.9    |      75.5      |      84.3      |      57.0       |
-|              [McByte](https://arxiv.org/abs/2506.01373)               | Mask-conditioned tracking — adds propagated SAM/Cutie masks as a matching cue.\*\* |  **64.1**  |    **76.5**    |    **85.0**    |    **67.2**     |
+|                                 Algorithm                                  |                                    Description                                     | MOT17 HOTA | SportsMOT HOTA | SoccerNet HOTA | DanceTrack HOTA |
+| :------------------------------------------------------------------------: | :--------------------------------------------------------------------------------: | :--------: | :------------: | :------------: | :-------------: |
+|                  [SORT](https://arxiv.org/abs/1602.00763)                  |                    Kalman filter + Hungarian matching baseline.                    |    58.4    |      70.8      |      81.6      |      47.2       |
+|               [ByteTrack](https://arxiv.org/abs/2110.06864)                |          Two-stage association using high and low confidence detections.           |    60.1    |      73.0      |      84.0      |      53.3       |
+|                [OC-SORT](https://arxiv.org/abs/2203.14360)                 |                   Observation-centric recovery for lost tracks.                    |    61.9    |      71.7      |      78.4      |      54.1       |
+|                 [C-BIoU](https://arxiv.org/abs/2211.14317)                 |            Cascaded buffered IoU matching for fast or irregular motion.            |    63.0    |      73.1      |      82.6      |      56.7       |
+|                [BoT-SORT](https://arxiv.org/abs/2206.14651)                |                            Camera motion compensation.                             |    63.7    |      73.8      |      84.5      |      57.8       |
+|   [BoT-SORT + ReID](https://trackers.roboflow.com/develop/guides/reid/)    |         Appearance embeddings fused with motion, for harder association.\*         |    63.9    |      75.5      |      84.3      |      57.0       |
+|                 [McByte](https://arxiv.org/abs/2506.01373)                 | Mask-conditioned tracking — adds propagated SAM/Cutie masks as a matching cue.\*\* |  **64.1**  |      76.5      |      85.0      |    **67.2**     |
+| [McByte++](https://trackers.roboflow.com/develop/trackers/mcbyteplusplus/) |       EdgeTAM masks, conditional CMC, and long-term identity joining.\*\*\*        |    61.5    |    **79.8**    |    **87.2**    |      66.7       |
 
 \*BoT-SORT + ReID is listed with library default parameters and the default encoder `fastreid_mot17_sbs50` (BoT-SORT's own ReID model, trained on MOT17) on all four datasets. At its best tuned configuration on each dataset, it reaches 64.6 (MOT17), 77.8 (SportsMOT), 88.4 (SoccerNet) and 60.8 (DanceTrack) HOTA on the test sets, above BoT-SORT without ReID on all four. See the [ReID guide](https://trackers.roboflow.com/develop/guides/reid/).
 
-\*\*McByte needs optional heavyweight deps (`torch`, SAM, Cutie) not installed by default. It tops HOTA on all four benchmarks above. See the [McByte docs](https://trackers.roboflow.com/develop/trackers/mcbyte/) for setup.
+\*\*McByte needs optional heavyweight deps (`torch`, SAM, Cutie) not installed by default. It has the highest HOTA on MOT17 and DanceTrack in this comparison. See the [McByte docs](https://trackers.roboflow.com/develop/trackers/mcbyte/) for setup.
 
-All scores use default parameters on the standard split. Detections come from a YOLOX detector (MOT17, SportsMOT, DanceTrack) or oracle ground-truth boxes (SoccerNet) — absolute numbers shift with detector quality. See the [tracker comparison](https://trackers.roboflow.com/develop/evaluations/results/) for tuned numbers and methodology.
+\*\*\*McByte++ as reported here uses the GTA-link sports re-ID model used by the original McByte++ at similarity 0.8, EdgeTAM masks with refreshing/exclusion, conditional sparse optical flow at downscale 4, historical buffering, and both pauses for re-ID feature extraction and pending identity decisions (camera motion and subject occlusion). In Python, explicitly enable masks with `enable_mask_manager=True`, select `reid_model="mcbyteplusplus_sports"`, and set `cmc_method="sparseOptFlow"`. CMC is already enabled by default with ORB; mask refreshing/exclusion, re-ID buffering and the two pause policies use their defaults once the relevant components are enabled. See the [McByte++ guide](https://trackers.roboflow.com/develop/trackers/mcbyteplusplus/) for the details.
+
+Scores use the standard test splits and the configurations described above. Detections come from a YOLOX detector (MOT17, SportsMOT, DanceTrack) or oracle ground-truth boxes (SoccerNet) — absolute numbers shift with detector quality. See the [tracker comparison](https://trackers.roboflow.com/develop/evaluations/results/) for tuned numbers and methodology.
 
 ## Evaluate
 

@@ -1,0 +1,35 @@
+{
+    "sequence": {
+        "image_dir": "/path/to/SoccerNet/tracking/test/SNMOT-116/img1",
+        "det_file": "/path/to/SoccerNet/tracking/test/SNMOT-116/det/det.txt",
+        "start_frame": 1,
+        "end_frame": 50,
+        "frame_rate": 25.0,
+        "confidence_override": 1.0
+    },
+    "edgetam": {
+        "device": "cpu",
+        "max_session_frames": 200,
+        "mask_creation_bbox_overlap_threshold": 0.1
+    },
+    "cmc": {
+        "enable": true,
+        "method": "orb",
+        "downscale": 4,
+        "conditional": true,
+        "minimum_matches": 12,
+        "minimum_scale": 0.3,
+        "maximum_scale": 3.0
+    },
+    "tracker": {
+        "lost_track_buffer": 36,
+        "enable_mask_refresh": true,
+        "enable_mask_trust_filter": true,
+        "mask_refresh_coverage_threshold": 0.5,
+        "minimum_mask_creation_frames": 1,
+        "enable_reid_camera_motion_pause": true,
+        "reid_camera_motion_threshold": 0.02,
+        "reid_joining_config": null
+    },
+    "output_dir": "outputs/inspect/mcbyteplusplus"
+}

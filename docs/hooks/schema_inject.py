@@ -41,9 +41,10 @@ _HOMEPAGE_FAQ = [
         "answer": (
             "Start with ByteTrack — it's the default, has no extra dependencies, handles "
             "variable-confidence detectors well, and runs at real time latency. For the "
-            "highest accuracy, McByte leads HOTA on every benchmark at default parameters "
-            "with the mask-enabled configuration (the default constructor runs without masks and "
-            "needs no SAM/Cutie dependencies); BoT-SORT is a strong choice "
+            "highest accuracy, McByte leads HOTA on MOT17 and DanceTrack in the reference comparison, "
+            "while McByte++ with long-term re-ID leads on SportsMOT and SoccerNet. These reference "
+            "configurations use optional mask models and, for McByte++, a re-ID model; the default "
+            "constructors leave these models disabled. BoT-SORT is a strong choice "
             "when camera motion is significant; pass each frame or a precomputed camera-motion "
             "transform to enable compensation. Use SORT if speed or device constraints "
             "require the lightest possible tracker. See the tracker comparison for "

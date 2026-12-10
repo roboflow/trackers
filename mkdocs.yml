@@ -180,6 +180,7 @@ nav:
     - Benchmark Trackers: evaluations/evaluate.md
     - Benchmark Runner: evaluations/benchmark-runner.md
     - Results: evaluations/results.md
+    - McByte++ re-ID configurations: evaluations/mcbyteplusplus.md
     - Methodology: evaluations/methodology.md
   - Trackers:
     - SORT: trackers/sort.md
@@ -188,6 +189,7 @@ nav:
     - BoT-SORT: trackers/botsort.md
     - C-BIoU: trackers/cbiou.md
     - McByte: trackers/mcbyte.md
+    - McByte++: trackers/mcbyteplusplus.md
   - API Reference:
     - Trackers: api/trackers.md
     - Motion: api/motion.md
