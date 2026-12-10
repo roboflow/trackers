@@ -10,11 +10,11 @@ import numpy as np
 import pytest
 import supervision as sv
 
-from trackers import McByteV2Tracker
+from trackers import McBytePlusPlusTracker
 from trackers.core.masks.base import MaskOutput, TrackletSnapshot
 from trackers.core.masks.dummy import DummyBoxMaskGenerator, DummyIdentityMaskPropagator
 from trackers.core.masks.manager import MaskManager
-from trackers.core.mcbytev2.tracklet import McByteV2Tracklet
+from trackers.core.mcbyteplusplus.tracklet import McBytePlusPlusTracklet
 
 
 class RecordingGenerator(DummyBoxMaskGenerator):
@@ -52,11 +52,11 @@ class RefreshingPropagator(DummyIdentityMaskPropagator):
 
 
 @pytest.fixture
-def pipeline() -> tuple[McByteV2Tracker, RecordingGenerator, RefreshingPropagator]:
+def pipeline() -> tuple[McBytePlusPlusTracker, RecordingGenerator, RefreshingPropagator]:
     generator, propagator = RecordingGenerator(), RefreshingPropagator()
     manager = MaskManager(generator, propagator, mask_creation_bbox_overlap_threshold=0.1)
     return (
-        McByteV2Tracker(
+        McBytePlusPlusTracker(
             mask_manager=manager,
             enable_cmc=False,
             minimum_mask_creation_frames=1,
@@ -69,14 +69,14 @@ def pipeline() -> tuple[McByteV2Tracker, RecordingGenerator, RefreshingPropagato
     )
 
 
-def advance(tracker: McByteV2Tracker, frame: np.ndarray) -> MaskOutput | None:
+def advance(tracker: McBytePlusPlusTracker, frame: np.ndarray) -> MaskOutput | None:
     """Run the tracker mask step on an RGB image without invoking association."""
     assert tracker.mask_manager is not None
     tracker._last_mask_output = tracker._run_mask_manager(tracker.mask_manager, frame)
     return tracker.last_mask_output
 
 
-def record(tracker: McByteV2Tracker, frame: np.ndarray, snapshots: list[TrackletSnapshot]) -> None:
+def record(tracker: McBytePlusPlusTracker, frame: np.ndarray, snapshots: list[TrackletSnapshot]) -> None:
     """Store internal-ID detections, including unconfirmed occlusion references."""
     detections = sv.Detections(
         xyxy=np.array([t.xyxy for t in snapshots]).reshape(-1, 4),
@@ -85,7 +85,7 @@ def record(tracker: McByteV2Tracker, frame: np.ndarray, snapshots: list[Tracklet
     tracker._store_previous_mask_inputs(frame, detections, [])
 
 
-def seed(pipeline: McByteV2Tracker, snapshots: list[TrackletSnapshot]) -> np.ndarray:
+def seed(pipeline: McBytePlusPlusTracker, snapshots: list[TrackletSnapshot]) -> np.ndarray:
     frame = np.zeros((20, 30, 3), dtype=np.uint8)
     advance(pipeline, frame)
     record(pipeline, frame, snapshots)
@@ -96,7 +96,7 @@ def seed(pipeline: McByteV2Tracker, snapshots: list[TrackletSnapshot]) -> np.nda
 def associate_two_tracks(tracker, similarity, minimum_similarity=0.1):
     """Exercise assignment where the first mask can overturn the geometric result."""
     boxes = np.array([[0.0, 0.0, 4.0, 4.0], [10.0, 0.0, 14.0, 4.0]])
-    tracks = [McByteV2Tracklet(box) for box in boxes]
+    tracks = [McBytePlusPlusTracklet(box) for box in boxes]
     for track, key in zip(tracks, [7, 8]):
         track.tracker_id = key
     return tracker._get_mask_conditioned_associated_indices(similarity, similarity, tracks, boxes, minimum_similarity)[
@@ -388,7 +388,7 @@ def test_reset_clears_mask_exclusion(pipeline) -> None:
 def test_minimum_creation_age_and_unmasked_occluder() -> None:
     generator, propagator = RecordingGenerator(), RefreshingPropagator()
     manager = MaskManager(generator, propagator, mask_creation_bbox_overlap_threshold=0.1)
-    coordinator = McByteV2Tracker(
+    coordinator = McBytePlusPlusTracker(
         mask_manager=manager,
         enable_cmc=False,
         minimum_mask_creation_frames=2,
@@ -414,7 +414,7 @@ def test_minimum_creation_age_and_unmasked_occluder() -> None:
 def test_refresh_can_be_disabled_with_standard_propagator() -> None:
     manager = MaskManager(DummyBoxMaskGenerator(), DummyIdentityMaskPropagator())
     with pytest.raises(ValueError, match="refresh_masks"):
-        McByteV2Tracker(
+        McBytePlusPlusTracker(
             mask_manager=manager,
             enable_cmc=False,
             minimum_mask_creation_frames=1,
@@ -422,7 +422,7 @@ def test_refresh_can_be_disabled_with_standard_propagator() -> None:
             mask_refresh_coverage_threshold=0.5,
             mask_refresh_interval=1,
         )
-    coordinator = McByteV2Tracker(
+    coordinator = McBytePlusPlusTracker(
         mask_manager=manager,
         enable_cmc=False,
         minimum_mask_creation_frames=1,

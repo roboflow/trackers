@@ -31,5 +31,5 @@
         "reid_camera_motion_threshold": 0.02,
         "reid_joining_config": null
     },
-    "output_dir": "outputs/inspect/mcbytev2"
+    "output_dir": "outputs/inspect/mcbyteplusplus"
 }

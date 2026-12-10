@@ -91,11 +91,11 @@ These short forms are **CLI aliases only**. The Python constructor keywords are 
 
 Note this differs from `trackers inspect mcbyte`, whose own comparison-only `--mask.*` group is a peer of `--sequence.*` and `--cmc.*` rather than nested under a tracker selector — see the [Inspect the Mask Pipeline guide](inspect.md).
 
-### mcbytev2 mask settings
+### mcbyteplusplus mask settings
 
-`mcbytev2` follows the same CLI naming rule: its Python `edgetam_config` argument appears as `--tracker.edgetam.*` in `trackers track`, for example `--tracker.edgetam.device cpu`. Use `trackers track --tracker.edgetam.help` for the available fields. This is a Python-to-CLI naming convention, not a change to the Python keyword or an old McByte++ option that users need to migrate.
+`mcbyteplusplus` follows the same CLI naming rule: its Python `edgetam_config` argument appears as `--tracker.edgetam.*` in `trackers track`, for example `--tracker.edgetam.device cpu`. Use `trackers track --tracker.edgetam.help` for the available fields. This is a Python-to-CLI naming convention, not a change to the Python keyword or an old McByte++ option that users need to migrate.
 
-The dedicated `trackers inspect mcbytev2` and `trackers benchmark mcbytev2` commands instead use a top-level `--edgetam.*` group. Their configuration files are specific to those commands; do not copy the nested `track --tracker.edgetam.*` paths into them. See the [McByte++ inspection guide](inspect.md#inspect-mcbytev2-with-oracle-detections) and [benchmark guide](../evaluations/benchmark-runner.md#mcbytev2-benchmarks).
+The dedicated `trackers inspect mcbyteplusplus` and `trackers benchmark mcbyteplusplus` commands instead use a top-level `--edgetam.*` group. Their configuration files are specific to those commands; do not copy the nested `track --tracker.edgetam.*` paths into them. See the [McByte++ inspection guide](inspect.md#inspect-mcbyte-with-oracle-detections) and [benchmark guide](../evaluations/benchmark-runner.md#mcbyte-benchmarks).
 
 ## Hyphens and underscores
 

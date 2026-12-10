@@ -32,16 +32,16 @@ from rich.progress import (
 )
 
 from trackers.cli._detections import build_detections, find_frame_path, load_rgb_frame, read_detection_file
-from trackers.cli._mcbytev2 import (
+from trackers.cli._mcbyteplusplus import (
     CMCOptions,
     TrackerOptions,
     _add_reid_arguments,
     _HubAuthNoticeFilter,
-    _load_mcbytev2_reid,
+    _load_mcbyteplusplus_reid,
     _reid_provenance,
     _tracker_kwargs,
     _validate_reid_options,
-    visualize_mcbytev2,
+    visualize_mcbyteplusplus,
 )
 from trackers.cli._parser import register_argument_adder
 from trackers.cli._reid_output import _ReIDResultWriter, _sort_mot_results
@@ -55,7 +55,7 @@ from trackers.cli.inspect._common import (
 from trackers.cli.inspect.edgetam import _versions
 from trackers.cli.track import ReIDModelConfig
 from trackers.core.masks.edgetam import EdgeTAMMaskBackend
-from trackers.core.mcbytev2.tracker import McByteV2MaskConfig, McByteV2Tracker
+from trackers.core.mcbyteplusplus.tracker import McBytePlusPlusMaskConfig, McBytePlusPlusTracker
 
 
 @dataclass
@@ -70,12 +70,12 @@ class SequenceOptions(TrackingSequenceOptions):
     confidence_override: float | None = None
 
 
-def mcbytev2_inspection(
+def mcbyteplusplus_inspection(
     sequence: SequenceOptions,
     cmc: CMCOptions | None = None,
-    edgetam: McByteV2MaskConfig | None = None,
+    edgetam: McBytePlusPlusMaskConfig | None = None,
     tracker: TrackerOptions | None = None,
-    output_dir: Path = INSPECT_OUTPUT_ROOT / "mcbytev2",
+    output_dir: Path = INSPECT_OUTPUT_ROOT / "mcbyteplusplus",
     reid: ReIDModelConfig | None = None,
 ) -> int:
     """Inspect McByte++ with EdgeTAM masks on selected detection frames.
@@ -110,12 +110,12 @@ def mcbytev2_inspection(
         keyboard interruption. Unfinished runs retain a manifest and completed outputs.
     """
     cmc = cmc or CMCOptions()
-    edgetam = edgetam or McByteV2MaskConfig()
+    edgetam = edgetam or McBytePlusPlusMaskConfig()
     tracker_options = tracker or TrackerOptions()
     reid = reid or ReIDModelConfig()
     run_dir = None
     tracker_obj = None
-    manifest: dict[str, Any] = {"status": "failed", "tracker": "mcbytev2", "frames": []}
+    manifest: dict[str, Any] = {"status": "failed", "tracker": "mcbyteplusplus", "frames": []}
     exit_code = 0
     hub_logger = logging.getLogger("huggingface_hub.utils._http")
     hub_notice_filter = _HubAuthNoticeFilter()
@@ -153,12 +153,12 @@ def mcbytev2_inspection(
             (run_dir / "config.json").write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
             manifest["config"] = config
             manifest["detection_sha256"] = hashlib.sha256(sequence.det_file.read_bytes()).hexdigest()
-            reid_model = _load_mcbytev2_reid(reid)
+            reid_model = _load_mcbyteplusplus_reid(reid)
             manifest["reid"] = _reid_provenance(reid, reid_model)
             manifest["versions"]["reid"] = manifest["reid"]["reid_version"]
             if reid_model is not None:
                 config["reid"]["device"] = manifest["reid"]["device"]
-            tracker_obj = McByteV2Tracker(
+            tracker_obj = McBytePlusPlusTracker(
                 frame_rate=sequence.frame_rate,
                 enable_cmc=cmc.enable,
                 cmc_method=cmc.method,
@@ -210,7 +210,7 @@ def mcbytev2_inspection(
                             )
                             result_writer.write_current(number, tracked)
                             save_rgb_image(
-                                visualize_mcbytev2(rgb, number, tracked, tracker_obj),
+                                visualize_mcbyteplusplus(rgb, number, tracked, tracker_obj),
                                 run_dir / "frames" / frame_path.name,
                             )
                             manifest["frames"].append(
@@ -295,14 +295,14 @@ def _add_inspect_arguments(parser: ArgumentParser) -> list[str]:
     groups = (
         (SequenceOptions, "sequence"),
         (CMCOptions, "cmc"),
-        (McByteV2MaskConfig, "edgetam"),
+        (McBytePlusPlusMaskConfig, "edgetam"),
         (TrackerOptions, "tracker"),
     )
     for option_class, key in groups:
         added.extend(parser.add_class_arguments(option_class, key))
     added.extend(_add_reid_arguments(parser))
-    parser.add_argument("--output_dir", type=Path, default=INSPECT_OUTPUT_ROOT / "mcbytev2")
+    parser.add_argument("--output_dir", type=Path, default=INSPECT_OUTPUT_ROOT / "mcbyteplusplus")
     return [*added, "output_dir"]
 
 
-register_argument_adder(mcbytev2_inspection, _add_inspect_arguments)
+register_argument_adder(mcbyteplusplus_inspection, _add_inspect_arguments)

@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 
 from trackers.core.masks.base import MaskOutput
-from trackers.core.mcbytev2.mask_association import _get_mask_metrics, condition_similarity_with_masks
+from trackers.core.mcbyteplusplus.mask_association import _get_mask_metrics, condition_similarity_with_masks
 
 
 @pytest.mark.parametrize("confidence", [None, {}, {10: 0.0}])

@@ -26,8 +26,8 @@ from trackers.core.bytetrack.tracklet import ByteTrackTracklet
 from trackers.core.cbiou.tracker import CBIoUTracker
 from trackers.core.mcbyte.tracker import McByteTracker
 from trackers.core.mcbyte.tracklet import McByteTracklet
-from trackers.core.mcbytev2.tracker import McByteV2Tracker
-from trackers.core.mcbytev2.tracklet import McByteV2Tracklet
+from trackers.core.mcbyteplusplus.tracker import McBytePlusPlusTracker
+from trackers.core.mcbyteplusplus.tracklet import McBytePlusPlusTracklet
 from trackers.core.ocsort.tracker import OCSORTTracker
 from trackers.core.ocsort.tracklet import OCSORTTracklet
 from trackers.core.sort.tracker import SORTTracker
@@ -69,10 +69,10 @@ TIMESTAMP_AWARE_TRACKERS: list[Any] = [
         id="mcbyte",
     ),
     pytest.param(
-        McByteV2Tracker,
-        McByteV2Tracklet,
+        McBytePlusPlusTracker,
+        McBytePlusPlusTracklet,
         {"enable_cmc": False, "enable_mask_manager": False, "track_activation_threshold": 0.5},
-        id="mcbytev2",
+        id="mcbyteplusplus",
     ),
 ]
 
@@ -101,10 +101,10 @@ FRAME_BUDGET_TRACKERS: list[Any] = [
         id="mcbyte",
     ),
     pytest.param(
-        McByteV2Tracker,
-        McByteV2Tracklet,
+        McBytePlusPlusTracker,
+        McBytePlusPlusTracklet,
         {"enable_cmc": False, "enable_mask_manager": False, "track_activation_threshold": 0.5},
-        id="mcbytev2",
+        id="mcbyteplusplus",
     ),
 ]
 
@@ -621,9 +621,9 @@ def test_mcbyte_predict_forwards_frame_rate_for_mid_band_gap() -> None:
             id="mcbyte-xcycsr",
         ),
         pytest.param(
-            McByteV2Tracker,
+            McBytePlusPlusTracker,
             {"state_estimator_class": XCYCSRStateEstimator, "enable_cmc": False, "enable_mask_manager": False},
-            id="mcbytev2-xcycsr",
+            id="mcbyteplusplus-xcycsr",
         ),
     ],
 )

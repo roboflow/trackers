@@ -21,10 +21,10 @@ import pytest
 import supervision as sv
 from jsonargparse import ActionConfigFile
 
-from trackers import McByteV2MaskConfig
-from trackers.cli._mcbytev2 import CMCOptions
+from trackers import McBytePlusPlusMaskConfig
+from trackers.cli._mcbyteplusplus import CMCOptions
 from trackers.cli._parser import _CLIParser
-from trackers.cli.inspect.mcbytev2 import SequenceOptions, mcbytev2_inspection
+from trackers.cli.inspect.mcbyteplusplus import SequenceOptions, mcbyteplusplus_inspection
 from trackers.core.masks.base import MaskOutput
 
 
@@ -40,7 +40,7 @@ def test_inspection_streams_bgr_and_saves_reusable_provenance(
     fail_on_second: bool,
     emit_warnings: bool,
 ) -> None:
-    from trackers.cli.inspect import mcbytev2 as module
+    from trackers.cli.inspect import mcbyteplusplus as module
 
     image_dir = tmp_path / "img1"
     image_dir.mkdir()
@@ -95,12 +95,12 @@ def test_inspection_streams_bgr_and_saves_reusable_provenance(
             FakeTracker.finish_called = True
             return {}
 
-    monkeypatch.setattr(module, "McByteV2Tracker", FakeTracker)
+    monkeypatch.setattr(module, "McBytePlusPlusTracker", FakeTracker)
     sequence = SequenceOptions(image_dir, detections, 2, 3, confidence_override=1.0)
-    assert mcbytev2_inspection(
+    assert mcbyteplusplus_inspection(
         sequence,
         cmc=CMCOptions(method="sift", downscale=2, minimum_matches=14, minimum_scale=0.5, maximum_scale=2.0),
-        edgetam=McByteV2MaskConfig(device="cpu", revision="requested-commit"),
+        edgetam=McBytePlusPlusMaskConfig(device="cpu", revision="requested-commit"),
         output_dir=tmp_path / "output",
     ) == int(fail_on_second)
     captured = capsys.readouterr()
@@ -148,7 +148,7 @@ def test_inspection_streams_bgr_and_saves_reusable_provenance(
     assert FakeTracker.finish_called
     parser = _CLIParser(exit_on_error=False)
     parser.add_argument("--config", action=ActionConfigFile)
-    parser.add_function_arguments(mcbytev2_inspection)
+    parser.add_function_arguments(mcbyteplusplus_inspection)
     restored = parser.instantiate_classes(parser.parse_args(["--config", str(run_dir / "config.json")]))
     assert restored.sequence.start_frame == 2
     assert restored.edgetam.revision == "resolved-commit"
@@ -174,5 +174,5 @@ def test_inspection_streams_bgr_and_saves_reusable_provenance(
 
 
 def test_invalid_frame_range_rejected_before_model_load(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
-    assert mcbytev2_inspection(SequenceOptions(tmp_path, tmp_path / "det.txt", 3, 2)) == 1
+    assert mcbyteplusplus_inspection(SequenceOptions(tmp_path, tmp_path / "det.txt", 3, 2)) == 1
     assert "frame range" in capsys.readouterr().err

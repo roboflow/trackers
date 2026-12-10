@@ -3,11 +3,9 @@ title: McByte++ re-ID models and joining thresholds
 description: Compare McByte++ without re-ID, with the original sports model, and with dataset-trained encoders across SportsMOT, SoccerNet, DanceTrack, and MOT17.
 ---
 
-# McByte++ re-ID models and joining thresholds { #mcbytev2-re-id-models-and-joining-thresholds }
+# McByte++ re-ID models and joining thresholds
 
-**McByte++ (McByteV2)** is implemented by `McByteV2Tracker`. The results below use its published name, McByte++.
-
-These experiments compare the long-term identity joining in [McByte++](../trackers/mcbytev2.md). The [main tracker comparison](results.md) uses the **original sports model at minimum cosine similarity 0.8**, with one configuration across all four datasets. It does not choose a different threshold or combine different runs' best metric cells for each dataset.
+These experiments compare the long-term identity joining in [McByte++](../trackers/mcbyteplusplus.md). The [main tracker comparison](results.md) uses the **original sports model at minimum cosine similarity 0.8**, with one configuration across all four datasets. It does not choose a different threshold or combine different runs' best metric cells for each dataset.
 
 [Original McByte++](https://github.com/tstanczyk95/McBytePlusPlus) was developed for tracking in sports. The [GTA-link sports checkpoint](https://github.com/sjc042/gta-link/blob/main/reid_checkpoints/sports_model.pth.tar-60) used by the original McByte++ was designed for soccer, basketball and volleyball. We reuse this one model across all four datasets. Its suitability can differ on DanceTrack and MOT17; MOT17 is included for reference, rather than as an original McByte++ benchmark.
 
@@ -16,7 +14,7 @@ These experiments compare the long-term identity joining in [McByte++](../tracke
 All rows use EdgeTAM with 32-bit floating-point precision (FP32), a 200-image session bound, conditional sparse optical flow CMC at downscale 4, and **mask refreshing and exclusion enabled**. The effective lost-track budget is 30 frames. YOLOX detections supply boxes and confidences on SportsMOT, DanceTrack and MOT17; SoccerNet uses oracle boxes with confidence 1.0, without ground-truth identities. Results cover the complete test sets: 150 SportsMOT sequences, 49 SoccerNet sequences, 35 DanceTrack sequences, and seven distinct MOT17 videos.
 
 - **Without re-ID:** no long-term identity joining or re-ID history. These are the mask-refreshing/exclusion-ON results from [PR #666](https://github.com/roboflow/trackers/pull/666).
-- **Original sports model:** `reid_model="mcbytev2_sports"`, minimum similarity 0.8, historical buffering, and both pauses for re-ID feature extraction and pending identity decisions enabled: strong estimated camera motion and subject occlusion.
+- **Original sports model:** `reid_model="mcbyteplusplus_sports"`, minimum similarity 0.8, historical buffering, and both pauses for re-ID feature extraction and pending identity decisions enabled: strong estimated camera motion and subject occlusion.
 - **Roboflow dataset model:** the same tracking, buffering and pause configuration, changing only the re-ID model and the listed minimum similarity. Each dataset uses its corresponding pretrained OSNet x1.0 model.
 
 Camera-motion pausing uses threshold 0.02 of the image diagonal; subject-occlusion filtering uses foreground-box overlap 0.6. Pauses skip new descriptors and extend pending decision time; existing descriptors can still support joins. Neither pauses box tracking, mask propagation or lost-track expiry. The common re-ID settings are a 10-step unpaused joining window, at least one successful sample per tracklet, a 5-step sampling gap, up to 50 descriptors per tracklet, and no cap on cumulative pending-decision pauses.
@@ -33,7 +31,7 @@ The re-ID reference configuration uses `frame_rate=30` and `lost_track_buffer=30
 
 HOTA, IDF1 and MOTA are percentages (higher is better); ID switches are counts (lower is better). Scores are displayed to two decimal places; rounding does not add precision to the original evaluator output. SoccerNet was evaluated with TrackEval; the other datasets were evaluated through their CodaBench servers. Each row is one complete run. Detailed re-ID results were reported in [PR #677](https://github.com/roboflow/trackers/pull/677).
 
-<!-- BENCH-XREF original-model rows copy HOTA/IDF1/MOTA from results.md Default tables at greater precision. Mirror one-decimal summaries in trackers/mcbytev2.md, index.md, README.md. Other rows are supplementary model/threshold experiments. -->
+<!-- BENCH-XREF original-model rows copy HOTA/IDF1/MOTA from results.md Default tables at greater precision. Mirror one-decimal summaries in trackers/mcbyteplusplus.md, index.md, README.md. Other rows are supplementary model/threshold experiments. -->
 
 ### SportsMOT
 
@@ -100,16 +98,16 @@ Roboflow model: `osnet_x1_0_mot17`.
 Keep the reference settings and replace the encoder source:
 
 ```python
-from trackers import McByteV2Tracker
+from trackers import McBytePlusPlusTracker
 
-tracker = McByteV2Tracker(
+tracker = McBytePlusPlusTracker(
     enable_mask_manager=True,
     reid_model="osnet_x1_0_soccernet",
     cmc_method="sparseOptFlow",
 )
 ```
 
-The other dataset aliases are `osnet_x1_0_sportsmot`, `osnet_x1_0_dancetrack` and `osnet_x1_0_mot17`. A compatible exported model directory or encoder object can also be supplied. See [encoder loading](../trackers/mcbytev2.md#optional-long-term-re-identification) and [the notebook](https://colab.research.google.com/github/roboflow/trackers/blob/develop/docs/cookbooks/how-to-track-objects-with-mcbytev2-tracker.ipynb) for complete setup and output collection.
+The other dataset aliases are `osnet_x1_0_sportsmot`, `osnet_x1_0_dancetrack` and `osnet_x1_0_mot17`. A compatible exported model directory or encoder object can also be supplied. See [encoder loading](../trackers/mcbyteplusplus.md#optional-long-term-re-identification) and [the notebook](https://colab.research.google.com/github/roboflow/trackers/blob/develop/docs/cookbooks/how-to-track-objects-with-mcbyteplusplus-tracker.ipynb) for complete setup and output collection.
 
 For a threshold experiment, pass `reid_joining_config=LongTermReIDConfig(minimum_cosine_similarity=0.75)` after importing `LongTermReIDConfig` from `trackers`. Keep the rest of the configuration and detector input fixed. Validate on a separate development split before choosing a threshold for deployment.
 

@@ -354,9 +354,9 @@ See the [Dynamic Frame Rate guide](dynamic-frame-rate.md) for when to enable it,
 
 The commonly used arguments accepted by the `trackers track` command. `--tracker.*` is generated from the tracker registry, so it also carries algorithm-specific parameters beyond those listed here. Run `trackers track --help` for the complete set. For mask backend settings, use `trackers track --tracker.mask.help` for McByte's SAM/Cutie pipeline or `trackers track --tracker.edgetam.help` for McByte++'s EdgeTAM pipeline.
 
-Most `--tracker.*` flags default to `null` on the CLI — leaving a flag unset means the selected tracker's own default value is used, and that value differs per algorithm. See the [tracker API reference](../api/trackers.md) for actual constructor defaults and the individual [SORT](../trackers/sort.md), [ByteTrack](../trackers/bytetrack.md), [OC-SORT](../trackers/ocsort.md), [BoT-SORT](../trackers/botsort.md), [C-BIoU](../trackers/cbiou.md), [McByte](../trackers/mcbyte.md), and [McByte++](../trackers/mcbytev2.md) pages for parameter guidance. Note that OC-SORT has no `track_activation_threshold` parameter, even though `--tracker.track_activation_threshold` is exposed globally on the CLI.
+Most `--tracker.*` flags default to `null` on the CLI — leaving a flag unset means the selected tracker's own default value is used, and that value differs per algorithm. See the [tracker API reference](../api/trackers.md) for actual constructor defaults and the individual [SORT](../trackers/sort.md), [ByteTrack](../trackers/bytetrack.md), [OC-SORT](../trackers/ocsort.md), [BoT-SORT](../trackers/botsort.md), [C-BIoU](../trackers/cbiou.md), [McByte](../trackers/mcbyte.md), and [McByte++](../trackers/mcbyteplusplus.md) pages for parameter guidance. Note that OC-SORT has no `track_activation_threshold` parameter, even though `--tracker.track_activation_threshold` is exposed globally on the CLI.
 
-For McByte++ long-term joining, use `--tracker.name mcbytev2 --reid.model mcbytev2_sports` with an image/video `--source`. Re-ID is optional and independent of masks. Selecting a model enables the default policies that skip new re-ID feature extraction during strong estimated camera motion and subject occlusion, and extend pending identity decision deadlines. Historical buffering is enabled by default. Add `--tracker.enable_mask_manager true` for EdgeTAM, and configure joining through `--tracker.reid_joining_config.*`. Current finalized rows and resolved historical rows are written automatically with the selected output filters. With re-ID enabled, pending live IDs remain `-1` and are not written to MOT text output yet. With historical buffering enabled (the default), these observations are retained and added to the file with their original frame numbers once the tracklet reconnects to an earlier identity or receives a new ID. After the frame loop, the command calls `finish()` once: remaining pending identities receive new IDs and their buffered observations are also written. With buffering disabled, pending observations are discarded permanently. Without re-ID, the generic command retains its ordinary output policy, including unassigned rows. After a processing error, it attempts to recover buffered history from successfully returned updates before reporting the original failure; see [McByte++ output semantics](../trackers/mcbytev2.md#live-and-historical-output).
+For McByte++ long-term joining, use `--tracker.name mcbyteplusplus --reid.model mcbyteplusplus_sports` with an image/video `--source`. Re-ID is optional and independent of masks. Selecting a model enables the default policies that skip new re-ID feature extraction during strong estimated camera motion and subject occlusion, and extend pending identity decision deadlines. Historical buffering is enabled by default. Add `--tracker.enable_mask_manager true` for EdgeTAM, and configure joining through `--tracker.reid_joining_config.*`. Current finalized rows and resolved historical rows are written automatically with the selected output filters. With re-ID enabled, pending live IDs remain `-1` and are not written to MOT text output yet. With historical buffering enabled (the default), these observations are retained and added to the file with their original frame numbers once the tracklet reconnects to an earlier identity or receives a new ID. After the frame loop, the command calls `finish()` once: remaining pending identities receive new IDs and their buffered observations are also written. With buffering disabled, pending observations are discarded permanently. Without re-ID, the generic command retains its ordinary output policy, including unassigned rows. After a processing error, it attempts to recover buffered history from successfully returned updates before reporting the original failure; see [McByte++ output semantics](../trackers/mcbyteplusplus.md#live-and-historical-output).
 
 <table>
   <colgroup>
@@ -494,17 +494,17 @@ For McByte++ long-term joining, use `--tracker.name mcbytev2 --reid.model mcbyte
     </tr>
     <tr>
       <td><code>--tracker.enable_cmc</code></td>
-      <td>Camera motion compensation toggle. <code>botsort</code>, <code>mcbyte</code>, <code>mcbytev2</code> and <code>ocsort</code> (off by default for <code>ocsort</code>).</td>
+      <td>Camera motion compensation toggle. <code>botsort</code>, <code>mcbyte</code>, <code>mcbyteplusplus</code> and <code>ocsort</code> (off by default for <code>ocsort</code>).</td>
       <td><code>null</code> (tracker default)</td>
     </tr>
     <tr>
       <td><code>--tracker.cmc_method</code></td>
-      <td>CMC method. Options: <code>orb</code>, <code>sift</code>, <code>sparseOptFlow</code>, <code>ecc</code>. <code>botsort</code>, <code>mcbyte</code>, <code>mcbytev2</code> and <code>ocsort</code>.</td>
+      <td>CMC method. Options: <code>orb</code>, <code>sift</code>, <code>sparseOptFlow</code>, <code>ecc</code>. <code>botsort</code>, <code>mcbyte</code>, <code>mcbyteplusplus</code> and <code>ocsort</code>.</td>
       <td><code>null</code> (tracker default)</td>
     </tr>
     <tr>
       <td><code>--tracker.cmc_downscale</code></td>
-      <td>Downscale factor used inside CMC for speed/robustness. <code>botsort</code>, <code>mcbyte</code>, <code>mcbytev2</code> and <code>ocsort</code>.</td>
+      <td>Downscale factor used inside CMC for speed/robustness. <code>botsort</code>, <code>mcbyte</code>, <code>mcbyteplusplus</code> and <code>ocsort</code>.</td>
       <td><code>null</code> (tracker default)</td>
     </tr>
     <tr>
@@ -519,7 +519,7 @@ For McByte++ long-term joining, use `--tracker.name mcbytev2 --reid.model mcbyte
     </tr>
     <tr>
       <td><code>--tracker.enable_mask_manager</code></td>
-      <td>Build the selected tracker's default mask pipeline: SAM/Cutie for <code>mcbyte</code> (install <code>trackers[mask]</code>), or EdgeTAM for <code>mcbytev2</code> (install <code>trackers[edgetam]</code>).</td>
+      <td>Build the selected tracker's default mask pipeline: SAM/Cutie for <code>mcbyte</code> (install <code>trackers[mask]</code>), or EdgeTAM for <code>mcbyteplusplus</code> (install <code>trackers[edgetam]</code>).</td>
       <td><code>null</code> (tracker default: <code>false</code> for both)</td>
     </tr>
     <tr>

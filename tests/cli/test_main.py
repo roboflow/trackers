@@ -40,7 +40,7 @@ from trackers.eval.mot_classes import MOTClassConfig
 
 @pytest.mark.parametrize(
     "arguments",
-    [["inspect", "mcbytev2"], ["inspect", "mcbyte"], ["track"]],
+    [["inspect", "mcbyteplusplus"], ["inspect", "mcbyte"], ["track"]],
 )
 def test_cli_beta_warning_remains_visible(arguments: list[str], monkeypatch: pytest.MonkeyPatch) -> None:
     from trackers.cli import __main__ as module
@@ -990,21 +990,21 @@ class TestGeneratedTrackerOptions:
         assert isinstance(parsed.tracker.mask, McByteMaskConfig)
         assert parsed.tracker.mask.cutie_mem_every == 7
 
-    def test_mcbytev2_registry_and_config_roundtrip(self, tmp_path: Path) -> None:
+    def test_mcbyteplusplus_registry_and_config_roundtrip(self, tmp_path: Path) -> None:
         """McByte++'s nested EdgeTAM configuration survives saving and constructor-argument resolution."""
-        from trackers import McByteV2MaskConfig, McByteV2Tracker
+        from trackers import McBytePlusPlusMaskConfig, McBytePlusPlusTracker
         from trackers.cli.track import _resolve_tracker_kwargs, _tracker_options_as_dict
 
-        info = BaseTracker._lookup_tracker("mcbytev2")
+        info = BaseTracker._lookup_tracker("mcbyteplusplus")
         assert info is not None
-        assert info.tracker_class is McByteV2Tracker
+        assert info.tracker_class is McBytePlusPlusTracker
         parser = _CLIParser(exit_on_error=False)
         parser.add_argument("--config", action=ActionConfigFile)
         parser.add_function_arguments(track_command)
         parsed = parser.parse_args(
             [
                 "--tracker.name",
-                "mcbytev2",
+                "mcbyteplusplus",
                 "--tracker.edgetam.device",
                 "cpu",
                 "--tracker.edgetam.max_session_frames",
@@ -1018,7 +1018,7 @@ class TestGeneratedTrackerOptions:
         config_file = tmp_path / "track.yaml"
         config_file.write_text(parser.dump(parsed), encoding="utf-8")
         restored = parser.instantiate_classes(parser.parse_args(["--config", str(config_file)]))
-        assert isinstance(restored.tracker.edgetam, McByteV2MaskConfig)
+        assert isinstance(restored.tracker.edgetam, McBytePlusPlusMaskConfig)
         assert restored.tracker.edgetam.device == "cpu"
         assert restored.tracker.edgetam.max_session_frames == 4
         raw = _tracker_options_as_dict(restored.tracker)

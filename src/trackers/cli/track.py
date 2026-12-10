@@ -25,7 +25,7 @@ from trackers.cli._annotate import COLOR_PALETTE as _COLOR_PALETTE
 from trackers.cli._progress import _classify_source, _SourceInfo, _TrackingProgress
 from trackers.cli._reid_output import _ReIDResultWriter, _sort_mot_results
 from trackers.core.base import BaseTracker, ParameterInfo
-from trackers.core.mcbytev2.tracker import McByteV2Tracker
+from trackers.core.mcbyteplusplus.tracker import McBytePlusPlusTracker
 from trackers.io.mot import _mot_frame_to_detections, _MOTOutput, load_mot_file
 from trackers.io.paths import _resolve_video_output_path, _validate_output_path
 from trackers.io.video import _DEFAULT_OUTPUT_FPS, _DisplayWindow, _VideoOutput
@@ -85,7 +85,7 @@ class ReIDModelConfig:
         model: Checkpoint source: curated alias, ``hf://`` or ``http(s)://`` URL, or local path. See
             https://reid.roboflow.com/guides/loading/ for more. Implies enable and cannot be combined with an explicit
             disable. BoT-SORT defaults to ``fastreid_mot17_sbs50``. McByte++ requires an explicit source, including
-            ``mcbytev2_sports`` for its original sports checkpoint.
+            ``mcbyteplusplus_sports`` for its original sports checkpoint.
         device: ReID compute device: ``auto``, ``cpu``, ``cuda``, ``mps``.
         architecture: Backbone for bare ``.pth``/``.safetensors`` weights (e.g.
             ``osnet_x1_0``, ``fastreid_sbs_resnest50``). Required when ``model``
@@ -524,7 +524,7 @@ def _run_frameless(
     try:
         with suppress(KeyboardInterrupt):
             with _MOTOutput(mot_results) as mot, _TrackingProgress(source_info) as progress:
-                if isinstance(tracker, McByteV2Tracker):
+                if isinstance(tracker, McBytePlusPlusTracker):
                     result_writer = _ReIDResultWriter(
                         tracker,
                         lambda number, values: mot.write(
@@ -618,7 +618,7 @@ def _run_with_source(
                 display_ctx as display_win,
                 _TrackingProgress(source_info) as progress,
             ):
-                if isinstance(tracker, McByteV2Tracker):
+                if isinstance(tracker, McBytePlusPlusTracker):
                     result_writer = _ReIDResultWriter(
                         tracker,
                         lambda number, values: mot.write(
@@ -653,8 +653,8 @@ def _run_with_source(
                                 annotated = trace_annotator.annotate(annotated, tracked)
                             for ann in annotators:
                                 mask_detections = (
-                                    _mcbytev2_mask_detections(tracked, tracker)
-                                    if isinstance(ann, sv.MaskAnnotator) and isinstance(tracker, McByteV2Tracker)
+                                    _mcbyteplusplus_mask_detections(tracked, tracker)
+                                    if isinstance(ann, sv.MaskAnnotator) and isinstance(tracker, McBytePlusPlusTracker)
                                     else tracked
                                 )
                                 annotated = ann.annotate(annotated, mask_detections)
@@ -712,7 +712,7 @@ def _filter_tracked(
     return detections
 
 
-def _mcbytev2_mask_detections(detections: sv.Detections, tracker: McByteV2Tracker) -> sv.Detections:
+def _mcbyteplusplus_mask_detections(detections: sv.Detections, tracker: McBytePlusPlusTracker) -> sv.Detections:
     """Select backend masks by internal owner, even after public IDs reconnect.
 
     When masks are available, build annotation detections whose ``tracker_id`` stores internal mask owners for colour
@@ -937,7 +937,7 @@ def _load_reid_model(reid: ReIDModelConfig, *, long_term: bool = False) -> Any:
         raise ValueError("--reid.architecture requires --reid.model (bare weights need a checkpoint path).")
     if long_term:
         if not reid.model:
-            raise ValueError("McByte++ ReID requires --reid.model, for example mcbytev2_sports.")
+            raise ValueError("McByte++ ReID requires --reid.model, for example mcbyteplusplus_sports.")
         return _load_long_term_encoder(reid.model, device=reid.device, architecture=reid.architecture)
     return _load_reid_encoder(reid.model or DEFAULT_REID_MODEL, device=reid.device, architecture=reid.architecture)
 
@@ -1012,7 +1012,7 @@ def _init_tracker(
         if "reid_model" not in accepted:
             raise ValueError(f"--reid.* options apply only to a tracker that accepts an encoder, got '{tracker_id}'.")
         kwargs["reid_model"] = (
-            _load_reid_model(reid, long_term=True) if tracker_id == "mcbytev2" else _load_reid_model(reid)
+            _load_reid_model(reid, long_term=True) if tracker_id == "mcbyteplusplus" else _load_reid_model(reid)
         )
     return info.tracker_class(**kwargs)
 

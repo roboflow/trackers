@@ -873,8 +873,8 @@ class ConditionalCMC:
                 Kalman-filter attributes.
 
         Examples:
-            >>> from trackers.core.mcbytev2.tracklet import McByteV2Tracklet
-            >>> track = McByteV2Tracklet(np.array([10.0, 20.0, 50.0, 80.0]))
+            >>> from trackers.core.mcbyteplusplus.tracklet import McBytePlusPlusTracklet
+            >>> track = McBytePlusPlusTracklet(np.array([10.0, 20.0, 50.0, 80.0]))
             >>> cmc = ConditionalCMC()
             >>> affine = np.array([[1.0, 0.0, 5.0], [0.0, 1.0, -3.0]])
             >>> cmc.apply_batch(affine, [track])

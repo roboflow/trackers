@@ -16,7 +16,7 @@ import cv2
 import numpy as np
 import pytest
 
-from trackers.core.mcbytev2.tracklet import McByteV2Tracklet
+from trackers.core.mcbyteplusplus.tracklet import McBytePlusPlusTracklet
 from trackers.utils.conditional_cmc import CMCMethod, ConditionalCMC, ConditionalCMCConfig
 from trackers.utils.state_representations import BaseStateEstimator, XCYCSRStateEstimator, XYXYStateEstimator
 
@@ -279,7 +279,7 @@ def test_every_method_uses_the_same_configured_transform_guard(
 
 def test_zoom_updates_size_and_covariance() -> None:
     """A valid zoom must transform size and covariance as in the original McByte++."""
-    track = McByteV2Tracklet(np.array([10.0, 20.0, 50.0, 120.0]))
+    track = McBytePlusPlusTracklet(np.array([10.0, 20.0, 50.0, 120.0]))
     # Nonzero centre and size velocities make missed velocity scaling detectable.
     track.state_estimator.kf.state[4:, 0] = [2.0, -1.0, 0.5, -0.25]
     before = track.state_estimator.kf.state.copy()
@@ -296,8 +296,8 @@ def test_zoom_updates_size_and_covariance() -> None:
 def test_rotation_rejects_only_the_invalid_track() -> None:
     """Keep the original McByte++ size/covariance mapping and reject invalid candidates in Trackers."""
     # Both boxes start valid: 100x100 for the square and 40x100 for the narrow track.
-    square = McByteV2Tracklet(np.array([10.0, 20.0, 110.0, 120.0]))
-    narrow = McByteV2Tracklet(np.array([10.0, 20.0, 50.0, 120.0]))
+    square = McBytePlusPlusTracklet(np.array([10.0, 20.0, 110.0, 120.0]))
+    narrow = McBytePlusPlusTracklet(np.array([10.0, 20.0, 50.0, 120.0]))
     # State layout: [xc, yc, w, h, vx, vy, vw, vh]. Nonzero velocities expose missing velocity transformations.
     square.state_estimator.kf.state[4:, 0] = [4.0, -2.0, 1.0, -0.5]
     narrow.state_estimator.kf.state[4:, 0] = [1.0, 2.0, -0.25, 0.5]
@@ -341,7 +341,7 @@ def test_rotation_rejects_only_the_invalid_track() -> None:
 
 def test_covariance_overflow_does_not_commit_a_valid_mean() -> None:
     """Mean and covariance must be accepted together even if only covariance fails."""
-    track = McByteV2Tracklet(np.array([10.0, 20.0, 50.0, 120.0]))
+    track = McBytePlusPlusTracklet(np.array([10.0, 20.0, 50.0, 120.0]))
     track.state_estimator.kf.state_covariance[:] = np.eye(8) * 1e308
     before = track.state_estimator.kf.state.copy(), track.state_estimator.kf.state_covariance.copy()
     ConditionalCMC().apply_batch(np.eye(2, 3) * 2, [track])
@@ -361,7 +361,7 @@ def test_covariance_overflow_does_not_commit_a_valid_mean() -> None:
 )
 def test_invalid_global_warp_changes_no_state(affine: np.ndarray | None) -> None:
     """Global transform rejection preserves the complete prediction and uncertainty."""
-    track = McByteV2Tracklet(np.array([10.0, 20.0, 50.0, 120.0]))
+    track = McBytePlusPlusTracklet(np.array([10.0, 20.0, 50.0, 120.0]))
     before = track.state_estimator.kf.state.copy(), track.state_estimator.kf.state_covariance.copy()
     ConditionalCMC().apply_batch(affine, [track])
     np.testing.assert_array_equal(track.state_estimator.kf.state, before[0])
@@ -379,7 +379,7 @@ def test_other_state_representations_keep_their_warp_rules(
     representation: type[BaseStateEstimator], expected_box: list[float], expected_variances: list[float]
 ) -> None:
     """Translation and axis-aligned scaling must respect the XYXY and XCYCSR geometry/covariance layouts."""
-    track = McByteV2Tracklet(np.array([10.0, 20.0, 50.0, 120.0]), representation)
+    track = McBytePlusPlusTracklet(np.array([10.0, 20.0, 50.0, 120.0]), representation)
     # Distinct variances expose missing or incorrect scaling of individual state dimensions.
     covariance = np.diag(np.arange(1, track.state_estimator.kf.dim_x + 1, dtype=np.float64))
     track.state_estimator.kf.state_covariance = covariance.copy()
@@ -399,8 +399,8 @@ def test_other_state_representations_keep_their_warp_rules(
 def test_xyxy_identity_and_translation_preserve_corner_motion(translation: tuple[float, float]) -> None:
     """Camera translation must not reverse a shrinking box or mix velocities between tracks."""
     tracks = [
-        McByteV2Tracklet(np.array([10.0, 20.0, 50.0, 80.0]), XYXYStateEstimator),
-        McByteV2Tracklet(np.array([100.0, 200.0, 160.0, 290.0]), XYXYStateEstimator),
+        McBytePlusPlusTracklet(np.array([10.0, 20.0, 50.0, 80.0]), XYXYStateEstimator),
+        McBytePlusPlusTracklet(np.array([100.0, 200.0, 160.0, 290.0]), XYXYStateEstimator),
     ]
     # The first box shrinks; the second expands. Corner velocities have no min/max ordering requirement.
     tracks[0].state_estimator.kf.state[4:, 0] = [1.0, 2.0, -1.0, -2.0]
@@ -446,7 +446,7 @@ def test_xyxy_edge_velocities_follow_transformed_corners(
     affine: list[list[float]], expected_box: list[float], expected_velocity: list[float]
 ) -> None:
     """Each enclosing edge keeps the velocity of its spatial corner, even when axes mix or reverse."""
-    track = McByteV2Tracklet(np.array([10.0, 20.0, 50.0, 80.0]), XYXYStateEstimator)
+    track = McBytePlusPlusTracklet(np.array([10.0, 20.0, 50.0, 80.0]), XYXYStateEstimator)
     track.state_estimator.kf.state[4:, 0] = [1.0, 2.0, -3.0, -4.0]
     # Hand-computed expectations deliberately differ from sorting the transformed velocities.
     ConditionalCMC().apply_batch(np.array(affine), [track])

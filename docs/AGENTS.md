@@ -66,8 +66,8 @@ BoT-SORT + ReID row (mot17/sportsmot/soccernet/dancetrack; Default = `fastreid_m
   -> [guides/reid.md](guides/reid.md) is where the Tuned ReID rows come FROM, see Canonical tables above.
 
 McByte++ original-sports-model row (mot17/sportsmot/soccernet/dancetrack, explicit full reference configuration):
-  -> [trackers/mcbytev2.md](trackers/mcbytev2.md) (all Default tracker rows, full metrics)
-  -> [evaluations/mcbytev2.md](evaluations/mcbytev2.md) (original-model rows, greater precision; other rows are supplementary)
+  -> [trackers/mcbyteplusplus.md](trackers/mcbyteplusplus.md) (all Default tracker rows, full metrics)
+  -> [evaluations/mcbyteplusplus.md](evaluations/mcbyteplusplus.md) (original-model rows, greater precision; other rows are supplementary)
   -> [index.md](index.md), [../README.md](../README.md) (HOTA only; index.md headline also uses SportsMOT HOTA)
   -> [hooks/schema_inject.py](hooks/schema_inject.py) (same homepage FAQ answer; keep the McByte++ claim synchronized)
   McByte++ uses masks, conditional sparseOptFlow and re-ID explicitly; distinguish this reference from its bare constructor.
@@ -75,7 +75,7 @@ McByte++ original-sports-model row (mot17/sportsmot/soccernet/dancetrack, explic
 
 ## Structural asymmetries (intentional — do not "fix" by adding rows)
 - docs/trackers/{sort,bytetrack,ocsort,botsort}.md tables cover MOT17/SportsMOT/SoccerNet only, no DanceTrack row.
-- docs/trackers/{cbiou,mcbyte,mcbytev2}.md include DanceTrack; other individual-tracker pages retain their existing narrower scope.
+- docs/trackers/{cbiou,mcbyte,mcbyteplusplus}.md include DanceTrack; other individual-tracker pages retain their existing narrower scope.
 - docs/index.md and README.md Algorithms tables have the same 8 rows, in the same order as the results.md tables:
   SORT/ByteTrack/OC-SORT/C-BIoU/BoT-SORT/BoT-SORT + ReID/McByte/McByte++.
 - The root AGENTS.md carries NO benchmark table — it links to evaluations/results.md. That is deliberate;

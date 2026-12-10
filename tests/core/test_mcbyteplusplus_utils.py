@@ -9,8 +9,8 @@
 import numpy as np
 import pytest
 
-from trackers.core.mcbytev2.tracklet import McByteV2Tracklet
-from trackers.core.mcbytev2.utils import _get_alive_tracklets
+from trackers.core.mcbyteplusplus.tracklet import McBytePlusPlusTracklet
+from trackers.core.mcbyteplusplus.utils import _get_alive_tracklets
 
 
 @pytest.mark.parametrize(
@@ -27,7 +27,7 @@ from trackers.core.mcbytev2.utils import _get_alive_tracklets
     ],
 )
 def test_track_retention_budget_and_sticky_maturity(misses, seconds, updates, tracker_id, time_budget, alive) -> None:
-    track = McByteV2Tracklet(np.array([0.0, 0.0, 10.0, 20.0]))
+    track = McBytePlusPlusTracklet(np.array([0.0, 0.0, 10.0, 20.0]))
     track.time_since_update = misses
     track.time_since_update_seconds = seconds
     track.number_of_successful_updates = updates

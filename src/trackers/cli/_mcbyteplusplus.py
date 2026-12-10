@@ -24,7 +24,7 @@ from jsonargparse import ArgumentParser
 
 from trackers.cli._annotate import annotate_masks, annotate_tracklet_boxes, draw_status_lines
 from trackers.cli.track import ReIDModelConfig, _load_reid_model, _reid_requested
-from trackers.core.mcbytev2.tracker import McByteV2Tracker
+from trackers.core.mcbyteplusplus.tracker import McBytePlusPlusTracker
 from trackers.reid.encoder import ReIDEncoder
 from trackers.reid.long_term_config import LongTermReIDConfig
 from trackers.reid.long_term_encoder import SPORTS_REID_MODEL
@@ -124,13 +124,13 @@ def _validate_reid_options(reid: ReIDModelConfig, joining: LongTermReIDConfig | 
     """Reject incomplete McByte++ appearance configuration before model loading."""
     enabled = _reid_requested(reid)
     if enabled and not reid.model:
-        raise ValueError("McByte++ ReID requires --reid.model, for example mcbytev2_sports.")
+        raise ValueError("McByte++ ReID requires --reid.model, for example mcbyteplusplus_sports.")
     if joining is not None and not enabled:
         raise ValueError("--tracker.reid_joining_config requires --reid.model.")
     return enabled
 
 
-def _load_mcbytev2_reid(reid: ReIDModelConfig) -> ReIDEncoder | None:
+def _load_mcbyteplusplus_reid(reid: ReIDModelConfig) -> ReIDEncoder | None:
     """Load one explicitly selected encoder for an inspection or whole benchmark."""
     return _load_reid_model(reid, long_term=True) if _reid_requested(reid) else None
 
@@ -198,7 +198,9 @@ class _HubAuthNoticeFilter(logging.Filter):
         return True
 
 
-def visualize_mcbytev2(frame: np.ndarray, number: int, tracked: sv.Detections, tracker: McByteV2Tracker) -> np.ndarray:
+def visualize_mcbyteplusplus(
+    frame: np.ndarray, number: int, tracked: sv.Detections, tracker: McBytePlusPlusTracker
+) -> np.ndarray:
     """Overlay raw masks and report exclusions after the current detector matches.
 
     Masks and box colours use internal tracklet IDs. Labels show public
