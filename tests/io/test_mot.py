@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+import re
+import traceback
 from pathlib import Path
 
 import numpy as np
@@ -409,3 +411,143 @@ class TestLoadMotFile:
         assert sorted(frames) == [1, 2]
         np.testing.assert_array_equal(frames[1].ids, [7])
         np.testing.assert_allclose(frames[1].boxes, [[10.0, 20.0, 30.0, 40.0]])
+
+    @pytest.mark.parametrize(
+        ("row", "field"),
+        [
+            pytest.param("inf,7,10,20,30,40,1,1,1", "frame", id="infinite-frame"),
+            pytest.param("nan,7,10,20,30,40,1,1,1", "frame", id="nan-frame"),
+            pytest.param("1,nan,10,20,30,40,1,1,1", "id", id="nan-id"),
+            pytest.param("1,inf,10,20,30,40,1,1,1", "id", id="infinite-id"),
+            pytest.param("1,1e30,10,20,30,40,1,1,1", "id", id="out-of-range-id"),
+            pytest.param("1,7,10,20,30,40,1,nan,1", "class", id="nan-class"),
+            pytest.param("1,7,10,20,30,40,1,-inf,1", "class", id="infinite-class"),
+        ],
+    )
+    def test_non_finite_frame_id_or_class_raises(self, tmp_path: Path, row: str, field: str) -> None:
+        """A non-finite or out-of-range frame, id or class raises instead of crashing or casting arbitrarily."""
+        mot_file = tmp_path / "gt.txt"
+        mot_file.write_text(f"1,3,10,20,30,40,1,1,1\n{row}\n", encoding="utf-8")
+
+        with pytest.raises(ValueError, match=rf"Invalid {field}.* in {re.escape(str(mot_file))}"):
+            load_mot_file(mot_file)
+
+    @pytest.mark.parametrize("field", ["id", "class"])
+    def test_smallest_integer_is_kept(self, tmp_path: Path, field: str) -> None:
+        """The smallest integer `np.intp` can hold is valid, although its absolute value does not fit."""
+        smallest = np.iinfo(np.intp).min
+        row = f"1,{smallest},10,20,30,40,1,1,1" if field == "id" else f"1,7,10,20,30,40,1,{smallest},1"
+        mot_file = tmp_path / "gt.txt"
+        mot_file.write_text(f"{row}\n", encoding="utf-8")
+
+        frame = load_mot_file(mot_file)[1]
+
+        np.testing.assert_array_equal(frame.ids if field == "id" else frame.classes, [smallest])
+
+    @pytest.mark.parametrize(
+        "value",
+        [
+            pytest.param(int(np.iinfo(np.intp).max) + 1, id="above-largest"),
+            # 2048 below: the next float64 under the smallest 64-bit integer.
+            pytest.param(int(np.iinfo(np.intp).min) - 2048, id="below-smallest"),
+        ],
+    )
+    def test_integer_just_out_of_range_raises(self, tmp_path: Path, value: int) -> None:
+        """The first values past either end of the `np.intp` range raise."""
+        mot_file = tmp_path / "gt.txt"
+        mot_file.write_text(f"1,{value},10,20,30,40,1,1,1\n", encoding="utf-8")
+
+        with pytest.raises(ValueError, match="Invalid id"):
+            load_mot_file(mot_file)
+
+    @pytest.mark.parametrize(
+        ("rows", "message"),
+        [
+            pytest.param(
+                ["1,nan,10,20,30,40,1,1,1", "2,7,x,20,30,40,1,1,1"],
+                "Invalid id in .*frame 1: nan",
+                id="bad-id-before-bad-text",
+            ),
+            pytest.param(
+                ["1,7,x,20,30,40,1,1,1", "2,nan,10,20,30,40,1,1,1"],
+                "Cannot convert data to float in .*frame 1$",
+                id="bad-text-before-bad-id",
+            ),
+            pytest.param(
+                ["1,3,10,20,30,40,1,nan,1", "2,nan,10,20,30,40,1,1,1"],
+                "Invalid class in .*frame 1: nan",
+                id="bad-class-before-bad-id",
+            ),
+            pytest.param(
+                ["1,3,10,20,30,40,1,inf,1", "1,nan,10,20,30,40,1,1,1"],
+                "Invalid id in .*frame 1: nan",
+                id="id-checked-before-class-in-a-frame",
+            ),
+            pytest.param(
+                ["2,3,10,20,30,40,1,1,1", "1,nan,10,20,30,40,1,1,1", "2,inf,10,20,30,40,1,1,1"],
+                "Invalid id in .*frame 2: inf",
+                id="file-order-not-frame-number-order",
+            ),
+            pytest.param(
+                ["1,nan,10,20,30,40,1,1,1", "1,3,10,20,30,40,1,1,1", "2,4,10,20,30,40,1,1,1"],
+                "Invalid id in .*frame 1: nan",
+                id="only-the-first-row-of-the-first-frame",
+            ),
+            pytest.param(
+                ["1,3,10,20,30,40", "2,4,10,20,30,40,1,inf,1"],
+                "Invalid class in .*frame 2: inf",
+                id="class-only-in-a-later-frame",
+            ),
+        ],
+    )
+    def test_first_invalid_frame_is_reported(self, tmp_path: Path, rows: list[str], message: str) -> None:
+        """The first frame with a problem is the one reported, whichever kind of problem it has."""
+        mot_file = tmp_path / "gt.txt"
+        mot_file.write_text("\n".join(rows) + "\n", encoding="utf-8")
+
+        with pytest.raises(ValueError, match=message):
+            load_mot_file(mot_file)
+
+    def test_later_conversion_error_is_not_shown(self, tmp_path: Path) -> None:
+        """The traceback for an invalid id does not include a conversion error in a later frame."""
+        mot_file = tmp_path / "gt.txt"
+        mot_file.write_text("1,nan,10,20,30,40,1,1,1\n2,7,x,20,30,40,1,1,1\n", encoding="utf-8")
+
+        with pytest.raises(ValueError, match="Invalid id") as exc_info:
+            load_mot_file(mot_file)
+
+        assert "could not convert" not in "".join(traceback.format_exception(exc_info.value))
+
+    def test_every_value_is_kept_for_interleaved_frames_of_different_widths(self, tmp_path: Path) -> None:
+        """Every row and field survives when frames are interleaved, out of order and differ in column count."""
+        mot_file = tmp_path / "gt.txt"
+        mot_file.write_text(
+            "2,21,1,2,3,4,0.5,6,0.1\n1,11,5,6,7,8\n3,31,9,10,11,12,0.25\n2,22,13,14,15,16,0.75,7,0.2\n1,12,17,18,19,20\n",
+            encoding="utf-8",
+        )
+
+        frames = load_mot_file(mot_file)
+
+        assert list(frames) == [2, 1, 3]
+        expected = {
+            2: ([21, 22], [[1, 2, 3, 4], [13, 14, 15, 16]], [0.5, 0.75], [6, 7]),
+            1: ([11, 12], [[5, 6, 7, 8], [17, 18, 19, 20]], [1, 1], [1, 1]),
+            3: ([31], [[9, 10, 11, 12]], [0.25], [1]),
+        }
+        for frame, (ids, boxes, confidences, classes) in expected.items():
+            np.testing.assert_array_equal(frames[frame].ids, ids)
+            np.testing.assert_array_equal(frames[frame].boxes, boxes)
+            np.testing.assert_array_equal(frames[frame].confidences, confidences)
+            np.testing.assert_array_equal(frames[frame].classes, classes)
+
+    def test_fractional_values_are_truncated_like_trackeval(self, tmp_path: Path) -> None:
+        """Fractional frames, ids and classes are truncated as TrackEval reads them; the -1 detection id is kept."""
+        mot_file = tmp_path / "det.txt"
+        mot_file.write_text("1.000000,-1,10,20,30,40,0.9,1.0,1\n2.9,5.7,12,20,30,40,1,2.5,1\n", encoding="utf-8")
+
+        frames = load_mot_file(mot_file)
+
+        assert sorted(frames) == [1, 2]
+        np.testing.assert_array_equal(frames[1].ids, [-1])
+        np.testing.assert_array_equal(frames[2].ids, [5])
+        np.testing.assert_array_equal(frames[2].classes, [2])
