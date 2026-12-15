@@ -468,3 +468,25 @@ def test_invalid_acceptance_settings_fail_early(settings: dict) -> None:
     """Invalid thresholds should fail during construction, before any image processing."""
     with pytest.raises(ValueError):
         ConditionalCMC(ConditionalCMCConfig(**settings))
+
+
+@pytest.mark.parametrize(
+    "scale,order",
+    [
+        ((-2.0, 1.5), [2, 1, 0, 3, 6, 5, 4, 7]),
+        ((2.0, -1.5), [0, 3, 2, 1, 4, 7, 6, 5]),
+        ((-2.0, -1.5), [2, 3, 0, 1, 6, 7, 4, 5]),
+    ],
+    ids=["x-reflection", "y-reflection", "both-axes"],
+)
+def test_xyxy_reflections_reorder_full_covariance(scale: tuple[float, float], order: list[int]) -> None:
+    """Edge and velocity swaps must carry variances and cross-covariances together."""
+    track = McBytePlusPlusTracklet(np.array([10.0, 20.0, 50.0, 80.0]), XYXYStateEstimator)
+    factors = np.tile(scale, 4)
+    seed = np.arange(64, dtype=float).reshape(8, 8) / 100
+    covariance = seed @ seed.T + np.diag(np.arange(1.0, 9.0))
+    track.state_estimator.kf.state_covariance = covariance.copy()
+    affine = np.column_stack((np.diag(scale), [120.0, 150.0]))
+    ConditionalCMC().apply_batch(affine, [track])
+    expected = covariance[np.ix_(order, order)] * np.outer(factors, factors)
+    np.testing.assert_allclose(track.state_estimator.kf.state_covariance, expected, atol=1e-12)

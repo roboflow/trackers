@@ -123,6 +123,35 @@ def test_cmc_receives_bgr_and_skips_duplicate_timestamps(monkeypatch) -> None:
     np.testing.assert_array_equal(observed[0], bgr)
 
 
+@pytest.mark.parametrize("conditional", [False, True])
+@pytest.mark.parametrize("duplicate", [False, True])
+def test_cmc_reference_after_missing_image(monkeypatch, conditional: bool, duplicate: bool) -> None:
+    """Advancing without an image reseeds CMC; a duplicate keeps the last image reference."""
+    tracker = McBytePlusPlusTracker(enable_conditional_cmc=conditional, cmc_method="sparseOptFlow", cmc_downscale=1)
+    assert tracker.cmc is not None
+    frame = np.random.default_rng(42).integers(0, 256, (160, 240, 3), dtype=np.uint8)
+    transforms = []
+    apply = tracker.cmc.apply_batch
+
+    def record_transform(affine, tracks):
+        transforms.append(affine.copy())
+        apply(affine, tracks)
+
+    monkeypatch.setattr(tracker.cmc, "apply_batch", record_transform)
+    tracker.update(sv.Detections.empty(), frame, timestamp=0.0)
+    if duplicate:
+        with pytest.warns(UserWarning, match="duplicate"):
+            tracker.update(detection(), None, timestamp=0.0)
+    else:
+        tracker.update(detection(), None, timestamp=0.04)
+    tracker.update(detection(), np.roll(frame, 4, axis=1), timestamp=0.08)
+    expected = np.array([[1.0, 0.0, 4.0 if duplicate else 0.0], [0.0, 1.0, 0.0]])
+    np.testing.assert_allclose(transforms[-1], expected, atol=0.1)
+    # Actual optical flow must recover between the next two available images.
+    tracker.update(detection(), np.roll(frame, 8, axis=1), timestamp=0.12)
+    np.testing.assert_allclose(transforms[-1], [[1.0, 0.0, 4.0], [0.0, 1.0, 0.0]], atol=0.1)
+
+
 @pytest.mark.parametrize("minimum_mask_creation_frames", [1, 3])
 @pytest.mark.parametrize("duplicates_per_frame", [0, 2])
 def test_duplicates_preserve_mask_creation_timing_and_original_prompts(
@@ -329,25 +358,38 @@ def test_association_stage_order_preserves_detection_metadata() -> None:
         np.testing.assert_array_equal(detections.data["source_row"], indices)
 
 
-def test_duplicate_low_confidence_detection_does_not_enter_second_stage() -> None:
-    """Without prediction, a just-matched track has age zero rather than stage two's required age one."""
+@pytest.mark.parametrize("duplicate", [False, True])
+@pytest.mark.parametrize("missed", [False, True])
+def test_low_confidence_association_requires_a_recent_match(duplicate: bool, missed: bool) -> None:
+    """Second-stage eligibility follows match recency even when prediction is skipped."""
     tracker = McBytePlusPlusTracker(enable_cmc=False)
     tracker.update(detection(), timestamp=0.0)
-    with pytest.warns(UserWarning, match="duplicate"):
-        result = tracker.update(detection(confidence=0.3), timestamp=0.0)
-    assert result.tracker_id.tolist() == [-1]
+    timestamp = 0.0
+    if missed:
+        timestamp = 0.04
+        tracker.update(sv.Detections.empty(), timestamp=timestamp)
+    if duplicate:
+        with pytest.warns(UserWarning, match="duplicate"):
+            result = tracker.update(detection(confidence=0.3), timestamp=timestamp)
+    else:
+        result = tracker.update(detection(confidence=0.3), timestamp=timestamp + 0.04)
+    assert result.tracker_id.tolist() == ([-1] if missed else [0])
     assert tracker.tracks[0].tracker_id == 0
-    assert tracker.tracks[0].number_of_successful_updates == 1
-    assert tracker.tracks[0].time_since_update == 0
+    assert tracker.tracks[0].number_of_successful_updates == (1 if missed else 2)
 
 
-def test_unassigned_mature_track_survives_miss_and_gets_id_on_match() -> None:
-    """Maturity by observation count remains sticky before an ID is assigned."""
+@pytest.mark.parametrize("instant_activation", [False, True])
+@pytest.mark.parametrize("first_frame", [False, True])
+def test_one_observation_confirms_at_birth_and_survives_a_miss(instant_activation: bool, first_frame: bool) -> None:
+    """The initial box satisfies a one-observation threshold on any frame."""
     tracker = McBytePlusPlusTracker(
-        enable_cmc=False, minimum_consecutive_frames=1, instant_first_frame_activation=False
+        enable_cmc=False, minimum_consecutive_frames=1, instant_first_frame_activation=instant_activation
     )
-    assert tracker.update(detection()).tracker_id.tolist() == [-1]
+    if not first_frame:
+        tracker.update(sv.Detections.empty())
+    assert tracker.update(detection()).tracker_id.tolist() == [0]
     original = tracker.tracks[0]
+    assert original.number_of_successful_updates == 1
     tracker.update(sv.Detections.empty())
     assert tracker.tracks == [original]
     assert tracker.update(detection()).tracker_id.tolist() == [0]

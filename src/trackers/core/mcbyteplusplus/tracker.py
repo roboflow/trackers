@@ -566,7 +566,8 @@ class McBytePlusPlusTracker(BaseTracker):
         pass those images with their capture timestamps, and masks advance once
         per supplied, accepted image once initialized, without requiring intermediate frames.
         An explicit ``frame=None`` call still associates detections but skips CMC
-        and masks. It discards queued box prompts and consecutive creation counts,
+        and masks. If time advances, it resets the CMC image reference so the next
+        image seeds a new reference. It discards queued box prompts and consecutive creation counts,
         while retaining existing propagation memory and queued removals. New
         prompts must be collected from later detector-matched images.
 
@@ -700,14 +701,14 @@ class McBytePlusPlusTracker(BaseTracker):
         high_scores = confidences[high_indices]
 
         # Split tracks into confirmed, unconfirmed, and lost.
-        # After predict(), time_since_update == 1 means the track was matched in
-        # the previous frame ("tracked"), while time_since_update > 1 means the
-        # track has been unmatched for multiple frames ("lost").
+        # A recently matched track has age one after prediction, or age zero
+        # when a duplicate timestamp skips prediction. Older tracks are lost.
+        recent_track_age = 0 if timing.skip_predict else 1
         confirmed_tracks: list[McBytePlusPlusTracklet] = []
         unconfirmed_tracks: list[McBytePlusPlusTracklet] = []
         lost_tracks: list[McBytePlusPlusTracklet] = []
         for track in self.tracks:
-            if track.time_since_update > 1:
+            if track.time_since_update > recent_track_age:
                 lost_tracks.append(track)
             elif track.tracker_id != -1 or track.number_of_successful_updates >= self.minimum_consecutive_frames:
                 # Maturity is sticky: a track that already holds a real
@@ -735,6 +736,10 @@ class McBytePlusPlusTracker(BaseTracker):
                 pause_reconnection = (
                     self.cmc.motion_score(H, current_frame.shape[:2]) > self.reid_camera_motion_threshold
                 )
+        elif self.cmc is not None and current_frame is None and not timing.skip_predict:
+            # Detections advanced without an image; a gap-spanning warp would
+            # compensate motion from before those observations (or track births).
+            self.cmc.reset()
 
         # Cache each tracklet's predicted state bbox once per update. Track state
         # is unchanged across the three association stages: a track matched in an
@@ -779,7 +784,9 @@ class McBytePlusPlusTracker(BaseTracker):
         # Step 2: associate low-confidence detections to remaining *tracked* tracks
         # only (excluding lost tracks, following the original ByteTrack).
         # No score fusing in second association.
-        remaining_tracked = [strack_pool[i] for i in unmatched_pool if strack_pool[i].time_since_update == 1]
+        remaining_tracked = [
+            strack_pool[i] for i in unmatched_pool if strack_pool[i].time_since_update == recent_track_age
+        ]
         raw_iou_similarity = self._get_iou_matrix(
             remaining_tracked,
             low_boxes,
@@ -1456,8 +1463,8 @@ class McBytePlusPlusTracker(BaseTracker):
     ) -> None:
         """Create new tracklets from unmatched high-confidence detections.
 
-        When ``is_first_frame`` and ``instant_first_frame_activation`` are both True, assign new tracklets internal IDs
-        immediately. Public identity resolution remains separate when re-ID joining is enabled.
+        Assign an internal ID when the initial observation satisfies the confirmation threshold, or when first-frame
+        activation is enabled. Public identity resolution remains separate when re-ID joining is enabled.
         """
         for det_local_idx in unmatched_high_local:
             global_idx = int(high_indices[det_local_idx])
@@ -1468,8 +1475,8 @@ class McBytePlusPlusTracker(BaseTracker):
             # documented update() contract ("unmatched/unconfirmed detections
             # have tracker_id of -1"), the symmetric handling of unmatched
             # low-confidence detections, and sibling ByteTrack. Only detections
-            # clearing the activation threshold spawn a new tracklet; a
-            # first-frame instant-activated spawn is emitted with its internal ID.
+            # clearing the activation threshold spawn a new tracklet; a spawn
+            # meeting the confirmation or first-frame rule gets an internal ID.
             tracker_id_out = -1
             if conf >= self.track_activation_threshold:
                 tracklet = McBytePlusPlusTracklet(
@@ -1478,7 +1485,9 @@ class McBytePlusPlusTracker(BaseTracker):
                 )
                 tracklet.start_frame = self.frame_id
                 tracklet.start_reid_step = self._reid_step
-                if is_first_frame and self.instant_first_frame_activation:
+                if tracklet.number_of_successful_updates >= self.minimum_consecutive_frames or (
+                    is_first_frame and self.instant_first_frame_activation
+                ):
                     tracklet.tracker_id = self._allocate_tracker_id()
                     tracklet.public_id = tracklet.tracker_id if self.reid_joiner is None else -1
                 self.tracks.append(tracklet)

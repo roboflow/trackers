@@ -11,6 +11,7 @@ from __future__ import annotations
 import sys
 from collections.abc import Callable
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import numpy as np
 import supervision as sv
@@ -89,14 +90,18 @@ def _sort_mot_results(path: Path | None, *, processing_error: Exception | None =
 
     All serialized text rows are loaded into memory for sorting; no images or Detections are retained. Callers can sort
     complete results at EOF or partial results after interruption or failure. When an original processing error is
-    supplied, report sorting failures without replacing it; the caller must still re-raise the original error.
+    supplied, report sorting failures without replacing it; the caller must still re-raise the original error. Replace
+    the original file only after the sorted copy has been written successfully on the same filesystem.
     """
     if path is None:
         return
     try:
         rows = path.read_text(encoding="utf-8").splitlines(keepends=True)
         rows.sort(key=lambda row: tuple(int(value) for value in row.split(",", 2)[:2]))
-        path.write_text("".join(rows), encoding="utf-8")
+        with TemporaryDirectory(dir=path.parent, prefix=f".{path.name}.") as temporary_directory:
+            sorted_path = Path(temporary_directory) / path.name
+            sorted_path.write_text("".join(rows), encoding="utf-8")
+            sorted_path.replace(path)
     except (OSError, ValueError) as error:
         if processing_error is None:
             raise

@@ -34,6 +34,21 @@ def observation(x: float = 20) -> sv.Detections:
     return sv.Detections(xyxy=np.array([[x, 20, x + 40, 110]]), confidence=np.array([0.9]))
 
 
+def test_one_observation_track_keeps_pending_public_id_until_finish() -> None:
+    """Immediate short-term confirmation still lets re-ID buffer and finalize a one-frame track."""
+    tracker = McBytePlusPlusTracker(enable_cmc=False, minimum_consecutive_frames=1, reid_model=ConstantEncoder())
+    frame = np.zeros((160, 240, 3), dtype=np.uint8)
+    tracker.update(sv.Detections.empty(), frame)
+    current = tracker.update(observation(), frame)
+    assert current.tracker_id.tolist() == [-1]
+    assert current.data["tracklet_id"].tolist() == [0]
+    assert current.data["reid_pending"].tolist() == [True]
+    history = tracker.finish()
+    assert list(history) == [2]
+    assert history[2].tracker_id.tolist() == [0]
+    np.testing.assert_array_equal(history[2].xyxy, current.xyxy)
+
+
 def test_default_camera_pause_accounts_for_birth_before_confirmation(monkeypatch) -> None:
     """Default camera-motion pauses preserve the decision window and buffered history."""
     model = ConstantEncoder()

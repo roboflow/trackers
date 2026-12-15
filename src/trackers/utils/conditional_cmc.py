@@ -836,7 +836,8 @@ class ConditionalCMC:
           corner's transformed velocity, without translation. Transform
           covariance with the block-diagonal linear map only when both
           off-diagonal entries of the 2x2 linear part are within 1e-6 of zero;
-          otherwise retain it.
+          include the edge and velocity permutations for reflected axes.
+          Otherwise retain covariance.
         - XCYCSR: Transform the centre and its velocity, adding translation
           only to the centre. Keep area, aspect ratio and area velocity
           unchanged. Apply the corresponding block-diagonal covariance
@@ -971,6 +972,12 @@ def _warp_kalman_states(
             block_rot[2:4, 2:4] = rot_mtx
             block_rot[4:6, 4:6] = rot_mtx
             block_rot[6:8, 6:8] = rot_mtx
+            # Reflections exchange enclosing edges and their velocities. Apply
+            # the same row ordering to the covariance transformation.
+            if rot_mtx[0, 0] < 0:
+                block_rot[[0, 2, 4, 6]] = block_rot[[2, 0, 6, 4]]
+            if rot_mtx[1, 1] < 0:
+                block_rot[[1, 3, 5, 7]] = block_rot[[3, 1, 7, 5]]
     else:
         block_rot = np.eye(dim, dtype=np.float64)
         block_rot[0:2, 0:2] = rot_mtx

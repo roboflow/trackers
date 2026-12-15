@@ -25,7 +25,7 @@ from trackers.cli import track as track_module
 from trackers.cli._mcbyteplusplus import CMCOptions, _reid_provenance, visualize_mcbyteplusplus
 from trackers.cli._parser import _CLIParser
 from trackers.cli._progress import _SourceInfo
-from trackers.cli._reid_output import _ReIDResultWriter
+from trackers.cli._reid_output import _ReIDResultWriter, _sort_mot_results
 from trackers.cli.benchmark import mcbyteplusplus as benchmark_module
 from trackers.cli.inspect import mcbyteplusplus as inspect_module
 from trackers.cli.track import ReIDModelConfig, ShowOptions
@@ -65,6 +65,61 @@ def _write_sequence(sequence: Path, frame_numbers: range, detection_rows: list[s
     frame = np.zeros((96, 200, 3), dtype=np.uint8)
     for number in frame_numbers:
         assert cv2.imwrite(str(images / f"{number:06d}.png"), frame)
+
+
+@pytest.mark.parametrize("empty", [False, True])
+def test_sort_mot_results_preserves_serialized_rows(tmp_path: Path, empty: bool) -> None:
+    rows = [
+        "3,0,10,20,30,40,0.900000,-1,-1,-1\n",
+        "1,2,11,21,31,41,0.800000,-1,-1,-1\n",
+        "1,0,12,22,32,42,0.700000,-1,-1,-1\n",
+    ]
+    path = tmp_path / "results.txt"
+    path.write_text("" if empty else "".join(rows), encoding="utf-8")
+    _sort_mot_results(path)
+    assert path.read_text(encoding="utf-8") == ("" if empty else rows[2] + rows[1] + rows[0])
+    assert list(tmp_path.iterdir()) == [path]
+
+
+@pytest.mark.parametrize("failure", ["write", "replace", "interrupt"])
+@pytest.mark.parametrize("processing_failed", [False, True])
+def test_failed_sort_preserves_original_results(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    failure: str,
+    processing_failed: bool,
+) -> None:
+    """A failed rewrite must leave the unsorted trajectories intact and clean up its temporary output."""
+    path = tmp_path / "results.txt"
+    original = b"2,0,10,20,30,40,1,-1,-1,-1\n1,0,10,20,30,40,1,-1,-1,-1\n"
+    path.write_bytes(original)
+    error = KeyboardInterrupt() if failure == "interrupt" else OSError("simulated output failure")
+
+    def failed_write(target: Path, text: str, **kwargs: Any) -> int:
+        # Fail after truncating and partially writing the destination, as a full disk could.
+        with target.open("w", encoding="utf-8") as handle:
+            handle.write(text[:8])
+            raise error
+
+    def failed_replace(target: Path, destination: Path) -> Path:
+        raise error
+
+    monkeypatch.setattr(
+        Path,
+        "replace" if failure == "replace" else "write_text",
+        failed_replace if failure == "replace" else failed_write,
+    )
+    processing_error = RuntimeError("original processing error") if processing_failed else None
+    if processing_failed and failure != "interrupt":
+        _sort_mot_results(path, processing_error=processing_error)
+        assert "Could not sort partial MOT results" in capsys.readouterr().err
+    else:
+        with pytest.raises(type(error)) as caught:
+            _sort_mot_results(path, processing_error=processing_error)
+        assert caught.value is error
+    assert path.read_bytes() == original
+    assert list(tmp_path.iterdir()) == [path]
 
 
 def test_writer_maps_repeated_historical_frames_without_retaining_completed_references() -> None:
@@ -173,9 +228,11 @@ def test_generic_track_maps_sparse_source_frames_and_finishes_before_writer_clos
     else:
         assert run() == 0
     rows = [(int(parts[0]), int(parts[1])) for row in path.read_text().splitlines() if (parts := row.split(","))]
-    # The first box observation remains tentative; confirmed pending rows at
-    # source frames 80 and 150 flush with the requested public ID at EOF.
-    expected = [(80, 0)] if interrupt in ("inside_update", "update_error") else [(80, 0), (150, 0)]
+    # A one-observation threshold confirms the birth at source frame 22. Its
+    # pending public identity and later observations are finalized at EOF.
+    expected = [(22, 0), (80, 0)]
+    if interrupt not in ("inside_update", "update_error"):
+        expected.append((150, 0))
     if interrupt == "cleanup_error":
         expected = []  # Cleanup failed, but the original update error still propagates.
     assert rows == (expected if buffer_results else [])
