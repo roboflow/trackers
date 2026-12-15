@@ -8,7 +8,7 @@
 
 Each entry in :data:`INSPECT_COMPONENTS` names the thing it inspects, not the tracker that happens to use it. The mask
 stack (``sam``, ``cutie``, ``edgetam``, ``mask-manager``) is tracker-agnostic and lives in :mod:`trackers.core.masks`;
-``mcbyte`` and ``mcbyteplusplus`` inspect trackers.
+``mcbyte`` and ``mcbyteplusplus`` inspect trackers. ``mcbyte++`` aliases ``mcbyteplusplus``.
 
 EdgeTAM needs the ``edgetam`` extra; the other commands use ``mask``. Heavy inference imports are deferred into the
 command bodies so that importing the CLI stays cheap for everyone else.
@@ -38,4 +38,5 @@ INSPECT_COMPONENTS = {
     "mask-manager": mask_manager_inspection,
     "mcbyte": mcbyte_inspection,
     "mcbyteplusplus": mcbyteplusplus_inspection,
+    "mcbyte++": mcbyteplusplus_inspection,
 }

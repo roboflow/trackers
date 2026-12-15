@@ -326,6 +326,8 @@ class BaseTracker(ABC):
     Attributes:
         tracker_id: Unique identifier for the tracker. Subclasses must define
             this to be registered.
+        tracker_aliases: Additional CLI names for this tracker. Aliases must be
+            declared on the subclass; they are not registered for its children.
         search_space: Hyperparameter search space for tuning. Each key must
             match an `__init__` parameter. Values are dicts with `type`
             ``"randint"`` or ``"uniform"`` and ``range`` ``[low, high]``, or
@@ -343,6 +345,7 @@ class BaseTracker(ABC):
 
     _registry: ClassVar[dict[str, TrackerInfo]] = {}
     tracker_id: ClassVar[str | None] = None
+    tracker_aliases: ClassVar[tuple[str, ...]] = ()
     search_space: ClassVar[dict[str, dict] | None] = None
     # list[Any]: elements satisfy TrackletProtocol; list is invariant so
     # list[ConcreteTracklet] in subclasses rejects list[TrackletProtocol] base.
@@ -413,10 +416,13 @@ class BaseTracker(ABC):
 
         tracker_id = getattr(cls, "tracker_id", None)
         if tracker_id is not None:
-            BaseTracker._registry[tracker_id] = TrackerInfo(
+            info = TrackerInfo(
                 tracker_class=cls,
                 parameters=TrackerParameters(_extract_params_from_init(cls)),
             )
+            BaseTracker._registry[tracker_id] = info
+            for alias in cls.__dict__.get("tracker_aliases", ()):
+                BaseTracker._registry[alias] = info
 
     @classmethod
     def _lookup_tracker(cls, name: str) -> TrackerInfo | None:

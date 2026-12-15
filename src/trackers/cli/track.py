@@ -987,6 +987,7 @@ def _init_tracker(
         available = ", ".join(BaseTracker._registered_trackers())
         raise ValueError(f"Unknown tracker: '{tracker_id}'. Available: {available}")
 
+    tracker_id = info.tracker_class.tracker_id or tracker_id
     iou_variant = raw.pop("iou_variant", None)
     accepted = set(info.parameters)
     kwargs, dropped = _resolve_tracker_kwargs(raw, accepted)

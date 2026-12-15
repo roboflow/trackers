@@ -51,7 +51,16 @@ class TestInspectRegistration:
 
     def test_every_component_names_what_it_inspects(self) -> None:
         """Component keys name the inspected thing, not the tracker that uses it."""
-        assert set(INSPECT_COMPONENTS) == {"sam", "cutie", "edgetam", "mask-manager", "mcbyte", "mcbyteplusplus"}
+        assert set(INSPECT_COMPONENTS) == {
+            "sam",
+            "cutie",
+            "edgetam",
+            "mask-manager",
+            "mcbyte",
+            "mcbyteplusplus",
+            "mcbyte++",
+        }
+        assert INSPECT_COMPONENTS["mcbyte++"] is INSPECT_COMPONENTS["mcbyteplusplus"]
 
     def test_components_are_callables(self) -> None:
         """Each entry dispatches to a command function."""

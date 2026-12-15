@@ -154,6 +154,7 @@ def test_benchmark_saves_complete_sequences_and_replayable_config(
             assert not (run / "frames").exists()
     assert not list(run.rglob("*.partial*"))
     assert BENCHMARK_COMMANDS["mcbyteplusplus"] is module.benchmark_command
+    assert BENCHMARK_COMMANDS["mcbyte++"] is module.benchmark_command
     parser = _CLIParser(exit_on_error=False)
     parser.add_argument("--config", action="config")
     parser.add_function_arguments(module.benchmark_command)

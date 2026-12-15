@@ -218,13 +218,13 @@ All arguments accepted by `trackers benchmark mcbyte`.
 
 ## McByte++ benchmarks
 
-`trackers benchmark mcbyteplusplus` runs one dataset per invocation. Use the same common configuration with the appropriate image and detection paths for SoccerNet, MOT17, DanceTrack or SportsMOT. The examples below show those layouts and how to select visual outputs.
+`trackers benchmark mcbyteplusplus` (also available as `trackers benchmark mcbyte++`) runs one dataset per invocation. Use the same common configuration with the appropriate image and detection paths for SoccerNet, MOT17, DanceTrack or SportsMOT. The examples below show those layouts and how to select visual outputs.
 
 ### SoccerNet with oracle detections
 
 Install `trackers[edgetam]` and point `--dataset_root` at the unzipped **test** directory. Each sequence must contain `seqinfo.ini`, `img1/`, and `det/det.txt`. Ground-truth files are reserved for separate evaluation and are not read by this command. Oracle detections supply boxes with confidence set to 1.0; input identity columns are ignored.
 
-The [common benchmark config](https://github.com/roboflow/trackers/blob/a70a553813201e30b0d8dcfb718b6d78953a96b3/src/trackers/cli/benchmark/configs/mcbyteplusplus-common.json) ([download JSON](https://raw.githubusercontent.com/roboflow/trackers/a70a553813201e30b0d8dcfb718b6d78953a96b3/src/trackers/cli/benchmark/configs/mcbyteplusplus-common.json)) provides shared settings for all four datasets. Supply the dataset name, input paths and visual sequence selection through CLI arguments. From a repository checkout:
+The [common benchmark config](https://github.com/roboflow/trackers/blob/develop/src/trackers/cli/benchmark/configs/mcbyteplusplus-common.json) ([download JSON](https://raw.githubusercontent.com/roboflow/trackers/develop/src/trackers/cli/benchmark/configs/mcbyteplusplus-common.json)) provides shared settings for all four datasets. Supply the dataset name, input paths and visual sequence selection through CLI arguments. From a repository checkout:
 
 ```bash
 trackers benchmark mcbyteplusplus \
@@ -255,9 +255,11 @@ The command automatically writes current observations with final, nonnegative ID
 
 Visual frames show the identities known during processing; earlier images are not rerendered after a later identity decision. Saved configurations and reports include the re-ID settings and model provenance. Feature extraction and joining are included in the timed tracker update. See [the output contract and model details](../trackers/mcbyteplusplus.md#optional-long-term-re-identification).
 
-The benchmark example sets `tracker_frame_rate=30` and `tracker.lost_track_buffer=30` to target the original McByte++'s 30-frame lost-track buffer on every dataset: `30 / 30 * 30 = 30` processed frames. This is 1.2 seconds of SoccerNet's 25 FPS video. The reference-rate override does not change image selection or playback FPS. Without this override, the benchmark uses each sequence's native FPS; with the default buffer of `30`, SoccerNet would then have a 25-frame budget.
+For a positive lost-track buffer, the effective limit is `ceil(tracker_frame_rate / reference_fps * lost_track_buffer)`, where `reference_fps` is the fixed normalization rate of **30 FPS** and `lost_track_buffer` is expressed in frames at that rate. For example, a **25 FPS** tracker rate and buffer setting of **36** give `ceil(25 / 30 * 36) = 30` processed frames. An explicit zero buffer keeps a zero-frame limit.
 
-The source and download links point to a fixed published revision matching this example, so they work before the new documentation is merged. With an installed package and no checkout, download the common JSON and pass its local path to `--config`; this example file is not included in the installed package. Replace the dataset path in either case. The separate SoccerNet inspection JSON has a different command schema; use `mcbyteplusplus-common.json` for this benchmark command.
+The benchmark example sets `tracker_frame_rate=30` and `tracker.lost_track_buffer=30`, retaining the original McByte++'s **30-frame** lost-track limit on every dataset. This corresponds to 1.2 seconds of SoccerNet's 25 FPS video. The rate override changes the tracker's time reference, not image selection or playback FPS. Without the override, the benchmark uses each sequence's native FPS; a buffer setting of `30` then gives SoccerNet a 25-frame limit.
+
+The source and download links follow the `develop` branch. For an older installation, select its matching release tag on GitHub. With an installed package and no checkout, download the common JSON and pass its local path to `--config`; this example file is not included in the installed package. Replace the dataset path in either case. The separate SoccerNet inspection JSON has a different command schema; use `mcbyteplusplus-common.json` for this benchmark command.
 
 For the variant with both mask refreshing and exclusion set as OFF, append `--tracker.enable_mask_refresh false --tracker.enable_mask_trust_filter false`. Both flags must be disabled: turning off refreshing alone leaves the mask-trust filter active. Keep the buffer and other settings unchanged when comparing the variants. To use conditional ORB, append `--cmc.method orb`.
 
@@ -290,7 +292,7 @@ MOT17 uses canonical names such as `MOT17-01` for detection files, sequence sele
 
 ### Shared configuration for all four datasets
 
-The [common benchmark config](https://github.com/roboflow/trackers/blob/a70a553813201e30b0d8dcfb718b6d78953a96b3/src/trackers/cli/benchmark/configs/mcbyteplusplus-common.json) ([download JSON](https://raw.githubusercontent.com/roboflow/trackers/a70a553813201e30b0d8dcfb718b6d78953a96b3/src/trackers/cli/benchmark/configs/mcbyteplusplus-common.json)) explicitly lists every field in the `cmc`, `edgetam` and `tracker` groups: conditional sparse optical flow at downscale 4, mask refreshing and exclusion ON, the pinned EdgeTAM model on CUDA with 200-image sessions, and a 30-frame lost-track budget. It also sets the shared frame-limit and output options. The dataset name, input paths and visual sequence selection are supplied through the command line. The same JSON is used for all four datasets, with one command invocation per dataset.
+The [common benchmark config](https://github.com/roboflow/trackers/blob/develop/src/trackers/cli/benchmark/configs/mcbyteplusplus-common.json) ([download JSON](https://raw.githubusercontent.com/roboflow/trackers/develop/src/trackers/cli/benchmark/configs/mcbyteplusplus-common.json)) explicitly lists every field in the `cmc`, `edgetam` and `tracker` groups: conditional sparse optical flow at downscale 4, mask refreshing and exclusion ON, the pinned EdgeTAM model on CUDA with 200-image sessions, and a 30-frame lost-track budget. It also sets the shared frame-limit and output options. The dataset name, input paths and visual sequence selection are supplied through the command line. The same JSON is used for all four datasets, with one command invocation per dataset.
 
 The commands below illustrate different dataset paths and visual-sequence selections for variety; the shared tracker settings remain the same. Each command runs one complete test split, writes text results for every discovered sequence, and saves annotated frames for the specified visual sequences. Replace the placeholder paths with existing dataset and detection directories. Run the commands one after another to process all four datasets. With an installed package and no checkout, download the common JSON and replace `--config` with its local path.
 

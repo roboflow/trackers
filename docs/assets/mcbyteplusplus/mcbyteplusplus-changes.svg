@@ -1,0 +1,240 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="2788" height="1320" viewBox="0 0 2788 1320" role="img" aria-labelledby="title description">
+  <title id="title">McByte++ changes to the tracking pipeline</title>
+  <desc id="description">Tracklet boxes from frame t-1 pass through a Kalman filter and camera motion compensation to form predicted boxes at frame t. The current frame provides detection boxes through an object detector and masks through a temporal propagator using masks from frame t-1. IoU-based and mask-enhanced matching feed Hungarian assignment to update tracklets. The lower row shows a re-ID feature extractor, feature memory, and a joining decision using tracklet feature cosine similarity. Player panels are vector illustrations of the original basketball frames. Orange outlines and arrows highlight optimized camera motion compensation, the lightweight EdgeTAM mask component, and selective online re-ID.</desc>
+  <defs>
+    <style>
+      text { font-family: Arial, Helvetica, sans-serif; font-size: 24px; fill: #202124; }
+      .label { text-anchor: middle; }
+      .note { font-style: italic; }
+      .time { font-size: 21px; text-anchor: middle; }
+      .box { fill: #fff; stroke: #393939; stroke-width: 2; }
+      .flow { fill: none; stroke: #252525; stroke-width: 2; marker-end: url(#arrow); }
+      .prediction { fill: none; stroke: #b6b6b6; stroke-width: 3; stroke-dasharray: 11 9; marker-end: url(#gray-arrow); }
+      .history { fill: #fff; stroke: #a4a4a4; stroke-width: 3; stroke-dasharray: 3 4; }
+      .cyan { fill: none; stroke: #00cbd5; stroke-width: 2; }
+      .green { fill: none; stroke: #37c924; stroke-width: 2; }
+      .callout { fill: #e88713; font-size: 43px; font-weight: 700; text-anchor: middle; }
+      .highlight { fill: none; stroke: #f39400; stroke-width: 3; }
+      .callout-arrow { fill: none; stroke: #f6a238; stroke-width: 3; marker-end: url(#orange-arrow); }
+    </style>
+    <marker id="arrow" viewBox="0 0 14 14" refX="12" refY="7" markerWidth="14" markerHeight="14" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 14 7 0 14 4 7Z" fill="#252525"/>
+    </marker>
+    <marker id="gray-arrow" viewBox="0 0 18 18" refX="16" refY="9" markerWidth="18" markerHeight="18" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 18 9 0 18 4 9Z" fill="#b6b6b6"/>
+    </marker>
+    <marker id="orange-arrow" viewBox="0 0 28 24" refX="26" refY="12" markerWidth="28" markerHeight="24" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 28 12 0 24 5 12Z" fill="#f6a238"/>
+    </marker>
+    <path id="mask" d="M20 0C27-1 30 7 32 10C39 5 46 14 44 26C49 35 46 43 43 48C49 62 39 67 34 66C28 79 17 74 13 64C4 70 0 60 3 48C-3 40 0 29 5 25C3 13 12 7 14 11C14 4 17 0 20 0Z"/>
+    <g id="court">
+      <rect width="216" height="218" fill="#dfbf7d"/>
+      <path d="M0 13H216M0 46H216M0 79H216M0 112H216M0 145H216M0 178H216M0 211H216" stroke="#ebcf95" stroke-width="12"/>
+      <path d="M0 30H216M0 63H216M0 96H216M0 129H216M0 162H216M0 195H216" stroke="#cda865" stroke-width="1"/>
+      <path d="M66 0V30M170 30V63M36 63V96M132 96V129M77 129V162M180 162V195" stroke="#bda06b" stroke-width="1" opacity=".55"/>
+      <path d="M0 126C31 132 50 153 50 176C50 192 30 210 0 218Z" fill="#2448a1"/>
+      <path d="M0 176H39M11 165V198" fill="none" stroke="#fff" stroke-width="9"/>
+      <path d="M0 214C34 201 57 178 59 147" fill="none" stroke="#fff" stroke-width="2" opacity=".8"/>
+    </g>
+    <g id="left-player">
+      <ellipse cx="62" cy="34" rx="8" ry="10" fill="#654329" stroke="#493223" stroke-width="1.5"/>
+      <path d="M58 42 57 50 65 53 67 42Z" fill="#654329"/>
+      <path d="M49 55 42 76 52 88M64 54 68 74 77 80" fill="none" stroke="#654329" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M50 52 58 47 65 51 65 73 59 94 46 91 47 70Z" fill="#f7f5f7" stroke="#383044" stroke-width="2"/>
+      <path d="M51 53 54 62 63 64M48 72 45 90M61 77 56 93" fill="none" stroke="#756487" stroke-width="3"/>
+      <path d="M46 91 61 94 61 113 51 117 45 108 39 109Z" fill="#eeecf2" stroke="#383044" stroke-width="2"/>
+      <path d="M44 112 36 135 23 146M57 115 51 135 57 150" fill="none" stroke="#654329" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M36 133 31 140M52 139 55 147" stroke="#f7f5f7" stroke-width="9"/>
+      <path d="M17 145 26 143 31 150 17 153ZM52 149 60 147 66 155 52 157Z" fill="#273141"/>
+    </g>
+    <g id="right-player">
+      <ellipse cx="160" cy="66" rx="8" ry="10" fill="#785037" stroke="#493223" stroke-width="1.5"/>
+      <path d="M156 73 155 82 164 83 165 73Z" fill="#785037"/>
+      <path d="M149 85 140 105 139 123M170 84 179 103 184 125" fill="none" stroke="#785037" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M149 82 156 78 163 82 169 79 176 98 171 122 149 121 146 98Z" fill="#284cbd" stroke="#1c347e" stroke-width="2"/>
+      <path d="M151 83 156 89 166 89 169 83M149 94 149 117M171 94 171 116" fill="none" stroke="#e9e9ee" stroke-width="2"/>
+      <path d="M159 95V109" stroke="#f7f7ff" stroke-width="2.5"/>
+      <path d="M149 120 172 120 174 145 163 148 158 137 153 145 143 142Z" fill="#284cbd" stroke="#1c347e" stroke-width="2"/>
+      <path d="M148 145 145 167 141 182M168 147 170 170 177 190" fill="none" stroke="#785037" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M144 168 141 181M171 175 175 187" stroke="#284cbd" stroke-width="9"/>
+      <path d="M137 180 145 182 144 190 130 192 128 188ZM173 188 181 188 186 199 174 201 170 197Z" fill="#18887c" stroke="#17635b" stroke-width="1.5"/>
+    </g>
+    <g id="frame">
+      <use href="#court"/>
+      <use href="#left-player"/>
+      <use href="#right-player"/>
+    </g>
+    <g id="tracked-frame">
+      <use href="#frame"/>
+      <g opacity=".65" fill="#7251dc">
+        <ellipse cx="62" cy="34" rx="9" ry="11"/>
+        <path d="M58 43 66 44 67 51 72 72 81 78 78 85 65 80 61 88 64 111 57 132 61 147 67 155 52 159 47 137 51 116 46 115 39 138 29 148 30 152 17 156 16 145 31 132 41 109 43 93 48 88 38 79 45 56 51 50 57 49Z"/>
+      </g>
+      <g opacity=".68" fill="#d42e32">
+        <ellipse cx="160" cy="66" rx="9" ry="11"/>
+        <path d="M155 74 165 75 168 79 175 82 184 103 188 124 181 128 174 108 174 121 178 145 176 170 182 188 187 198 174 204 168 197 167 176 163 149 159 141 153 147 149 168 147 190 132 195 125 188 137 179 140 166 140 142 145 120 144 111 143 124 135 126 136 104 144 83 153 79Z"/>
+      </g>
+      <rect x="8" y="22" width="76" height="140" rx="1" fill="none" stroke="#61378c" stroke-width="4"/>
+      <rect x="128" y="55" width="74" height="153" rx="1" fill="none" stroke="#59c4ae" stroke-width="4"/>
+      <text x="10" y="21" style="font-size:26px;font-weight:700;fill:#d22b32">1</text>
+      <text x="129" y="52" style="font-size:26px;font-weight:700;fill:#d22b32">4</text>
+    </g>
+  </defs>
+  <rect width="2788" height="1320" fill="#fff"/>
+  <g transform="translate(544 -4)">
+  <g id="pipeline">
+    <!-- State, motion prediction, and camera motion compensation. -->
+    <text class="label" x="204" y="50">Tracklet boxes at frame <tspan font-weight="700">t-1</tspan></text>
+    <text class="label note" x="204" y="78">(state)</text>
+    <rect class="box" x="112" y="88" width="185" height="168"/>
+    <rect x="124" y="122" width="33" height="67" fill="none" stroke="#60329b" stroke-width="2"/>
+    <rect class="cyan" x="221" y="165" width="34" height="67"/>
+    <path class="flow" d="M312 172H410"/>
+    <rect class="box" x="432" y="130" width="168" height="84" rx="14"/>
+    <text class="label" x="516" y="180">Kalman filter</text>
+    <path class="flow" d="M617 172H715"/>
+    <text class="label" x="818" y="49">Predicted tracklet boxes at frame <tspan font-weight="700">t</tspan></text>
+    <text class="label note" x="818" y="77">(generated candidates)</text>
+    <rect class="box" x="726" y="88" width="185" height="168"/>
+    <rect x="767" y="120" width="34" height="69" fill="none" stroke="#60329b" stroke-width="3" stroke-dasharray="10 9"/>
+    <rect x="854" y="154" width="34" height="68" fill="none" stroke="#00cbd5" stroke-width="3" stroke-dasharray="10 9"/>
+    <path class="prediction" d="M743 139 784 154"/>
+    <path class="prediction" d="M823 209 871 188"/>
+    <rect class="box" x="436" y="288" width="168" height="84" rx="14"/>
+    <text class="label" x="520" y="324"><tspan x="520">Camera motion</tspan><tspan x="520" dy="28">compensation</tspan></text>
+    <path class="flow" d="M616 326H818V274"/>
+    <path class="flow" d="M330 444H516V391"/>
+    <path class="flow" d="M936 172H1170V402"/>
+
+    <!-- The current frame feeds the detector and mask propagator. -->
+    <text class="label" x="203" y="405">Frame <tspan font-weight="700">t</tspan></text>
+    <use href="#frame" x="95" y="417"/>
+    <path class="flow" d="M330 529H428"/>
+    <rect class="box" x="433" y="484" width="168" height="85" rx="14"/>
+    <text class="label" x="517" y="534">Object detector</text>
+    <path class="flow" d="M610 526H708"/>
+    <text class="label" x="818" y="405">Detection boxes at frame <tspan font-weight="700">t</tspan></text>
+    <text class="label note" x="818" y="433">(observation)</text>
+    <rect class="box" x="726" y="444" width="185" height="168"/>
+    <rect class="box" x="761" y="469" width="34" height="67"/>
+    <rect class="box" x="843" y="519" width="34" height="68"/>
+    <path class="flow" d="M929 527H1027"/>
+    <path class="flow" d="M330 610H516V726"/>
+    <text class="label" x="204" y="689">Masks at frame <tspan font-weight="700">t-1</tspan></text>
+    <rect class="box" x="112" y="696" width="185" height="168"/>
+    <use href="#mask" x="116" y="721" fill="#9b91ff"/>
+    <use href="#mask" x="217" y="772" fill="#f56053"/>
+    <path class="flow" d="M312 779H410"/>
+    <rect class="box" x="432" y="738" width="168" height="84" rx="14"/>
+    <text class="label" x="516" y="774"><tspan x="516">Mask temporal</tspan><tspan x="516" dy="28">propagator</tspan></text>
+    <path class="flow" d="M609 779H707"/>
+    <text class="label" x="817" y="662">Masks at frame <tspan font-weight="700">t</tspan></text>
+    <text class="label note" x="817" y="690">(observation)</text>
+    <rect class="box" x="725" y="698" width="185" height="168"/>
+    <use href="#mask" x="763" y="723" fill="#9b91ff"/>
+    <use href="#mask" x="830" y="775" fill="#f56053"/>
+    <path class="flow" d="M920 775H1170V665"/>
+
+    <!-- IoU and mask evidence enter the Hungarian assignment. -->
+    <rect class="box" x="1257" y="282" width="33" height="66"/>
+    <rect x="1268" y="272" width="33" height="67" fill="none" stroke="#00cbd5" stroke-width="3" stroke-dasharray="10 9"/>
+    <text class="label" x="1285" y="375" style="font-size:22px"><tspan x="1285">IoU-based matching</tspan><tspan x="1285" dy="28">(tracklet : detection)</tspan></text>
+    <rect class="box" x="1045" y="432" width="252" height="206" rx="31"/>
+    <text class="label" x="1171" y="479"><tspan x="1171">Hungarian matching</tspan><tspan x="1171" dy="29">assignment</tspan></text>
+    <g stroke="#333" stroke-width="2">
+      <rect x="1138" y="541" width="33" height="25" fill="#9b91ff"/>
+      <rect x="1171" y="541" width="33" height="25" fill="#b7b7b7"/>
+      <rect x="1138" y="566" width="33" height="25" fill="#b7b7b7"/>
+      <rect x="1171" y="566" width="33" height="25" fill="#f56053"/>
+    </g>
+    <text class="label" x="1321" y="682"><tspan x="1321">Mask-enhanced matching</tspan><tspan x="1321" dy="28">(mask : detection)</tspan></text>
+    <rect class="box" x="1289" y="720" width="42" height="76"/>
+    <use href="#mask" transform="translate(1291 723) scale(.84 .94)" fill="#f56053"/>
+    <path class="flow" d="M1310 527H1408"/>
+    <text class="label" x="1537" y="417">Updated tracklets at frame <tspan font-weight="700">t</tspan></text>
+    <use href="#tracked-frame" x="1429" y="427"/>
+
+    <!-- Tracklet history: prediction and mask-assisted association. -->
+    <rect class="history" x="1334" y="77" width="335" height="236"/>
+    <text x="1353" y="149" style="font-size:31px;letter-spacing:4px">...</text>
+    <text class="time" x="1417" y="109">t-3</text>
+    <text class="time" x="1484" y="117">t-2</text>
+    <text class="time" x="1553" y="121">t-1</text>
+    <text class="time" x="1620" y="126">t</text>
+    <rect class="cyan" x="1400" y="112" width="34" height="59"/>
+    <rect class="cyan" x="1467" y="120" width="34" height="59"/>
+    <rect class="cyan" x="1536" y="124" width="34" height="59"/>
+    <rect x="1603" y="128" width="34" height="59" fill="none" stroke="#00cbd5" stroke-width="3" stroke-dasharray="10 9"/>
+    <path class="flow" d="M1435 141 1464 149"/>
+    <path class="flow" d="M1502 150 1533 153"/>
+    <path class="prediction" d="M1571 154 1600 159"/>
+    <text x="1353" y="256" style="font-size:31px;letter-spacing:4px">...</text>
+    <text class="time" x="1417" y="217">t-3</text>
+    <text class="time" x="1484" y="225">t-2</text>
+    <text class="time" x="1553" y="229">t-1</text>
+    <text class="time" x="1620" y="221">t</text>
+    <rect class="cyan" x="1400" y="220" width="34" height="58"/>
+    <rect class="cyan" x="1467" y="228" width="34" height="59"/>
+    <rect class="cyan" x="1536" y="232" width="34" height="58"/>
+    <rect class="box" x="1604" y="224" width="33" height="59"/>
+    <use href="#mask" transform="translate(1606 227) scale(.66 .72)" fill="#f56053"/>
+    <path class="flow" d="M1435 249 1464 257"/>
+    <path class="flow" d="M1502 258 1533 261"/>
+    <path class="flow" d="M1571 261 1601 254"/>
+
+    <!-- Re-identification uses features and memory to join tracklets. -->
+    <text class="label" x="193" y="993">Frame <tspan font-weight="700">t</tspan> and updated tracklets</text>
+    <use href="#tracked-frame" transform="translate(77 1018) scale(1.06)"/>
+    <path class="flow" d="M326 1131H376"/>
+    <rect class="box" x="390" y="1087" width="179" height="90" rx="14"/>
+    <text class="label" x="479" y="1126"><tspan x="479">Re-ID feature</tspan><tspan x="479" dy="29">extractor</tspan></text>
+    <path class="flow" d="M579 1131H630"/>
+    <rect class="box" x="637" y="1087" width="179" height="90" rx="14"/>
+    <text class="label" x="726" y="1126"><tspan x="726">Feature</tspan><tspan x="726" dy="29">memory</tspan></text>
+    <path class="flow" d="M826 1131H877"/>
+    <rect class="box" x="886" y="1087" width="179" height="90" rx="14"/>
+    <text class="label" x="975" y="1126"><tspan x="975">Joining</tspan><tspan x="975" dy="29">decision</tspan></text>
+    <path class="flow" d="M979 1068V997H1369"/>
+    <path class="flow" d="M979 1198V1246H1405"/>
+    <path d="M1205 1081 1276 1105" fill="none" stroke="#393939" stroke-width="2" stroke-dasharray="6 5"/>
+    <circle class="cyan" cx="1187" cy="1075" r="19"/>
+    <circle class="green" cx="1295" cy="1111" r="19"/>
+    <text class="label" x="1244" y="1167"><tspan x="1244">Tracklet re-ID features</tspan><tspan x="1244" dy="28">cosine similarity</tspan></text>
+    <rect class="history" x="1383" y="946" width="356" height="140"/>
+    <text x="1404" y="1024" style="font-size:31px;letter-spacing:4px">...</text>
+    <text class="time" x="1472" y="984">t-3</text>
+    <text class="time" x="1544" y="992">t-2</text>
+    <text class="time" x="1616" y="996">t-1</text>
+    <text class="time" x="1688" y="989">t</text>
+    <rect class="cyan" x="1454" y="988" width="36" height="62"/>
+    <rect class="cyan" x="1526" y="996" width="36" height="63"/>
+    <rect class="cyan" x="1598" y="1000" width="36" height="62"/>
+    <rect class="cyan" x="1670" y="993" width="36" height="62"/>
+    <path class="flow" d="M1491 1019 1523 1027"/>
+    <path class="flow" d="M1563 1028 1595 1031"/>
+    <path class="flow" d="M1635 1031 1667 1024"/>
+    <rect class="history" x="1423" y="1146" width="285" height="140"/>
+    <text class="time" x="1478" y="1183">t+k</text>
+    <text class="time" x="1550" y="1179">t+k+1</text>
+    <text class="time" x="1623" y="1187">t+k+2</text>
+    <rect class="green" x="1460" y="1187" width="36" height="63"/>
+    <rect class="green" x="1532" y="1183" width="36" height="62"/>
+    <rect class="green" x="1605" y="1191" width="36" height="63"/>
+    <path class="flow" d="M1497 1218 1529 1214"/>
+    <path class="flow" d="M1569 1214 1602 1222"/>
+    <text x="1655" y="1226" style="font-size:31px;letter-spacing:4px">...</text>
+  </g>
+  </g>
+  <g id="changes">
+    <rect class="highlight" x="950" y="259" width="219" height="131"/>
+    <rect class="highlight" x="950" y="713" width="219" height="131"/>
+    <rect class="highlight" x="533" y="911" width="1782" height="396"/>
+    <text class="callout" x="266" y="343"><tspan x="266">Optimized</tspan><tspan x="266" dy="51">camera motion</tspan><tspan x="266" dy="51">compensation</tspan></text>
+    <path class="callout-arrow" d="M423 378 947 326"/>
+    <text class="callout" x="187" y="811"><tspan x="187">Lightweight</tspan><tspan x="187" dy="51">mask, EdgeTAM</tspan></text>
+    <path class="callout-arrow" d="M349 816 947 831"/>
+    <text class="callout" x="2611" y="707"><tspan x="2611">Selective online</tspan><tspan x="2611" dy="51">re-ID</tspan></text>
+    <path class="callout-arrow" d="M2552 754 2318 1104"/>
+  </g>
+</svg>

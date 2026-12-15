@@ -16,6 +16,7 @@ from trackers.core.ocsort.tracker import OCSORTTracker
 from trackers.core.sort.tracker import SORTTracker
 from trackers.datasets.download import download_dataset
 from trackers.datasets.manifest import Dataset, DatasetAsset, DatasetSplit
+from trackers.io.masks import load_masks, save_masks
 from trackers.io.mot import load_mot_file
 from trackers.io.video import frames_from_source
 from trackers.motion.estimator import MotionEstimator
@@ -88,12 +89,14 @@ __all__ = [
     "extract_detection_embeddings",
     "extract_ground_truth_embeddings",
     "frames_from_source",
+    "load_masks",
     "load_mot_file",
     "plot_appearance_distances",
     "plot_frame_gap_sweep",
     "prepare_sports_reid_model",
     "roc_auc",
     "sample_appearance_distances",
+    "save_masks",
     "sweep_frame_gap",
     "xcycsr_to_xyxy",
     "xyxy_to_xcycsr",

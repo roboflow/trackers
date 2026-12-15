@@ -122,7 +122,7 @@ Both examples use masks, historical buffering and both re-ID feature-extraction/
 ## Algorithm
 
 <figure>
-  <a href="../../assets/mcbyteplusplus/mcbyteplusplus-pipeline.webp"><img src="../../assets/mcbyteplusplus/mcbyteplusplus-pipeline.webp" alt="McByte++ flow: Kalman prediction and camera motion compensation, mask-conditioned assignment, then feature memory and long-term trajectory joining" loading="lazy" decoding="async"/></a>
+  <a href="../../assets/mcbyteplusplus/mcbyteplusplus-pipeline.svg"><img src="../../assets/mcbyteplusplus/mcbyteplusplus-pipeline.svg" alt="McByte++ flow: Kalman prediction and camera motion compensation, mask-conditioned assignment, then feature memory and long-term trajectory joining" loading="lazy" decoding="async"/></a>
   <figcaption>The upper path associates detections with tracklets using motion and masks. The lower path joins a new tracklet to a terminated identity using appearance. Masks and long-term re-ID are optional; lifecycle and acceptance checks are detailed below. Open the diagram to view it at full resolution.</figcaption>
 </figure>
 
@@ -153,7 +153,7 @@ Mask **coverage (mc)** is the fraction of a tracklet's mask inside a candidate d
 
 ??? info "What changes from McByte?"
 
-    [![McByte++ diagram highlighting EdgeTAM, conditional CMC and selective long-term re-ID](../assets/mcbyteplusplus/mcbyteplusplus-changes.webp)](../assets/mcbyteplusplus/mcbyteplusplus-changes.webp)
+    [![McByte++ diagram highlighting EdgeTAM, conditional CMC and selective long-term re-ID](../assets/mcbyteplusplus/mcbyteplusplus-changes.svg)](../assets/mcbyteplusplus/mcbyteplusplus-changes.svg)
 
     McByte uses SAM for mask generation and Cutie for propagation; McByte++ uses one streaming EdgeTAM backend for both. Conditional CMC validates estimated transforms and candidate state updates for ORB, SIFT, sparse optical flow and ECC. The diagram's CMC improvement refers to these conditional rules. Mask exclusion is independent of whether refreshing is currently safe. Optional long-term re-ID can reuse an identity after its earlier tracklet terminates, with historical buffering for observations that were pending. These components do not imply that every scene or metric improves.
 
@@ -270,23 +270,23 @@ Defaults below describe the **Python constructor**, not automatic activation of 
 
 ### Box tracking and camera motion
 
-| Parameter                                 | Default                | Meaning                                                                                                                                                     |
-| :---------------------------------------- | :--------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `lost_track_buffer`                       | `30`                   | Missed-frame budget in 30-FPS units. Without timestamps, the effective limit is `int(frame_rate / 30 * lost_track_buffer)`; expiry occurs after that limit. |
-| `frame_rate`                              | `30.0`                 | Reference rate for that budget and Kalman time. It does not change source or playback FPS. With timestamps, expiry uses `lost_track_buffer / 30` seconds.   |
-| `track_activation_threshold`              | `0.7`                  | Minimum confidence to start a new tracklet.                                                                                                                 |
-| `high_conf_det_threshold`                 | `0.6`                  | High-confidence boundary for stage one; scores at or below 0.1 are discarded, and intermediate scores enter stage two.                                      |
-| `minimum_consecutive_frames`              | `2`                    | Successful observations before confirmation. Despite the name, this count is cumulative, not reset by a miss.                                               |
-| `instant_first_frame_activation`          | `True`                 | Immediately confirm eligible tracks created on the first update.                                                                                            |
-| `minimum_iou_threshold_first_assoc`       | `0.1`                  | Stage-one minimum similarity, after detection-confidence fusion and any eligible mask conditioning.                                                         |
-| `minimum_iou_threshold_second_assoc`      | `0.5`                  | Stage-two minimum similarity, without confidence fusion.                                                                                                    |
-| `minimum_iou_threshold_unconfirmed_assoc` | `0.3`                  | Minimum similarity for tentative-track association.                                                                                                         |
-| `state_estimator_class`                   | `XCYCWHStateEstimator` | Centre/size Kalman state.                                                                                                                                   |
-| `iou`                                     | `None`                 | Use standard IoU, or supply another supported similarity implementation.                                                                                    |
-| `enable_cmc` / `enable_conditional_cmc`   | `True` / `True`        | Enable camera motion compensation and validated conditional corrections.                                                                                    |
-| `cmc_method` / `cmc_downscale`            | `"orb"` / `4`          | ORB by default; also `sift`, `sparseOptFlow`, `ecc`. The reference examples use `sparseOptFlow`.                                                            |
-| `cmc_minimum_matches`                     | `12`                   | ORB/SIFT candidate matches before filtering; five must remain afterwards.                                                                                   |
-| `cmc_minimum_scale` / `cmc_maximum_scale` | `0.3` / `3.0`          | Accepted affine column norms.                                                                                                                               |
+| Parameter                                 | Default                | Meaning                                                                                                                                                                     |
+| :---------------------------------------- | :--------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lost_track_buffer`                       | `30`                   | Missed-frame budget in 30-FPS units. Without timestamps, positive buffers use `ceil(frame_rate / 30 * lost_track_buffer)`; zero stays zero. Expiry occurs after that limit. |
+| `frame_rate`                              | `30.0`                 | Reference rate for that budget and Kalman time. It does not change source or playback FPS. With timestamps, expiry uses `lost_track_buffer / 30` seconds.                   |
+| `track_activation_threshold`              | `0.7`                  | Minimum confidence to start a new tracklet.                                                                                                                                 |
+| `high_conf_det_threshold`                 | `0.6`                  | High-confidence boundary for stage one; scores at or below 0.1 are discarded, and intermediate scores enter stage two.                                                      |
+| `minimum_consecutive_frames`              | `2`                    | Successful observations before confirmation. Despite the name, this count is cumulative, not reset by a miss.                                                               |
+| `instant_first_frame_activation`          | `True`                 | Immediately confirm eligible tracks created on the first update.                                                                                                            |
+| `minimum_iou_threshold_first_assoc`       | `0.1`                  | Stage-one minimum similarity, after detection-confidence fusion and any eligible mask conditioning.                                                                         |
+| `minimum_iou_threshold_second_assoc`      | `0.5`                  | Stage-two minimum similarity, without confidence fusion.                                                                                                                    |
+| `minimum_iou_threshold_unconfirmed_assoc` | `0.3`                  | Minimum similarity for tentative-track association.                                                                                                                         |
+| `state_estimator_class`                   | `XCYCWHStateEstimator` | Centre/size Kalman state.                                                                                                                                                   |
+| `iou`                                     | `None`                 | Use standard IoU, or supply another supported similarity implementation.                                                                                                    |
+| `enable_cmc` / `enable_conditional_cmc`   | `True` / `True`        | Enable camera motion compensation and validated conditional corrections.                                                                                                    |
+| `cmc_method` / `cmc_downscale`            | `"orb"` / `4`          | ORB by default; also `sift`, `sparseOptFlow`, `ecc`. The reference examples use `sparseOptFlow`.                                                                            |
+| `cmc_minimum_matches`                     | `12`                   | ORB/SIFT candidate matches before filtering; five must remain afterwards.                                                                                                   |
+| `cmc_minimum_scale` / `cmc_maximum_scale` | `0.3` / `3.0`          | Accepted affine column norms.                                                                                                                                               |
 
 ### Masks
 
@@ -528,7 +528,13 @@ Set `LongTermReIDConfig(buffer_results=False)` to keep only live current output.
 
 For complete text output, keep buffering enabled, especially with either of the enabled [re-ID feature extraction pause policies](#re-id-feature-extraction-pauses-for-strong-camera-motion): longer pending periods can otherwise omit valid track fragments or entire tracklets.
 
+### Saving masks for completed visualizations
+
+Use `save_masks` during the frame loop to preserve independent masks and their internal owners. After `finish()`, use `load_masks` and the internal-to-public ID mapping collected from finalized observations to color those layers with the completed identities. These helpers preserve overlaps and association-exclusion flags; they do not save images or change tracking. See the [mask I/O reference](../api/io.md#mask-archives) and the [complete notebook](../cookbooks/how-to-track-objects-with-mcbyteplusplus-tracker.ipynb) for the full rendering flow.
+
 ### Command-line examples
+
+`mcbyte++` is an alias for `mcbyteplusplus` in the `track`, `tune`, `benchmark` and `inspect` commands. Existing command names and configuration files remain valid.
 
 For a video and a supported detection model, the generic command handles current rows, historical rows and the final flush automatically:
 

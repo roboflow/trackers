@@ -332,6 +332,7 @@ class McBytePlusPlusTracker(BaseTracker):
     """
 
     tracker_id = "mcbyteplusplus"
+    tracker_aliases = ("mcbyte++",)
 
     def __init__(
         self,

@@ -27,7 +27,7 @@ Each name is the thing being inspected, not the tracker that happens to use it:
 | `trackers inspect mcbyte`         | [`McByteTracker`](../trackers/mcbyte.md)                 | What did mask conditioning change versus locked IoU?                            |
 | `trackers inspect mcbyteplusplus` | [`McBytePlusPlusTracker`](../trackers/mcbyteplusplus.md) | How do EdgeTAM masks interact with detector association and occlusion recovery? |
 
-The mask components live in `trackers.core.masks` and are tracker-agnostic. `mcbyte` and `mcbyteplusplus` inspect complete trackers.
+The mask components live in `trackers.core.masks` and are tracker-agnostic. `mcbyte` and `mcbyteplusplus` inspect complete trackers. `trackers inspect mcbyte++` is an alias for `trackers inspect mcbyteplusplus`.
 
 !!! warning "Install the component's optional dependencies"
 
@@ -111,9 +111,9 @@ The default model, `yonigozlan/EdgeTAM-hf`, is pinned to tested commit `c266ce53
 
 This is **manual mask replay**, suitable for fixed boxes and lifecycle events extracted from a labelled sequence. It does not run a tracker or compute HOTA, IDF1 or MOTA. For tracking evaluation on SoccerNet oracle detections, use the McByte++ inspector below: it consumes detection boxes and ignores their identity column. Ground-truth identities are used only when scoring the saved tracking results.
 
-Configuration files are optional: every setting can also be passed directly as a command-line argument, as above. For a longer replay, the shared [SNMOT-116 example config](https://github.com/roboflow/trackers/blob/a70a553813201e30b0d8dcfb718b6d78953a96b3/src/trackers/cli/inspect/configs/snmot-116.json) ([download JSON](https://raw.githubusercontent.com/roboflow/trackers/a70a553813201e30b0d8dcfb718b6d78953a96b3/src/trackers/cli/inspect/configs/snmot-116.json)) supplies identical frames, initial boxes, additions and removals to both `edgetam` and `cutie`. It selects frames `000548.jpg` through `000650.jpg`, with seven initial objects, four additions and four removals. IDs follow the order of initial boxes and then additions; these are manual inspection IDs, not SoccerNet ground-truth identities.
+Configuration files are optional: every setting can also be passed directly as a command-line argument, as above. For a longer replay, the shared [SNMOT-116 example config](https://github.com/roboflow/trackers/blob/develop/src/trackers/cli/inspect/configs/snmot-116.json) ([download JSON](https://raw.githubusercontent.com/roboflow/trackers/develop/src/trackers/cli/inspect/configs/snmot-116.json)) supplies identical frames, initial boxes, additions and removals to both `edgetam` and `cutie`. It selects frames `000548.jpg` through `000650.jpg`, with seven initial objects, four additions and four removals. IDs follow the order of initial boxes and then additions; these are manual inspection IDs, not SoccerNet ground-truth identities.
 
-The example configs live in `src/trackers/cli/inspect/configs/` in the repository and are not bundled with the installed package. To use them without cloning the repository, save the linked JSON file locally and pass its path to `--config`, for example `--config ~/Downloads/snmot-116.json`. The links point to a fixed published source revision containing these examples, so they also work before the new documentation is merged. For another installed version, select its matching source revision or release tag on GitHub.
+The example configs live in `src/trackers/cli/inspect/configs/` in the repository and are not bundled with the installed package. To use them without cloning the repository, save the linked JSON file locally and pass its path to `--config`, for example `--config ~/Downloads/snmot-116.json`. The links follow the `develop` branch. For an older installation, select its matching release tag on GitHub.
 
 After installing the `edgetam` and `mask` extras, run these commands from the repository root, replacing the image directory with your dataset location. Arguments after `--config` override the file's values, so the generic path in the example does not need editing:
 
@@ -166,7 +166,7 @@ The SoccerNet example uses `lost_track_buffer=36` to target the original McByte+
 
 The confidence override is explicit because some oracle files use placeholder scores. Identity columns are ignored. The inspector converts loaded RGB images to the tracker's BGR input; the tracker converts them for EdgeTAM internally. Only the inspection command enumerates selected filenames: the tracker and backend receive one image at a time and need no future frames or final sequence length.
 
-A portable [example config](https://github.com/roboflow/trackers/blob/a70a553813201e30b0d8dcfb718b6d78953a96b3/src/trackers/cli/inspect/configs/mcbyteplusplus-soccernet.json) ([download JSON](https://raw.githubusercontent.com/roboflow/trackers/a70a553813201e30b0d8dcfb718b6d78953a96b3/src/trackers/cli/inspect/configs/mcbyteplusplus-soccernet.json)) provides the same settings. From a repository checkout, override its placeholder paths:
+A portable [example config](https://github.com/roboflow/trackers/blob/develop/src/trackers/cli/inspect/configs/mcbyteplusplus-soccernet.json) ([download JSON](https://raw.githubusercontent.com/roboflow/trackers/develop/src/trackers/cli/inspect/configs/mcbyteplusplus-soccernet.json)) provides the same settings. From a repository checkout, override its placeholder paths:
 
 ```bash
 trackers inspect mcbyteplusplus \

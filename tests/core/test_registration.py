@@ -234,6 +234,21 @@ class TestExtractParamsFromInit:
 
 
 class TestTrackerAutoRegistration:
+    def test_tracker_alias_is_not_reassigned_to_a_child(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from trackers import McBytePlusPlusTracker
+
+        monkeypatch.setattr(BaseTracker, "_registry", BaseTracker._registry.copy())
+        original = BaseTracker._lookup_tracker("mcbyteplusplus")
+        assert original is not None
+        assert BaseTracker._lookup_tracker("mcbyte++") is original
+
+        class CustomTracker(McBytePlusPlusTracker):
+            tracker_id = "custom_mcbyteplusplus"
+
+        child = BaseTracker._lookup_tracker("custom_mcbyteplusplus")
+        assert child is not None and child.tracker_class is CustomTracker
+        assert BaseTracker._lookup_tracker("mcbyte++") is original
+
     @pytest.mark.parametrize("tracker_id", ALL_TRACKER_IDS)
     def test_tracker_is_registered(self, tracker_id: str) -> None:
         from trackers import (  # noqa: F401

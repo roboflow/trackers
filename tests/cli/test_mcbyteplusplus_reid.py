@@ -373,8 +373,10 @@ def test_joining_config_parses_from_none_and_replays(tmp_path: Path, command: st
     assert replay.tracker.reid_camera_motion_threshold == 0.025
 
 
+@pytest.mark.parametrize("name", ["mcbyteplusplus", "mcbyte++"])
 def test_generic_mcbyteplusplus_uses_explicit_loader_and_accepts_joining_config(
     monkeypatch: pytest.MonkeyPatch,
+    name: str,
 ) -> None:
     encoder = _Encoder()
     loaded = []
@@ -385,7 +387,7 @@ def test_generic_mcbyteplusplus_uses_explicit_loader_and_accepts_joining_config(
 
     monkeypatch.setattr(track_module, "_load_long_term_encoder", load)
     joining = LongTermReIDConfig(minimum_cosine_similarity=0.9)
-    options = track_module.TrackerOptions(name="mcbyteplusplus", reid_joining_config=joining)
+    options = track_module.TrackerOptions(name=name, reid_joining_config=joining)
     tracker = track_module._init_tracker(options, ReIDModelConfig(model="mcbyteplusplus_sports", device="cpu"))
     assert isinstance(tracker, McBytePlusPlusTracker)
     assert tracker.reid_joiner is not None
