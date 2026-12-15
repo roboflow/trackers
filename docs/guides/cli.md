@@ -261,82 +261,20 @@ Each tab lists all arguments accepted by that `trackers inspect` subcommand.
 
     `trackers inspect edgetam` — see the [inspection guide](inspect.md#inspect-edgetam) for event timing, session rollover and shared Cutie/EdgeTAM replay examples.
 
-    <table>
-      <colgroup>
-        <col style="width: 40%">
-        <col style="width: 40%">
-        <col style="width: 20%">
-      </colgroup>
-      <thead>
-        <tr>
-          <th>Argument</th>
-          <th>Description</th>
-          <th>Default</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td><code>--image_dir</code></td>
-          <td>Directory containing input images, selected in filename order.</td>
-          <td>—</td>
-        </tr>
-        <tr>
-          <td><code>--start_file</code></td>
-          <td>First frame filename, inclusive.</td>
-          <td>—</td>
-        </tr>
-        <tr>
-          <td><code>--end_file</code></td>
-          <td>Last frame filename, inclusive.</td>
-          <td>—</td>
-        </tr>
-        <tr>
-          <td><code>--box</code></td>
-          <td>Initial <code>xyxy</code> boxes as one list. IDs start at one in box order; an empty list starts inactive.</td>
-          <td>—</td>
-        </tr>
-        <tr>
-          <td><code>--add_at</code></td>
-          <td>New boxes as <code>filename:x1,y1,x2,y2</code>. Each gets a new ID on that image before propagation to the next selected image. Append with <code>--add_at+</code>.</td>
-          <td>none</td>
-        </tr>
-        <tr>
-          <td><code>--remove_at</code></td>
-          <td>Removals as <code>filename:manual_id</code>, applied before propagation to that image. Append with <code>--remove_at+</code>.</td>
-          <td>none</td>
-        </tr>
-        <tr>
-          <td><code>--output_root</code></td>
-          <td>Root for timestamped annotated images, replay configuration and per-frame run metadata.</td>
-          <td><code>outputs/inspect/edgetam</code></td>
-        </tr>
-        <tr>
-          <td><code>--device</code></td>
-          <td>PyTorch device. <code>auto</code> selects CUDA when available, otherwise CPU. Inference uses fp32.</td>
-          <td><code>auto</code></td>
-        </tr>
-        <tr>
-          <td><code>--model_id</code></td>
-          <td>Transformers-compatible EdgeTAM checkpoint ID or local path.</td>
-          <td><code>yonigozlan/EdgeTAM-hf</code></td>
-        </tr>
-        <tr>
-          <td><code>--revision</code></td>
-          <td>Model and processor revision override. When omitted, the default model uses a pinned commit; custom models use Transformers' revision selection.</td>
-          <td>none</td>
-        </tr>
-        <tr>
-          <td><code>--max_session_frames</code></td>
-          <td>Maximum stored images including the seed, at least two. Applies to every input source; <code>null</code> disables rollover.</td>
-          <td><code>200</code></td>
-        </tr>
-        <tr>
-          <td><code>--mask_threshold</code></td>
-          <td>Logit threshold for binary masks, not a confidence gate.</td>
-          <td><code>0.0</code></td>
-        </tr>
-      </tbody>
-    </table>
+    | Argument               | Description                                                                                                                                      | Default                   |
+    | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------- |
+    | `--image_dir`          | Directory containing input images, selected in filename order.                                                                                   | —                         |
+    | `--start_file`         | First frame filename, inclusive.                                                                                                                 | —                         |
+    | `--end_file`           | Last frame filename, inclusive.                                                                                                                  | —                         |
+    | `--box`                | Initial `xyxy` boxes as one list. IDs start at one in box order; an empty list starts inactive.                                                  | —                         |
+    | `--add_at`             | New boxes as `filename:x1,y1,x2,y2`. Each gets a new ID on that image before propagation to the next selected image. Append with `--add_at+`.    | none                      |
+    | `--remove_at`          | Removals as `filename:manual_id`, applied before propagation to that image. Append with `--remove_at+`.                                          | none                      |
+    | `--output_root`        | Root for timestamped annotated images, replay configuration and per-frame run metadata.                                                          | `outputs/inspect/edgetam` |
+    | `--device`             | PyTorch device. `auto` selects CUDA when available, otherwise CPU. Inference uses fp32.                                                          | `auto`                    |
+    | `--model_id`           | Transformers-compatible EdgeTAM checkpoint ID or local path.                                                                                     | `yonigozlan/EdgeTAM-hf`   |
+    | `--revision`           | Model and processor revision override. When omitted, the default model uses a pinned commit; custom models use Transformers' revision selection. | none                      |
+    | `--max_session_frames` | Maximum stored images including the seed, at least two. Applies to every input source; `null` disables rollover.                                 | `200`                     |
+    | `--mask_threshold`     | Logit threshold for binary masks, not a confidence gate.                                                                                         | `0.0`                     |
 
 === "mask-manager"
 
