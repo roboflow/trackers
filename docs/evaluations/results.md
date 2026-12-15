@@ -1,15 +1,15 @@
 ---
 title: Tracker Comparison — MOT Benchmark Results
-description: Side-by-side MOT benchmark comparison of SORT, ByteTrack, OC-SORT, BoT-SORT, C-BIoU, and McByte on MOT17, DanceTrack, SportsMOT, and SoccerNet — HOTA, IDF1, MOTA with default and tuned parameters.
+description: Side-by-side MOT benchmark comparison of SORT, ByteTrack, OC-SORT, BoT-SORT, C-BIoU, McByte, and McByte++ on MOT17, DanceTrack, SportsMOT, and SoccerNet — HOTA, IDF1, MOTA with default and tuned parameters.
 ---
 
 # Tracker Comparison
 
-This page shows head-to-head performance of SORT, ByteTrack, OC-SORT, C-BIoU, BoT-SORT, and McByte on standard MOT benchmarks. Results are shown with default parameters and with parameter-tuned configurations found via grid search. McByte is reported at default parameters only (mask-conditioned association enabled); it is designed to require no per-dataset tuning, so there is no Tuned row. BoT-SORT + ReID is shown at library defaults in the Default tabs, with the default encoder `fastreid_mot17_sbs50` throughout; its Tuned rows show the best test result among the configurations in the [ReID guide](../guides/reid.md#results), each with an encoder trained on that dataset: `osnet_x1_0` fine-tuned on the SportsMOT, SoccerNet and DanceTrack train splits, and on MOT17 `fastreid_mot17_sbs50`, which the BoT-SORT authors trained on MOT17.
+This page shows head-to-head performance of SORT, ByteTrack, OC-SORT, C-BIoU, BoT-SORT, McByte, and McByte++ on standard MOT benchmarks. Results are shown with default parameters and with parameter-tuned configurations found via grid search. McByte is reported at default parameters only (mask-conditioned association enabled); it is designed to require no per-dataset tuning, so there is no Tuned row. McByte++ is also reported with one common reference configuration across datasets: EdgeTAM masks with refreshing/exclusion, conditional sparse optical flow at downscale 4, the original sports re-ID model at similarity 0.8, historical buffering, and both feature-extraction/deadline pauses enabled. The reference explicitly enables masks, selects the re-ID model and changes CMC from its default ORB method to sparse optical flow; refreshing, exclusion, buffering and both pause policies then use their enabled defaults. See [McByte++ re-ID configurations](mcbyteplusplus.md); dataset-trained model results are supplementary and have **only an indicative character**. BoT-SORT + ReID is shown at library defaults in the Default tabs, with the default encoder `fastreid_mot17_sbs50` throughout; its Tuned rows show the best test result among the configurations in the [ReID guide](../guides/reid.md#results), each with an encoder trained on that dataset: `osnet_x1_0` fine-tuned on the SportsMOT, SoccerNet and DanceTrack train splits, and on MOT17 `fastreid_mot17_sbs50`, which the BoT-SORT authors trained on MOT17.
 
 !!! info "Benchmark version"
 
-    Results use **trackers v2.6.0** (released 2026-08-03), except the BoT-SORT + ReID rows, which were produced in v2.7.0, the release that adds appearance association. Detections are from YOLOX (MOT17, SportsMOT, DanceTrack) or ground-truth oracle boxes (SoccerNet). Parameters were tuned via grid search on held-out splits, and the ReID thresholds with [`trackers tune`](../guides/tune.md#tune-reid-thresholds). See [Methodology](methodology.md) for details.
+    Results use **trackers v2.6.0** (released 2026-08-03), except the BoT-SORT + ReID rows, which were produced in v2.7.0, the release that adds appearance association. McByte++ rows come from the long-term-joining implementation in [PR #677](https://github.com/roboflow/trackers/pull/677), using the reference configuration described above. Existing rows retain their original evaluation versions. Detections are from YOLOX (MOT17, SportsMOT, DanceTrack) or ground-truth oracle boxes (SoccerNet). Parameters were tuned via grid search on held-out splits, and the ReID thresholds with [`trackers tune`](../guides/tune.md#tune-reid-thresholds). See [Methodology](methodology.md) for details.
 
     v2.6.0 changed all trackers' lost-track lifecycle from exclusive (`time_since_update < maximum_frames_without_update`) to inclusive (`<=`) boundary semantics, so confirmed tracks now survive one additional missed frame. Expect small IDSW/HOTA shifts versus earlier versions even for trackers whose parameters didn't change — see the [Changelog](../changelog.md) for details.
 
@@ -32,7 +32,7 @@ Pedestrian tracking with crowded scenes and frequent occlusions. Strongly tests 
 
 === "Default"
 
-    Results using default tracker parameters. The ReID row is BoT-SORT at library defaults with the default `fastreid_mot17_sbs50` encoder, BoT-SORT's own ReID model trained on MOT17 pedestrian crops (see [encoders](../guides/reid.md#choosing-an-encoder)).
+    Results using default tracker parameters, with the explicit McByte++ reference setup described above. The BoT-SORT + ReID row is BoT-SORT at library defaults with the default `fastreid_mot17_sbs50` encoder, BoT-SORT's own ReID model trained on MOT17 pedestrian crops (see [encoders](../guides/reid.md#choosing-an-encoder)).
 
     |     Tracker     |   HOTA   |   IDF1   |   MOTA   |
     | :-------------: | :------: | :------: | :------: |
@@ -43,6 +43,7 @@ Pedestrian tracking with crowded scenes and frequent occlusions. Strongly tests 
     |    BoT-SORT     |   63.7   |   78.7   | **79.2** |
     | BoT-SORT + ReID |   63.9   |   78.9   | **79.2** |
     |     McByte      | **64.1** | **79.7** |   79.1   |
+    |    McByte++     |   61.5   |   75.4   |   79.1   |
 
     <!-- BENCH-XREF canonical:this-table id=mot17-default
          SORT row      -> docs/trackers/sort.md (table), docs/index.md (Algorithms table + L13 headline not from this row), README.md (Algorithms table)
@@ -50,9 +51,11 @@ Pedestrian tracking with crowded scenes and frequent occlusions. Strongly tests 
          OC-SORT row   -> docs/trackers/ocsort.md (table), docs/index.md (L13 headline + Algorithms table), README.md (Algorithms table)
          BoT-SORT row  -> docs/trackers/botsort.md (table), docs/index.md (Algorithms table), README.md (Algorithms table), docs/trackers/mcbyte.md (BoT-SORT row, "MOT17" tab)
          C-BIoU row    -> docs/trackers/cbiou.md (table), docs/index.md (Algorithms table), README.md (Algorithms table)
-         McByte row    -> docs/trackers/mcbyte.md (McByte row, "MOT17" tab), docs/index.md (Algorithms table + FAQ "leads every benchmark" claim), README.md (Algorithms table)
+         McByte row    -> docs/trackers/mcbyte.md (McByte row, "MOT17" tab), docs/index.md (Algorithms table + FAQ dataset-specific leader claim), README.md (Algorithms table)
          BoT-SORT + ReID row -> docs/index.md (Algorithms table), README.md (Algorithms table)
-         Change any cell above -> update every listed location + re-check FAQ leader claim still true. -->
+         Change any cell above -> update every listed location + re-check FAQ leader claim still true.
+         McByte++ row -> docs/trackers/mcbyteplusplus.md, docs/evaluations/mcbyteplusplus.md (original-model row), docs/index.md and README.md (HOTA).
+         -->
 
 === "Tuned"
 
@@ -144,7 +147,7 @@ Sports broadcast tracking with fast motion, camera pans, and similar-looking tar
 
 === "Default"
 
-    Results using default tracker parameters. The ReID row is BoT-SORT at library defaults with the default `fastreid_mot17_sbs50` encoder, BoT-SORT's own ReID model trained on MOT17 pedestrian crops (see [encoders](../guides/reid.md#choosing-an-encoder)).
+    Results using default tracker parameters, with the explicit McByte++ reference setup described above. The BoT-SORT + ReID row is BoT-SORT at library defaults with the default `fastreid_mot17_sbs50` encoder, BoT-SORT's own ReID model trained on MOT17 pedestrian crops (see [encoders](../guides/reid.md#choosing-an-encoder)).
 
     |     Tracker     |   HOTA   |   IDF1   |   MOTA   |
     | :-------------: | :------: | :------: | :------: |
@@ -154,7 +157,8 @@ Sports broadcast tracking with fast motion, camera pans, and similar-looking tar
     |     C-BIoU      |   73.1   |   72.6   |   96.7   |
     |    BoT-SORT     |   73.8   |   73.4   |   96.9   |
     | BoT-SORT + ReID |   75.5   |   75.2   | **97.0** |
-    |     McByte      | **76.5** | **76.9** | **97.0** |
+    |     McByte      |   76.5   |   76.9   | **97.0** |
+    |    McByte++     | **79.8** | **83.5** | **97.0** |
 
     <!-- BENCH-XREF canonical:this-table id=sportsmot-default
          SORT row      -> docs/trackers/sort.md (table), docs/index.md (Algorithms table), README.md (Algorithms table)
@@ -162,9 +166,11 @@ Sports broadcast tracking with fast motion, camera pans, and similar-looking tar
          OC-SORT row   -> docs/trackers/ocsort.md (table), docs/index.md (Algorithms table), README.md (Algorithms table)
          BoT-SORT row  -> docs/trackers/botsort.md (table), docs/index.md (Algorithms table), README.md (Algorithms table), docs/trackers/mcbyte.md (BoT-SORT row, "SportsMOT" tab)
          C-BIoU row    -> docs/trackers/cbiou.md (table), docs/index.md (Algorithms table), README.md (Algorithms table)
-         McByte row    -> docs/trackers/mcbyte.md (McByte row, "SportsMOT" tab), docs/index.md (Algorithms table + FAQ "leads every benchmark" claim), README.md (Algorithms table)
+         McByte row    -> docs/trackers/mcbyte.md (McByte row, "SportsMOT" tab), docs/index.md (Algorithms table + FAQ dataset-specific leader claim), README.md (Algorithms table)
          BoT-SORT + ReID row -> docs/index.md (Algorithms table), README.md (Algorithms table)
-         Change any cell above -> update every listed location + re-check FAQ leader claim still true. -->
+         Change any cell above -> update every listed location + re-check FAQ leader claim still true.
+         McByte++ row -> docs/trackers/mcbyteplusplus.md, docs/evaluations/mcbyteplusplus.md (original-model row), docs/index.md and README.md (HOTA).
+         -->
 
 === "Tuned"
 
@@ -253,7 +259,7 @@ Long sequences with dense interactions and partial occlusions. Tests long-term I
 
 === "Default"
 
-    Results using default tracker parameters. The ReID row is BoT-SORT at library defaults with the default `fastreid_mot17_sbs50` encoder, BoT-SORT's own ReID model trained on MOT17 pedestrian crops (see [encoders](../guides/reid.md#choosing-an-encoder)).
+    Results using default tracker parameters, with the explicit McByte++ reference setup described above. The BoT-SORT + ReID row is BoT-SORT at library defaults with the default `fastreid_mot17_sbs50` encoder, BoT-SORT's own ReID model trained on MOT17 pedestrian crops (see [encoders](../guides/reid.md#choosing-an-encoder)).
 
     |     Tracker     |   HOTA   |   IDF1   |   MOTA   |
     | :-------------: | :------: | :------: | :------: |
@@ -263,7 +269,8 @@ Long sequences with dense interactions and partial occlusions. Tests long-term I
     |     C-BIoU      |   82.6   |   76.6   |   97.0   |
     |    BoT-SORT     |   84.5   |   79.3   |   96.6   |
     | BoT-SORT + ReID |   84.3   |   79.1   |   96.5   |
-    |     McByte      | **85.0** | **79.9** |   97.0   |
+    |     McByte      |   85.0   |   79.9   |   97.0   |
+    |    McByte++     | **87.2** | **84.1** |   97.1   |
 
     <!-- BENCH-XREF canonical:this-table id=soccernet-default
          SORT row      -> docs/trackers/sort.md (table), docs/index.md (Algorithms table), README.md (Algorithms table)
@@ -271,9 +278,11 @@ Long sequences with dense interactions and partial occlusions. Tests long-term I
          OC-SORT row   -> docs/trackers/ocsort.md (table), docs/index.md (Algorithms table), README.md (Algorithms table)
          BoT-SORT row  -> docs/trackers/botsort.md (table), docs/index.md (Algorithms table), README.md (Algorithms table), docs/trackers/mcbyte.md (BoT-SORT row, "SoccerNet" tab)
          C-BIoU row    -> docs/trackers/cbiou.md (table), docs/index.md (Algorithms table), README.md (Algorithms table)
-         McByte row    -> docs/trackers/mcbyte.md (McByte row, "SoccerNet" tab), docs/index.md (Algorithms table + FAQ "leads every benchmark" claim), README.md (Algorithms table)
+         McByte row    -> docs/trackers/mcbyte.md (McByte row, "SoccerNet" tab), docs/index.md (Algorithms table + FAQ dataset-specific leader claim), README.md (Algorithms table)
          BoT-SORT + ReID row -> docs/index.md (Algorithms table), README.md (Algorithms table)
-         Change any cell above -> update every listed location + re-check FAQ leader claim still true. -->
+         Change any cell above -> update every listed location + re-check FAQ leader claim still true.
+         McByte++ row -> docs/trackers/mcbyteplusplus.md, docs/evaluations/mcbyteplusplus.md (original-model row), docs/index.md and README.md (HOTA).
+         -->
 
 === "Tuned"
 
@@ -368,7 +377,7 @@ Group dancing tracking with uniform appearance, diverse motions, and extreme art
 
 === "Default"
 
-    Results using default tracker parameters. The ReID row is BoT-SORT at library defaults with the default `fastreid_mot17_sbs50` encoder, BoT-SORT's own ReID model trained on MOT17 pedestrian crops (see [encoders](../guides/reid.md#choosing-an-encoder)).
+    Results using default tracker parameters, with the explicit McByte++ reference setup described above. The BoT-SORT + ReID row is BoT-SORT at library defaults with the default `fastreid_mot17_sbs50` encoder, BoT-SORT's own ReID model trained on MOT17 pedestrian crops (see [encoders](../guides/reid.md#choosing-an-encoder)).
 
     |     Tracker     |   HOTA   |   IDF1   |   MOTA   |
     | :-------------: | :------: | :------: | :------: |
@@ -378,16 +387,19 @@ Group dancing tracking with uniform appearance, diverse motions, and extreme art
     |     C-BIoU      |   56.7   |   56.7   |   92.2   |
     |    BoT-SORT     |   57.8   |   57.9   |   92.2   |
     | BoT-SORT + ReID |   57.0   |   57.1   |   92.1   |
-    |     McByte      | **67.2** | **68.6** | **92.5** |
+    |     McByte      | **67.2** |   68.6   | **92.5** |
+    |    McByte++     |   66.7   | **70.6** | **92.5** |
 
     <!-- BENCH-XREF canonical:this-table id=dancetrack-default
          SORT/ByteTrack/OC-SORT/BoT-SORT rows -> docs/index.md (Algorithms table, HOTA col only), README.md (Algorithms table, HOTA col only).
          Note: docs/trackers/{sort,bytetrack,ocsort,botsort}.md intentionally have NO DanceTrack row — don't add one, that's existing scope not a gap.
          BoT-SORT row also -> docs/trackers/mcbyte.md (BoT-SORT row, "DanceTrack" tab)
          C-BIoU row    -> docs/trackers/cbiou.md (table, DanceTrack row), docs/index.md (Algorithms table), README.md (Algorithms table)
-         McByte row    -> docs/trackers/mcbyte.md (McByte row, "DanceTrack" tab), docs/index.md (Algorithms table + FAQ "leads every benchmark" claim), README.md (Algorithms table)
+         McByte row    -> docs/trackers/mcbyte.md (McByte row, "DanceTrack" tab), docs/index.md (Algorithms table + FAQ dataset-specific leader claim), README.md (Algorithms table)
          BoT-SORT + ReID row -> docs/index.md (Algorithms table), README.md (Algorithms table)
-         Change any cell above -> update every listed location + re-check FAQ leader claim still true. -->
+         Change any cell above -> update every listed location + re-check FAQ leader claim still true.
+         McByte++ row -> docs/trackers/mcbyteplusplus.md, docs/evaluations/mcbyteplusplus.md (original-model row), docs/index.md and README.md (HOTA).
+         -->
 
 === "Tuned"
 
@@ -482,6 +494,8 @@ Group dancing tracking with uniform appearance, diverse motions, and extreme art
 **BoT-SORT + ReID** adds an appearance encoder to BoT-SORT's association; enable it with `reid_model=`. Appearance helps where overlap alone cannot tell candidates apart. It can only relink a track that is still kept as lost, for `lost_track_buffer` frames (30 by default, about one second), and at the default `reid_config.proximity_threshold` it only scores pairs that already overlap. Recovering a target that leaves the frame takes a fully open gate and a buffer long enough to cover the absence, see [Choosing a proximity threshold](../guides/reid.md#choosing-a-proximity-threshold). The gain depends on how well the encoder separates your targets: largest with an encoder trained on footage like yours, smallest when targets look alike. Tune the ReID thresholds on your data with [`trackers tune`](../guides/tune.md#tune-reid-thresholds).
 
 **McByte** is the choice when you want the highest identity stability and can afford optional SAM/Cutie mask dependencies. It extends BoT-SORT-style association with temporally propagated segmentation masks as an extra matching cue, requiring no per-video tuning. Reported against Trackers' BoT-SORT baseline (without re-identification) at default parameters, McByte improves HOTA and IDF1 on all four datasets in this comparison, with the largest gain on DanceTrack. Use McByte when identity consistency matters more than raw throughput or dependency footprint. See [McByte](../trackers/mcbyte.md) for setup and the mask-conditioning parameters.
+
+**McByte++** adds streaming EdgeTAM masks, conditional CMC and optional long-term identity joining. It can reconnect a new tracklet to an identity whose earlier tracklet has already terminated, beyond the ordinary lost-track buffer. The original sports checkpoint and a common similarity threshold of 0.8 improve HOTA and IDF1 over McByte on SportsMOT and SoccerNet here; McByte retains higher HOTA on DanceTrack and MOT17. Model suitability and the frequency of genuine returns affect the benefit. See [McByte++](../trackers/mcbyteplusplus.md) for complete-output buffering and the [McByte++ re-ID models and joining thresholds](mcbyteplusplus.md) for alternative encoders.
 
 ## Metric Definitions
 

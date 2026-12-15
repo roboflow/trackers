@@ -70,9 +70,9 @@ The `detection` extra installs `inference-models`, enabling the CLI to run detec
     uv pip install "trackers[detection]"
     ```
 
-### ReID (BoT-SORT appearance)
+### ReID (appearance and long-term joining)
 
-The `reid` extra installs the standalone [`reid`](https://github.com/roboflow/re-ID) package, which brings PyTorch, timm, Hugging Face Hub, safetensors, Pillow, and gdown for ReID model loading (OSNet, FastReID SBS, and `timm:` backbones) and BoT-SORT appearance association.
+The `reid` extra installs the standalone [`reid`](https://github.com/roboflow/re-ID) package, which brings PyTorch, timm, Hugging Face Hub, safetensors, Pillow, and gdown for ReID model loading (OSNet, FastReID SBS, and `timm:` backbones). Trackers uses it for BoT-SORT appearance association and optional McByte++ long-term identity joining. This extra requires `reid>=0.1.0` and PyTorch `2.5.0+` so the original McByte++ sports checkpoint can be loaded with `torch.serialization.safe_globals` while retaining `weights_only=True`. Sports-model preparation uses re-ID's public saved-model API and verifies the inference tensors and preprocessing before caching them; existing verified caches remain reusable after package upgrades.
 
 === "pip"
 
@@ -86,7 +86,7 @@ The `reid` extra installs the standalone [`reid`](https://github.com/roboflow/re
     uv pip install "trackers[reid]"
     ```
 
-Use via `from reid import ReIDModel` and `BoTSORTTracker(reid_model=...)`, or via CLI flags such as `--reid.enable` and `--reid.architecture` on `trackers track` command (BoT-SORT only). See the [Re-ID guide](reid.md) for loading an encoder and choosing thresholds.
+Use via `from reid import ReIDModel` and `BoTSORTTracker(reid_model=...)` or `McBytePlusPlusTracker(reid_model=...)`. The generic `trackers track` command supports `--reid.model`, `--reid.device` and `--reid.architecture`. McByte++ requires an explicit model; `--reid.model mcbyteplusplus_sports` selects the verified original sports checkpoint. See the [Re-ID guide](reid.md) for appearance association and the [McByte++ guide](../trackers/mcbyteplusplus.md#optional-long-term-re-identification) for joining and historical outputs.
 
 !!! tip "GPU Acceleration"
 
@@ -110,7 +110,7 @@ The `tune` extra installs `optuna`, enabling automated hyperparameter search —
 
 ### Mask
 
-The `mask` extra installs `torch`, `torchvision`, `rf-segment-anything`, and `rf-cutie`, enabling the SAM + Cutie mask pipeline used by McByte, `trackers inspect`, and the mask-conditioned benchmarking commands — see the [inspect guide](inspect.md).
+The `mask` extra installs `torch`, `torchvision`, `rf-segment-anything`, and `rf-cutie`, enabling the SAM + Cutie mask pipeline used by McByte, the `sam`, `cutie`, `mask-manager` and `mcbyte` inspection commands, and mask-conditioned benchmarking — see the [inspect guide](inspect.md).
 
 === "pip"
 
@@ -127,6 +127,26 @@ The `mask` extra installs `torch`, `torchvision`, `rf-segment-anything`, and `rf
 !!! tip "GPU Acceleration"
 
     For GPU support, ensure PyTorch is installed with CUDA or MPS.
+
+### EdgeTAM
+
+The `edgetam` extra installs `torch`, `torchvision`, `timm`, and `transformers`, enabling lightweight EdgeTAM mask creation and propagation through the shared mask interfaces and `trackers inspect edgetam` — see the [EdgeTAM inspection guide](inspect.md#inspect-edgetam).
+
+=== "pip"
+
+    ```bash
+    pip install "trackers[edgetam]"
+    ```
+
+=== "uv"
+
+    ```bash
+    uv pip install "trackers[edgetam]"
+    ```
+
+To inspect both EdgeTAM and SAM/Cutie, install `trackers[edgetam,mask]`. In a local checkout, use `uv sync --extra edgetam --extra mask --group dev`. The default model revision is pinned and inference uses 32-bit floating-point precision (FP32). Automatic device selection uses CUDA when available, otherwise CPU; pass an explicit device to override it.
+
+For McByte++ with both EdgeTAM masks and long-term re-ID, install `trackers[edgetam,reid]`. In a checkout, use `pip install -e ".[edgetam,reid]"`. The [McByte++ guide](../trackers/mcbyteplusplus.md#python-usage) shows the required opt-in arguments; installing extras alone does not enable masks or re-ID. Its [notebook](https://colab.research.google.com/github/roboflow/trackers/blob/develop/docs/cookbooks/how-to-track-objects-with-mcbyteplusplus-tracker.ipynb) installs the exact source revision used by the example, plus the optional PyAV dependency for creating demonstration videos. This also lets you run it when your installed release does not yet include McByte++.
 
 ---
 
