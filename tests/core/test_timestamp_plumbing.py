@@ -403,6 +403,53 @@ def test_time_pruning_removes_track_past_budget(
     assert len(tracker.tracks) == 0
 
 
+@pytest.mark.parametrize("clock", ["float", "milliseconds"])
+@pytest.mark.parametrize("last_seen_frame", [1, 2, 3])
+@pytest.mark.parametrize("lost_track_buffer", [5, 10, 20, 30])
+@pytest.mark.parametrize(
+    "tracker_cls, tracklet_cls, extra_kwargs",
+    TIMESTAMP_AWARE_TRACKERS,
+)
+def test_time_pruning_keeps_track_for_whole_budget_at_reference_fps(
+    tracker_cls: type[BaseTracker],
+    tracklet_cls: type[BaseTracklet],
+    extra_kwargs: dict[str, Any],
+    lost_track_buffer: int,
+    last_seen_frame: int,
+    clock: str,
+) -> None:
+    """A track unseen for exactly its budget is kept, and dropped one frame later.
+
+    At 30 FPS the budget is ``lost_track_buffer`` frame periods, so the last kept step sits right on it. The elapsed
+    time is a sum of timestamp differences and comes out a hair over or under depending on the budget and on which frame
+    the track was last seen at.
+    """
+    frame_rate = 30.0
+    tracker = _make_timestamp_aware_tracker(
+        tracker_cls,
+        tracklet_cls,
+        extra_kwargs,
+        frame_rate=frame_rate,
+        lost_track_buffer=lost_track_buffer,
+    )
+
+    def timestamp(frame: int) -> float:
+        if clock == "milliseconds":
+            # cv2.CAP_PROP_POS_MSEC reports whole milliseconds.
+            return round(frame / frame_rate * 1000.0) / 1000.0
+        return frame / frame_rate
+
+    # Two detections, so trackers that confirm on consecutive updates hold a confirmed track.
+    tracker.update(_DET, timestamp=timestamp(last_seen_frame - 1))
+    tracker.update(_DET, timestamp=timestamp(last_seen_frame))
+    for frame in range(last_seen_frame + 1, last_seen_frame + lost_track_buffer + 1):
+        tracker.update(_EMPTY, timestamp=timestamp(frame))
+    assert len(tracker.tracks) == 1
+
+    tracker.update(_EMPTY, timestamp=timestamp(last_seen_frame + lost_track_buffer + 1))
+    assert len(tracker.tracks) == 0
+
+
 @pytest.mark.parametrize(
     "tracker_cls, tracklet_cls, extra_kwargs",
     FRAME_BUDGET_TRACKERS,
