@@ -184,6 +184,22 @@ _TORCHVISION_COMPARISON_CASES = [
 class TestIoUVariantsAgainstTorchvision:
     """Compare IoU variants against reference implementations."""
 
+    @pytest.mark.parametrize(
+        "metric, reference",
+        [(_giou, _torchvision_giou), (_diou, _torchvision_diou), (_ciou, _torchvision_ciou)],
+    )
+    @pytest.mark.parametrize("dtype", [np.float16, np.int16, np.uint16])
+    def test_large_boxes(self, metric, reference, dtype: type[np.number]) -> None:
+        """Areas and squared center distances can overflow even if the corners fit."""
+        left = np.array([[20, 30, 620, 430]], dtype=dtype)
+        right = np.array([[20, 30, 620, 430], [400, 80, 940, 510], [800, 20, 950, 110]], dtype=dtype)
+        expected = reference(left.astype(np.float64), right.astype(np.float64))
+
+        with np.errstate(over="raise", invalid="raise", divide="raise"):
+            result = metric.compute(left, right)
+
+        np.testing.assert_allclose(result, expected, atol=1e-6)
+
     @pytest.mark.parametrize("ours, ref_or_baseline", _TORCHVISION_COMPARISON_VARIANTS)
     @pytest.mark.parametrize(
         "boxes_1, boxes_2, expected_shape, diag_one, upper_bound",
