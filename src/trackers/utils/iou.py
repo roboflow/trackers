@@ -208,6 +208,15 @@ class BIoU(BaseIoU):
         return sv.box_iou_batch(boxes_1_b, boxes_2_b)
 
 
+def _promote_boxes(boxes: np.ndarray) -> np.ndarray:
+    """Widen before subtracting corners, multiplying areas or squaring distances."""
+    if boxes.dtype.type is np.float16:
+        return boxes.astype(np.float32)
+    if np.issubdtype(boxes.dtype, np.integer):
+        return boxes.astype(np.float64)
+    return boxes
+
+
 def _compute_iou_and_enclosing(
     boxes_1: np.ndarray, boxes_2: np.ndarray
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
@@ -312,6 +321,7 @@ class GIoU(BaseIoU):
     """
 
     def _compute(self, boxes_1: np.ndarray, boxes_2: np.ndarray) -> np.ndarray:
+        boxes_1, boxes_2 = _promote_boxes(boxes_1), _promote_boxes(boxes_2)
         iou, _, union, enclosing_area, _ = _compute_iou_and_enclosing(boxes_1, boxes_2)
 
         penalty = np.divide(
@@ -362,6 +372,7 @@ class DIoU(BaseIoU):
     _EPS = 1e-7
 
     def _compute(self, boxes_1: np.ndarray, boxes_2: np.ndarray) -> np.ndarray:
+        boxes_1, boxes_2 = _promote_boxes(boxes_1), _promote_boxes(boxes_2)
         iou, _, _, _, enclosing_diagonal_sq = _compute_iou_and_enclosing(boxes_1, boxes_2)
 
         cx1 = (boxes_1[:, 0] + boxes_1[:, 2]) / 2
@@ -419,6 +430,7 @@ class CIoU(BaseIoU):
     _EPS = 1e-7
 
     def _compute(self, boxes_1: np.ndarray, boxes_2: np.ndarray) -> np.ndarray:
+        boxes_1, boxes_2 = _promote_boxes(boxes_1), _promote_boxes(boxes_2)
         iou, _, _, _, enclosing_diagonal_sq = _compute_iou_and_enclosing(boxes_1, boxes_2)
 
         cx1 = (boxes_1[:, 0] + boxes_1[:, 2]) / 2
