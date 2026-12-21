@@ -126,6 +126,19 @@ class TestXCYCSRConversion:
         assert result.shape == (4,)
         np.testing.assert_array_almost_equal(result, expected, decimal=5)
 
+    @pytest.mark.parametrize("dtype", [np.float16, np.dtype(np.float16).newbyteorder(), np.int16, np.uint16])
+    @pytest.mark.parametrize("batched", [False, True])
+    def test_large_box_area(self, dtype: type[np.number] | np.dtype, batched: bool) -> None:
+        """A 600 by 400 box fits in the input dtype but its area does not."""
+        box = np.array([20, 30, 620, 430], dtype=dtype)
+        boxes = box[None, :] if batched else box
+
+        with np.errstate(over="raise"):
+            state = xyxy_to_xcycsr(boxes)
+
+        assert state.shape == boxes.shape
+        np.testing.assert_allclose(state.reshape(-1, 4), [[320, 230, 240000, 1.5]])
+
     def test_xyxy_to_xcycsr_zero_height(self) -> None:
         """A zero-height box yields a finite xcycsr (no NaN/Inf) with scale=0."""
         xyxy = np.array([0.0, 0.0, 10.0, 0.0])

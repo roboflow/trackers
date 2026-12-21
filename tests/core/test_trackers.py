@@ -887,6 +887,18 @@ def test_sort_trackers_property_emits_future_warning() -> None:
     assert isinstance(type(tracker).__dict__["trackers"], property)
 
 
+def test_ocsort_tracks_large_float16_box() -> None:
+    """The first prediction must stay finite when the box area exceeds float16."""
+    tracker = OCSORTTracker(minimum_consecutive_frames=1)
+    detections = sv.Detections(xyxy=np.array([[20, 30, 620, 430]], dtype=np.float16))
+
+    tracker.update(detections)
+    result = tracker.update(detections)
+
+    assert result.tracker_id is not None
+    assert result.tracker_id[0] >= 0
+
+
 def test_ocsort_returns_low_confidence_detections() -> None:
     """A detection below high_conf_det_threshold must still be returned (tracker_id=-1), not silently dropped.
 

@@ -98,6 +98,12 @@ def xyxy_to_xcycsr(xyxy: np.ndarray) -> np.ndarray:
                [ 10.        ,   5.        , 200.        ,   1.9999998 ],
                [  5.        ,  10.        , 200.        ,   0.49999998]])
     """
+    # Widen before arithmetic: casting the result cannot recover an overflowed area.
+    if xyxy.dtype.type is np.float16:
+        xyxy = xyxy.astype(np.float32)
+    elif np.issubdtype(xyxy.dtype, np.integer):
+        xyxy = xyxy.astype(np.float64)
+
     if xyxy.ndim == 1:
         w = xyxy[2] - xyxy[0]
         h = xyxy[3] - xyxy[1]
