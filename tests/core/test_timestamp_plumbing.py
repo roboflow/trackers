@@ -450,6 +450,37 @@ def test_time_pruning_keeps_track_for_whole_budget_at_reference_fps(
     assert len(tracker.tracks) == 0
 
 
+@pytest.mark.parametrize("frame_rate", [30.0, 300.0, 1000.0])
+@pytest.mark.parametrize(
+    "tracker_cls, tracklet_cls, extra_kwargs",
+    TIMESTAMP_AWARE_TRACKERS,
+)
+def test_zero_time_budget_prunes_on_first_missed_frame(
+    tracker_cls: type[BaseTracker],
+    tracklet_cls: type[BaseTracklet],
+    extra_kwargs: dict[str, Any],
+    frame_rate: float,
+) -> None:
+    """``lost_track_buffer=0`` gets no clock slack, so the first miss prunes the track.
+
+    Above a few hundred FPS a frame is shorter than the slack a positive budget gets, so the slack must not apply here.
+    """
+    tracker = _make_timestamp_aware_tracker(
+        tracker_cls,
+        tracklet_cls,
+        extra_kwargs,
+        frame_rate=frame_rate,
+        lost_track_buffer=0,
+    )
+
+    tracker.update(_DET, timestamp=0.0)
+    tracker.update(_DET, timestamp=1 / frame_rate)
+    assert len(tracker.tracks) == 1
+
+    tracker.update(_EMPTY, timestamp=2 / frame_rate)
+    assert len(tracker.tracks) == 0
+
+
 @pytest.mark.parametrize(
     "tracker_cls, tracklet_cls, extra_kwargs",
     FRAME_BUDGET_TRACKERS,

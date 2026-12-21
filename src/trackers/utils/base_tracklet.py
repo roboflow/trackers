@@ -11,9 +11,14 @@ from collections.abc import Sequence
 
 import numpy as np
 
-from trackers.utils.motion_models import _NOMINAL_FRAME_STEP_TOLERANCE_SECONDS
 from trackers.utils.predict_timing import FIXED_RATE_TIMING, PredictTiming
 from trackers.utils.state_representations import BaseStateEstimator
+
+# Slack on a seconds budget for lost tracks. It covers float error in summed
+# timestamp differences and clocks that report whole milliseconds: each reading
+# is off by up to 0.5 ms, so a gap is off by up to 1 ms. Kept apart from the
+# Kalman step tolerance in ``motion_models`` so retuning one leaves the other alone.
+_LOST_TRACK_BUDGET_TOLERANCE_SECONDS = 0.0015
 
 
 class BaseTracklet(ABC):
@@ -105,10 +110,12 @@ class BaseTracklet(ABC):
         the check uses ``tracklet.time_since_update_seconds``; otherwise it
         falls back to the frame count ``tracklet.time_since_update``.
 
-        The seconds check allows the same clock error as the near-nominal Kalman
-        step. Elapsed seconds are differences of clock readings, so a gap equal to
-        the budget lands a hair either side of it, and without the slack a track
-        at steady FPS is dropped one frame early for some budgets and not others.
+        Elapsed seconds are differences of clock readings, so a gap equal to the
+        budget lands a hair either side of it. The seconds check therefore allows
+        ``_LOST_TRACK_BUDGET_TOLERANCE_SECONDS`` on top of a positive budget;
+        without it a track at steady FPS is dropped one frame early for some
+        budgets and not others. A zero budget gets no slack, so
+        ``lost_track_buffer=0`` still prunes on the first missed frame.
 
         Args:
             tracklet: The tracklet to evaluate.
@@ -123,9 +130,10 @@ class BaseTracklet(ABC):
             it should be pruned.
         """
         if maximum_time_without_update is not None:
+            if maximum_time_without_update <= 0:
+                return tracklet.time_since_update_seconds <= maximum_time_without_update
             return (
-                tracklet.time_since_update_seconds
-                <= maximum_time_without_update + _NOMINAL_FRAME_STEP_TOLERANCE_SECONDS
+                tracklet.time_since_update_seconds <= maximum_time_without_update + _LOST_TRACK_BUDGET_TOLERANCE_SECONDS
             )
         return tracklet.time_since_update <= maximum_frames_without_update
 
