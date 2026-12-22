@@ -14,6 +14,10 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 
 ## [Unreleased]
 
+### Tuning
+
+- _Fixed:_ **`Tuner` skips indented comment lines in a `seqmap`** — a line such as `  # note` was kept as a sequence name, so the constructor looked for a ground-truth file called `# note`. The `seqmap` is now read with the same parser as `trackers eval`, which strips each line before checking for `#` ([#691](https://github.com/roboflow/trackers/pull/691)).
+
 ## [2.7.1] — 2026-11-26
 
 ### Trackers

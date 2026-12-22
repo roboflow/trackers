@@ -25,7 +25,7 @@ from trackers.eval.evaluate import (
     _evaluate_sequences,
     _get_ground_truth_path,
     _is_seqmap_file,
-    _read_seqmap_text,
+    _parse_seqmap,
     _validate_metrics,
     _warn_if_mot20_sequences_use_mot17_config,
 )
@@ -571,8 +571,7 @@ def _discover_sequences(
     """
     detections_dir = Path(detections_dir)
     if seqmap is not None:
-        lines = _read_seqmap_text(Path(seqmap)).splitlines()
-        return [ln.strip() for ln in lines if ln.strip() and not ln.startswith("#") and ln.strip().lower() != "name"]
+        return _parse_seqmap(seqmap)
     return sorted(p.stem for p in detections_dir.glob("*.txt") if not p.name.startswith("."))
 
 
