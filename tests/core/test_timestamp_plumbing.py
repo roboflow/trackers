@@ -403,6 +403,68 @@ def test_time_pruning_removes_track_past_budget(
     assert len(tracker.tracks) == 0
 
 
+@pytest.mark.parametrize("frame_rate, lost_track_buffer", [(0.5, 30), (5.0, 5), (30.0, 1), (30.0, 0)])
+@pytest.mark.parametrize(
+    "tracker_cls, tracklet_cls, extra_kwargs",
+    TIMESTAMP_AWARE_TRACKERS,
+)
+def test_track_seen_on_every_frame_survives_budget_shorter_than_a_frame(
+    tracker_cls: type[BaseTracker],
+    tracklet_cls: type[BaseTracklet],
+    extra_kwargs: dict[str, Any],
+    frame_rate: float,
+    lost_track_buffer: int,
+) -> None:
+    """A track updated on the previous frame isn't lost, however long one frame lasts."""
+
+    def track_ids(timestamps: list[float] | list[None]) -> list[int]:
+        tracker = _make_timestamp_aware_tracker(
+            tracker_cls,
+            tracklet_cls,
+            extra_kwargs,
+            frame_rate=frame_rate,
+            lost_track_buffer=lost_track_buffer,
+        )
+        return [int(tracker.update(_DET, timestamp=timestamp).tracker_id[0]) for timestamp in timestamps]
+
+    with_timestamps = track_ids([frame / frame_rate for frame in range(8)])
+    assert with_timestamps == track_ids([None] * 8)
+    assert with_timestamps[-1] == 0
+
+
+@pytest.mark.parametrize("missed_frames", [1, 3])
+@pytest.mark.parametrize("skip_update", [True, False])
+@pytest.mark.parametrize(
+    "tracker_cls, tracklet_cls, extra_kwargs",
+    TIMESTAMP_AWARE_TRACKERS,
+)
+def test_missed_frame_expires_track_when_budget_is_shorter_than_a_frame(
+    tracker_cls: type[BaseTracker],
+    tracklet_cls: type[BaseTracklet],
+    extra_kwargs: dict[str, Any],
+    skip_update: bool,
+    missed_frames: int,
+) -> None:
+    """The ID isn't revived after a missed frame, whether `update` was skipped or got no detections."""
+    frame_rate = 5.0
+    tracker = _make_timestamp_aware_tracker(
+        tracker_cls,
+        tracklet_cls,
+        extra_kwargs,
+        frame_rate=frame_rate,
+        lost_track_buffer=5,
+    )
+    for frame in range(4):
+        result = tracker.update(_DET, timestamp=frame / frame_rate)
+    assert result.tracker_id.tolist() == [0]
+
+    for frame in range(4, 4 + missed_frames):
+        if not skip_update:
+            tracker.update(_EMPTY, timestamp=frame / frame_rate)
+    result = tracker.update(_DET, timestamp=(4 + missed_frames) / frame_rate)
+    assert 0 not in result.tracker_id
+
+
 @pytest.mark.parametrize(
     "tracker_cls, tracklet_cls, extra_kwargs",
     FRAME_BUDGET_TRACKERS,

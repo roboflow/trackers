@@ -625,10 +625,15 @@ class BaseTracker(ABC):
         preserving the last-frame re-association opportunity that the original trackers relied on.  In variable-FPS mode
         the time budget can differ from the frame budget, so expired-by-time tracks are removed here before they can be
         matched and revived with a stale ID.
+
+        A track updated on the previous frame has not been lost yet, so gaps of up to 1.5 nominal frames (no dropped
+        frame) never expire a track here. Otherwise no track could ever match when one frame lasts longer than the
+        budget, e.g. at 0.5 FPS with a budget of one second.
         """
         budget = self._lost_track_time_budget(timing, self.maximum_time_without_update)
         if budget is None:
             return
+        budget = max(budget, 1.5 / self._frame_rate)
         self.tracks = [
             t
             for t in self.tracks
