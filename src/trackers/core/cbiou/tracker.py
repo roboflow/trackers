@@ -13,7 +13,6 @@ import supervision as sv
 from trackers.core.botsort.tracker import BoTSORTTracker
 from trackers.core.botsort.tracklet import BoTSORTTracklet
 from trackers.core.botsort.utils import _fuse_score, get_alive_tracklets
-from trackers.utils.base_tracklet import BaseTracklet
 from trackers.utils.detections import default_confidences
 from trackers.utils.iou import BIoU
 from trackers.utils.state_representations import BaseStateEstimator, XCYCWHStateEstimator
@@ -253,16 +252,7 @@ class CBIoUTracker(BoTSORTTracker):
         # At fixed frame rate the frame-count budget is enforced post-association, so
         # tracks keep their last-frame re-association opportunity.
         _budget = self._lost_track_time_budget(timing, self.maximum_time_without_update)
-        if _budget is not None:
-            self.tracks = [
-                t
-                for t in self.tracks
-                if BaseTracklet.within_lost_track_budget(
-                    t,
-                    maximum_frames_without_update=self.maximum_frames_without_update,
-                    maximum_time_without_update=_budget,
-                )
-            ]
+        self._prune_lost_tracks(timing)
 
         detection_boxes = detections.xyxy
         confidences = default_confidences(detections)

@@ -306,8 +306,7 @@ class OCSORTTracker(BaseTracker):
         # Ghost-ID prevention: only prune before association in variable-FPS mode.
         # At fixed frame rate the same frame-count check runs post-association, so
         # tracks keep their last-frame re-association opportunity.
-        if self._lost_track_time_budget(timing, self.maximum_time_without_update) is not None:
-            self.tracks = self._prune_expired_tracklets(timing)
+        self._prune_lost_tracks(timing)
 
         cmc_applied = self._compensate_camera_motion(frame, high_boxes)
 
