@@ -14,6 +14,8 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 
 ## [Unreleased]
 
+- _Fixed:_ **Timestamps work when one frame lasts longer than the lost-track budget** — all six trackers removed every track before association in that case, e.g. at 0.5 FPS with the default `lost_track_buffer=30`, so no ID was kept. A track updated on the previous frame now always gets to match ([#698](https://github.com/roboflow/trackers/pull/698)).
+
 ## [2.7.1] — 2026-11-26
 
 ### Trackers
