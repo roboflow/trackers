@@ -368,3 +368,35 @@ def test_box_iou_raises_on_ragged_columns() -> None:
 
     with pytest.raises(ValueError, match="matching trailing dimensions"):
         box_iou(boxes1, boxes2)
+
+
+@pytest.mark.parametrize("overlap", [box_iou, box_ioa])
+def test_xywh_widens_before_adding_extents(overlap: Callable) -> None:
+    # The four inputs are exact in float16, but the right edge 3033 is not.
+    narrow = np.array([[3000, 100, 33, 80]], dtype=np.float16)
+    other = np.array([[3011, 100, 33, 80]], dtype=np.float64)
+    narrow.setflags(write=False)
+    other.setflags(write=False)
+    expected = 22 / 44 if overlap is box_iou else 22 / 33
+    for first, second in ((narrow, other), (other, narrow)):
+        result = overlap(first, second, box_format="xywh")
+        assert result.dtype == np.float64
+        np.testing.assert_array_equal(result, [[expected]])
+
+
+@pytest.mark.parametrize("overlap", [box_iou, box_ioa])
+def test_xywh_integer_extents_do_not_wrap(overlap: Callable) -> None:
+    # Both bottom edges exceed 255, while every xywh component fits in uint8.
+    outer = np.array([[10, 200, 80, 80]], dtype=np.uint8)
+    inner = np.array([[10, 240, 80, 40]], dtype=np.uint8)
+    np.testing.assert_array_equal(overlap(outer, inner, box_format="xywh"), [[0.5]])
+    expected = 0.5 if overlap is box_iou else 1.0
+    np.testing.assert_array_equal(overlap(inner, outer, box_format="xywh"), [[expected]])
+
+
+@pytest.mark.parametrize("overlap", [box_iou, box_ioa])
+def test_xywh_preserves_wide_integer_endpoint_addition(overlap: Callable) -> None:
+    # Casting x to float64 first would round it down and collapse this box.
+    x = 2**53 + 1
+    boxes = np.array([[x, 0, 1, 1]], dtype=np.int64)
+    np.testing.assert_array_equal(overlap(boxes, boxes, box_format="xywh"), [[1.0]])
