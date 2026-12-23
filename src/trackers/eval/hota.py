@@ -17,6 +17,7 @@ from typing import Any
 import numpy as np
 from scipy.optimize import linear_sum_assignment
 
+from trackers.eval._validation import validate_metric_inputs
 from trackers.eval.constants import EPS, is_zero_based_contiguous
 
 # Alpha thresholds for HOTA evaluation (IoU thresholds)
@@ -67,6 +68,10 @@ def compute_hota_metrics(
             `HOTA_TP_array`, `HOTA_FN_array`, `HOTA_FP_array`,
             `AssA_array`, `AssRe_array`, `AssPr_array`, `LocA_array`.
 
+    Raises:
+        ValueError: If frame counts differ or a similarity matrix does not
+            match the number of ground truth and tracker IDs in its frame.
+
     Examples:
         >>> import numpy as np
         >>> from trackers.eval import compute_hota_metrics
@@ -97,6 +102,8 @@ def compute_hota_metrics(
         >>> result["AssA"]  # doctest: +ELLIPSIS
         0.691...
     """
+    validate_metric_inputs(gt_ids, tracker_ids, similarity_scores)
+
     num_alphas = len(ALPHA_THRESHOLDS)
 
     # Count total detections
