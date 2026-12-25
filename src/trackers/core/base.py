@@ -723,6 +723,9 @@ class BaseTracker(ABC):
         once the time since the last matching detection exceeds
         `lost_track_buffer` (scaled by `frame_rate`).
 
+        Boxes are never inverted: where a prediction has crossed its own edges, that axis is returned at the predicted
+        centre with a 0.001 px size (equal edges beyond 16384 px, where `float32` cannot hold it).
+
         Unlike the `update()` return value, the result omits `confidence` and
         `class_id` (both remain `None`). Kalman-predicted boxes have no
         associated detection score or class label.
@@ -750,6 +753,11 @@ class BaseTracker(ABC):
             if tracklets
             else np.empty((0, 4), dtype=np.float32)
         )
+        # A track that is only predicted can cross its own edges. Repair this copy, never the filter state.
+        crossed = xyxy[:, 2:] <= xyxy[:, :2]
+        centre = (xyxy[:, :2] + xyxy[:, 2:]) / 2
+        xyxy[:, :2] = np.where(crossed, centre - 5e-4, xyxy[:, :2])
+        xyxy[:, 2:] = np.where(crossed, centre + 5e-4, xyxy[:, 2:])
         tracker_ids = np.array([t.tracker_id for t in tracklets], dtype=int)
         result = sv.Detections(xyxy=xyxy)
         result.tracker_id = tracker_ids
