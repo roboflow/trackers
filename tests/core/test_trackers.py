@@ -29,6 +29,7 @@ from trackers.core.bytetrack.tracker import ByteTrackTracker
 from trackers.core.ocsort.tracker import OCSORTTracker
 from trackers.core.sort.tracker import SORTTracker
 from trackers.utils.iou import BaseIoU
+from trackers.utils.state_representations import XCYCWHStateEstimator, XYXYStateEstimator
 
 from .shared_ids import ALL_TRACKER_IDS, IOU_TRACKER_IDS
 
@@ -855,6 +856,83 @@ def test_tracked_objects_expires_after_buffer(tracker_id: str) -> None:
         tracker.update(sv.Detections.empty())
 
     assert len(tracker.tracked_objects) == 0, "track must expire after buffer exceeded"
+
+
+def _behind_pillar(frame: int) -> sv.Detections:
+    """A person walking right behind a pillar that starts at x=600, 7 px per frame."""
+    x1, x2 = 200.0 + 7 * frame, 270.0 + 7 * frame
+    if x1 >= 592.0:
+        return sv.Detections.empty()
+    # The pillar hides the leading edge first, so the visible box shrinks before it disappears.
+    return _detection((x1, 250.0, 600.0 if x1 < 600.0 < x2 else x2, 430.0))
+
+
+@pytest.mark.parametrize(
+    ("tracker_id", "kwargs"),
+    [
+        *[pytest.param(tracker_id, {}, id=tracker_id) for tracker_id in ALL_TRACKER_IDS],
+        pytest.param("sort", {"state_estimator_class": XCYCWHStateEstimator}, id="sort-xcycwh"),
+        pytest.param("ocsort", {"state_estimator_class": XYXYStateEstimator}, id="ocsort-xyxy"),
+    ],
+)
+def test_tracked_objects_boxes_stay_valid_behind_pillar(tracker_id: str, kwargs: dict[str, object]) -> None:
+    """A box that was shrinking when its object disappeared behind a pillar is never returned inverted."""
+    tracker = _instantiate(tracker_id, **kwargs)
+    exposed_while_hidden = 0
+
+    for frame in range(75):
+        detections = _behind_pillar(frame)
+        tracker.update(detections)
+
+        boxes = tracker.tracked_objects.xyxy
+        assert np.all(boxes[:, 2:] > boxes[:, :2]), f"frame {frame}: inverted box {boxes}"
+        if not len(detections):
+            exposed_while_hidden += len(boxes)
+
+    assert exposed_while_hidden, "the hidden track was never exposed, so nothing was checked"
+
+
+@pytest.mark.parametrize("tracker_id", ["sort", "bytetrack"])
+def test_reading_tracked_objects_does_not_change_tracking(tracker_id: str) -> None:
+    """Reading the property changes neither the filter state nor later update() results."""
+    read, unread = _instantiate(tracker_id), _instantiate(tracker_id)
+    came_back = [_detection((540.0, 250.0, 600.0, 430.0))] * 5
+    crossed_frames = 0
+
+    for detections in [_behind_pillar(frame) for frame in range(65)] + came_back:
+        result, expected = read.update(detections), unread.update(detections)
+        _ = read.tracked_objects
+
+        np.testing.assert_array_equal(result.xyxy, expected.xyxy)
+        np.testing.assert_array_equal(result.tracker_id, expected.tracker_id)
+        assert len(read.tracks) == len(unread.tracks)
+        for track, other in zip(read.tracks, unread.tracks):
+            np.testing.assert_array_equal(track.state_estimator.kf.state, other.state_estimator.kf.state)
+        crossed_frames += any(track.get_state_bbox()[2] < track.get_state_bbox()[0] for track in read.tracks)
+
+    assert crossed_frames, "no filter state ever crossed, so nothing was checked"
+
+
+@pytest.mark.parametrize(
+    ("origin", "strictly_positive"),
+    [(300.0, True), (2000.0, True), (8000.0, True), (40000.0, False)],
+)
+def test_tracked_objects_uncrosses_only_the_crossed_box(origin: float, strictly_positive: bool) -> None:
+    """A crossed box comes back at its predicted centre; the other boxes come back exactly as predicted."""
+    tracker = SORTTracker()
+    detections = _detections([(10.3, 20.7, 50.1, 90.9), (200.0, 200.0, 300.0, 300.0)])
+    for _ in range(6):
+        tracker.update(detections)
+    normal, crossed = tracker.tracks
+    crossed.state_estimator.kf.state[:4, 0] = [origin + 10.0, origin + 40.0, origin - 10.0, origin + 30.0]
+
+    boxes = tracker.tracked_objects.xyxy
+
+    np.testing.assert_array_equal(boxes[0], normal.get_state_bbox().astype(np.float32))
+    np.testing.assert_allclose((boxes[1, :2] + boxes[1, 2:]) / 2, [origin, origin + 35.0], atol=0.01)
+    size = boxes[1, 2:] - boxes[1, :2]
+    assert np.all(size > 0 if strictly_positive else size >= 0), f"inverted box {boxes[1]}"
+    assert np.all(size < 0.01)
 
 
 # ==========================================================================

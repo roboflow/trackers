@@ -14,6 +14,10 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 
 ## [Unreleased]
 
+### Trackers
+
+- _Fixed:_ **`tracked_objects` no longer returns inverted boxes** — with `XYXYStateEstimator` (the SORT and ByteTrack default) or `XCYCWHStateEstimator`, a box that was shrinking when its object was lost (behind a pillar, leaving the frame) could be predicted with `x1 > x2` or `y1 > y2`. Such an axis is now returned at the predicted centre with a 0.001 px size. The filter state and `update()` output are unchanged ([#701](https://github.com/roboflow/trackers/pull/701)).
+
 ## [2.7.1] — 2026-11-26
 
 ### Trackers
