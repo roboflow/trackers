@@ -29,6 +29,7 @@ from trackers.core.bytetrack.tracker import ByteTrackTracker
 from trackers.core.ocsort.tracker import OCSORTTracker
 from trackers.core.sort.tracker import SORTTracker
 from trackers.utils.iou import BaseIoU
+from trackers.utils.state_representations import XCYCWHStateEstimator, XYXYStateEstimator
 
 from .shared_ids import ALL_TRACKER_IDS, IOU_TRACKER_IDS
 
@@ -866,10 +867,17 @@ def _behind_pillar(frame: int) -> sv.Detections:
     return _detection((x1, 250.0, 600.0 if x1 < 600.0 < x2 else x2, 430.0))
 
 
-@pytest.mark.parametrize("tracker_id", ALL_TRACKER_IDS)
-def test_tracked_objects_boxes_stay_valid_behind_pillar(tracker_id: str) -> None:
+@pytest.mark.parametrize(
+    ("tracker_id", "kwargs"),
+    [
+        *[pytest.param(tracker_id, {}, id=tracker_id) for tracker_id in ALL_TRACKER_IDS],
+        pytest.param("sort", {"state_estimator_class": XCYCWHStateEstimator}, id="sort-xcycwh"),
+        pytest.param("ocsort", {"state_estimator_class": XYXYStateEstimator}, id="ocsort-xyxy"),
+    ],
+)
+def test_tracked_objects_boxes_stay_valid_behind_pillar(tracker_id: str, kwargs: dict[str, object]) -> None:
     """A box that was shrinking when its object disappeared behind a pillar is never returned inverted."""
-    tracker = _instantiate(tracker_id)
+    tracker = _instantiate(tracker_id, **kwargs)
     exposed_while_hidden = 0
 
     for frame in range(75):

@@ -723,8 +723,8 @@ class BaseTracker(ABC):
         once the time since the last matching detection exceeds
         `lost_track_buffer` (scaled by `frame_rate`).
 
-        Boxes are never inverted: where a prediction has crossed its own edges, that axis is returned at the predicted
-        centre with a 0.001 px size (equal edges beyond 16384 px, where `float32` cannot hold it).
+        Boxes are never inverted: an axis whose predicted edges have crossed is returned with a near-zero size at the
+        predicted centre.
 
         Unlike the `update()` return value, the result omits `confidence` and
         `class_id` (both remain `None`). Kalman-predicted boxes have no
