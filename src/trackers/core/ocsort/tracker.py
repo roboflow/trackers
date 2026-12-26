@@ -263,6 +263,7 @@ class OCSORTTracker(BaseTracker):
             return self._detections_for_skipped_update(detections)
 
         if len(self.tracks) == 0 and len(detections) == 0:
+            self.frame_count += 1
             return self._empty_result(detections)
 
         detection_boxes_full = detections.xyxy if len(detections) > 0 else np.empty((0, 4))
