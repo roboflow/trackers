@@ -10,6 +10,7 @@ from collections.abc import Callable, Sequence
 
 import numpy as np
 
+from trackers.core.ocsort.utils import _direction_coordinates
 from trackers.utils.base_tracklet import BaseTracklet
 from trackers.utils.cmc import CMC, _warp_kalman_states
 from trackers.utils.converters import (
@@ -378,6 +379,8 @@ class OCSORTTracklet(BaseTracklet):
         Returns:
             Normalized direction vector [dy, dx].
         """
+        bbox1 = _direction_coordinates(bbox1)
+        bbox2 = _direction_coordinates(bbox2)
         cx1, cy1 = (bbox1[0] + bbox1[2]) / 2.0, (bbox1[1] + bbox1[3]) / 2.0
         cx2, cy2 = (bbox2[0] + bbox2[2]) / 2.0, (bbox2[1] + bbox2[3]) / 2.0
         speed = np.array([cy2 - cy1, cx2 - cx1])
