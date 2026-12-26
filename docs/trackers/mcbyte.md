@@ -199,7 +199,7 @@ The examples below run McByte in its lightweight, mask-free configuration (clear
     cv2.destroyAllWindows()
     ```
 
-To enable the full SAM + Cutie mask pipeline, install SAM and Cutie (see the [PR #513 installation notes](https://github.com/roboflow/trackers/pull/513)), then construct the tracker with `enable_mask_manager=True` and, optionally, a `McByteMaskConfig`. Everything else in the loop above stays the same — only the tracker construction changes:
+To enable the full SAM + Cutie mask pipeline, install SAM and Cutie (see the [PR #513 installation notes](https://github.com/roboflow/trackers/pull/513)), then construct the tracker with `enable_mask_manager=True` and, optionally, a `McByteMaskConfig`. SAM and Cutie read frames as RGB, so also pass `frame=frame_rgb` instead of `frame=frame_bgr` to `update()` in the loop above:
 
 ```python
 from trackers import McByteMaskConfig, McByteTracker
@@ -212,7 +212,7 @@ tracker = McByteTracker(
 
 !!! warning "A frame is required for masks to propagate"
 
-    Masks (and CMC) update only when a frame is supplied, so keep passing `frame=frame_bgr` to `update()`. When `update()` is called without a frame, McByte silently falls back to pure clear-match-locking IoU association.
+    Masks (and CMC) update only when a frame is supplied, so keep passing `frame=frame_rgb` to `update()`. When `update()` is called without a frame, McByte silently falls back to pure clear-match-locking IoU association.
 
 ## Performance and optimization
 
