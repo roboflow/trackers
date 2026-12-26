@@ -131,3 +131,23 @@ def test_prune_between_predict_and_association_uses_correct_cached_box(monkeypat
     assert tracker.tracks[0] is track_b
     assert result.tracker_id is not None
     assert int(result.tracker_id[0]) == track_b_id
+
+
+@pytest.mark.parametrize("empty_frames", [4, 30])
+def test_leading_empty_frames_count_towards_confirmation_grace(empty_frames: int) -> None:
+    """Frames without detections advance the frame count before any track exists.
+
+    OC-SORT confirms tracks immediately only at the start of a video. A target that first appears after that window must
+    match ``minimum_consecutive_frames`` times, whether or not the earlier frames contained anything.
+    """
+    tracker = OCSORTTracker(minimum_consecutive_frames=3)
+    for _ in range(empty_frames):
+        tracker.update(sv.Detections.empty())
+
+    ids = []
+    for _ in range(4):
+        result = tracker.update(_detection((100.0, 100.0, 150.0, 200.0)))
+        assert result.tracker_id is not None
+        ids.append(int(result.tracker_id[0]))
+
+    assert ids == [-1, -1, -1, 0]
