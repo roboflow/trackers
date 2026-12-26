@@ -30,6 +30,8 @@ import pytest
 import supervision as sv
 
 from trackers.core.ocsort.tracker import OCSORTTracker
+from trackers.core.ocsort.tracklet import OCSORTTracklet
+from trackers.core.ocsort.utils import _speed_direction_batch
 
 
 def _detection(xyxy: tuple[float, float, float, float], conf: float = 0.9) -> sv.Detections:
@@ -131,3 +133,38 @@ def test_prune_between_predict_and_association_uses_correct_cached_box(monkeypat
     assert tracker.tracks[0] is track_b
     assert result.tracker_id is not None
     assert int(result.tracker_id[0]) == track_b_id
+
+
+@pytest.mark.parametrize(
+    ("dtype", "x", "dx", "dy"),
+    [
+        ("float16", 100, 300, 400),  # displacement squared exceeds the FP16 range
+        ("float16", 1000, 1, 0),  # distinct centers round to the same value
+        ("int16", 16350, 12, 16),  # x1 + x2 crosses the signed limit
+        ("uint16", 32735, 12, 16),  # x1 + x2 wraps to a small positive number
+    ],
+)
+def test_ocsort_motion_direction(dtype: str, x: int, dx: int, dy: int) -> None:
+    """Stored velocity and pairwise directions must use the same unrounded centers."""
+    start = np.array([x, 100, x + 51, 175], dtype=dtype)
+    end = np.array([x + dx, 100 + dy, x + dx + 51, 175 + dy], dtype=dtype)
+    expected = np.array([dy, dx]) / (np.hypot(dx, dy) + 1e-6)
+
+    with np.errstate(over="raise", invalid="raise"):
+        velocity = OCSORTTracklet._compute_velocity(start, end)
+        y, x_dir = _speed_direction_batch(start[None], np.stack([start, end]))
+
+    np.testing.assert_allclose(velocity, expected, rtol=1e-6)
+    np.testing.assert_allclose(y, [[0, expected[0]]], rtol=1e-6)
+    np.testing.assert_allclose(x_dir, [[0, expected[1]]], rtol=1e-6)
+
+
+def test_ocsort_keeps_ids_when_fp16_boxes_reverse_direction() -> None:
+    """Rounding away a one-pixel reversal must not swap the two IDs."""
+    tracker = OCSORTTracker(minimum_consecutive_frames=1)
+    for frame, (left, right) in enumerate([(994, 1007), (996, 1005), (998, 1003), (997, 1004)]):
+        boxes = np.array([[x, 100, x + 51, 175] for x in (left, right)], dtype=np.float16)
+        result = tracker.update(sv.Detections(xyxy=boxes))
+        if frame > 0:
+            assert result.tracker_id is not None
+            np.testing.assert_array_equal(result.tracker_id[np.argsort(result.xyxy[:, 0])], [0, 1])
