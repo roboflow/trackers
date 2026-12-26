@@ -350,6 +350,24 @@ class TestInspectBoxAndMaskHelpers:
         with pytest.raises(ValueError, match="outside image after clipping"):
             validate_and_clip_xyxy_box(box, (10, 20))
 
+    @pytest.mark.parametrize(
+        "box",
+        [
+            pytest.param((float("nan"), 0.0, 10.0, 10.0), id="nan-x1"),
+            pytest.param((0.0, 0.0, 10.0, float("nan")), id="nan-y2"),
+            pytest.param((0.0, 0.0, float("inf"), 10.0), id="inf-x2"),
+            pytest.param((float("-inf"), 0.0, 10.0, 10.0), id="negative-inf-x1"),
+        ],
+    )
+    def test_validate_and_clip_xyxy_box_rejects_non_finite_coordinates(self, box: tuple) -> None:
+        """A NaN or infinite coordinate is rejected instead of leaking into the returned box.
+
+        Every comparison with ``NaN`` is false, so a ``NaN`` coordinate used to pass both size checks and come back in
+        the clipped box.
+        """
+        with pytest.raises(ValueError, match="non-finite coordinates"):
+            validate_and_clip_xyxy_box(box, (100, 100))
+
     def test_get_mask_tracklet_ids_in_order_follows_the_mask_rows(self) -> None:
         """IDs are ordered by their mask row, not by their value or insertion order."""
         assert get_mask_tracklet_ids_in_order({7: 1, 3: 0, 9: 2}) == [3, 7, 9]
