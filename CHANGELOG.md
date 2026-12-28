@@ -14,6 +14,8 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 
 ## [Unreleased]
 
+- _Fixed:_ **CLEAR, HOTA, and Identity reject misaligned metric inputs** — direct metric calls raise `ValueError` when frame counts differ or a similarity matrix does not match the ground-truth and tracker ID counts for its frame. For a missed frame, pass an empty tracker ID array and a similarity matrix with zero columns ([#699](https://github.com/roboflow/trackers/pull/699)).
+
 - _Fixed:_ **Signed IoU preserves narrow integer boxes at large coordinate offsets** — GIoU, DIoU and CIoU subtract coordinates before rounding large integer differences to floating point ([#696](https://github.com/roboflow/trackers/pull/696)).
 
 - _Fixed:_ **OC-SORT box conversion avoids area overflow** for float16 and integer inputs and preserves narrow boxes at large 64-bit integer coordinates ([#695](https://github.com/roboflow/trackers/pull/695)).
