@@ -142,6 +142,10 @@ def test_prune_between_predict_and_association_uses_correct_cached_box(monkeypat
         ("float16", 1000, 1, 0),  # distinct centers round to the same value
         ("int16", 16350, 12, 16),  # x1 + x2 crosses the signed limit
         ("uint16", 32735, 12, 16),  # x1 + x2 wraps to a small positive number
+        ("int64", 2**53, 1, 0),  # neighbouring corners round to the same float64
+        ("int64", -(2**63), 3, 4),  # float64 rounds corners at the lowest int64 value
+        ("uint64", 2**64 - 60, -3, 4),  # a leftward difference is negative
+        ("float32", 2**24 - 52, 1, 0),  # exact corners whose sum rounds
     ],
 )
 def test_ocsort_motion_direction(dtype: str, x: int, dx: int, dy: int) -> None:
@@ -157,6 +161,33 @@ def test_ocsort_motion_direction(dtype: str, x: int, dx: int, dy: int) -> None:
     np.testing.assert_allclose(velocity, expected, rtol=1e-6)
     np.testing.assert_allclose(y, [[0, expected[0]]], rtol=1e-6)
     np.testing.assert_allclose(x_dir, [[0, expected[1]]], rtol=1e-6)
+
+
+@pytest.mark.parametrize("integer_first", [True, False])
+def test_ocsort_motion_direction_between_integer_and_float_boxes(integer_first: bool) -> None:
+    """A one-pixel move survives when camera motion compensation left only one of the boxes in float64."""
+    integer = np.array([2**53 + 1, 100, 2**53 + 52, 175], dtype=np.int64)
+    floating = np.array([2**53, 100, 2**53 + 52, 175], dtype=np.float64)
+    start, end = (integer, floating) if integer_first else (floating, integer)
+    # Only the left corner differs, so the center moves by half a pixel along x.
+    expected = -1.0 if integer_first else 1.0
+
+    velocity = OCSORTTracklet._compute_velocity(start, end)
+    y, x_dir = _speed_direction_batch(start[None], end[None])
+
+    np.testing.assert_allclose(velocity, [0, expected], atol=1e-5)
+    np.testing.assert_allclose([y[0, 0], x_dir[0, 0]], [0, expected], atol=1e-5)
+
+
+@pytest.mark.parametrize("dtype, offset", [("float32", 1.6e38), ("float64", 8e307)])
+def test_ocsort_motion_direction_stays_finite_for_boxes_at_opposite_float_limits(dtype: str, offset: float) -> None:
+    """Differences that fit the dtype must not overflow while they are averaged."""
+    start = np.array([-offset, 0, -offset, 10], dtype=dtype)
+    end = np.array([offset, 0, offset, 10], dtype=dtype)
+
+    y, x = _speed_direction_batch(start[None], end[None])
+
+    assert np.isfinite([y[0, 0], x[0, 0]]).all()
 
 
 def test_ocsort_keeps_ids_when_fp16_boxes_reverse_direction() -> None:

@@ -219,6 +219,33 @@ class TestSignedIoULargeIntegerOffsets:
 
         np.testing.assert_allclose(metric.compute(*operands), metric.compute(*controls), atol=1e-12)
 
+    @pytest.mark.parametrize(
+        "offset, dtype",
+        [
+            pytest.param(2**52, np.float64, id="float64"),
+            pytest.param(2**23, np.float32, id="float32"),
+        ],
+    )
+    def test_mixed_dtype_score_ignores_other_boxes(
+        self, metric: BaseIoU, offset: int, dtype: type[np.floating]
+    ) -> None:
+        """A pair scores as at the origin, both alone and beside a box that needs exact integers.
+
+        The corners are exact in ``dtype``, but the sum of the floating corners is not, so the half-pixel center of the
+        floating box is lost if it is computed before the subtraction.
+        """
+        integers = np.array([[offset - 2, 0, offset, 1]], dtype=np.int64)
+        floats = np.array([[offset - 1, 0, offset + 2, 1]], dtype=dtype)
+        large = np.array([[2**53 + 1, 0, 2**53 + 4, 1]], dtype=np.int64)
+        expected = metric.compute(np.array([[0, 0, 2, 1]]), np.array([[1, 0, 4, 1]]))
+
+        alone = metric.compute(integers, floats)
+        batched = metric.compute(np.concatenate([integers, large]), floats)
+
+        # CIoU takes the aspect ratio of float32 boxes in float32, which leaves noise near 1e-8.
+        np.testing.assert_allclose(alone, expected, atol=1e-6)
+        np.testing.assert_allclose(batched[:1], expected, atol=1e-6)
+
     def test_extended_precision_centers_match_origin(self, metric: BaseIoU) -> None:
         """Half-pixel centers survive although the sum of two exact corners is rounded in ``longdouble``."""
         offset = 2 ** np.finfo(np.longdouble).nmant
