@@ -255,19 +255,18 @@ def _coordinate_difference(right: np.ndarray, left: np.ndarray) -> np.ndarray:
 
 def _center_distance_squared(boxes_1: np.ndarray, boxes_2: np.ndarray) -> np.ndarray:
     """Measure squared pairwise center distance while retaining small integer differences."""
-    centers_1 = boxes_1[:, :2] + boxes_1[:, 2:]
-    centers_2 = boxes_2[:, :2] + boxes_2[:, 2:]
-    exact = centers_1.dtype.kind == "O"
-    if not exact:
-        centers_1 = centers_1 / 2
-        centers_2 = centers_2 / 2
-
-    dx = _coordinate_difference(centers_1[:, np.newaxis, 0], centers_2[np.newaxis, :, 0])
-    dy = _coordinate_difference(centers_1[:, np.newaxis, 1], centers_2[np.newaxis, :, 1])
-    if exact:
-        # Halve the difference of the exact sums to recover the center displacement.
-        dx *= 0.5
-        dy *= 0.5
+    dtype = np.result_type(boxes_1, boxes_2)
+    if dtype.kind == "O" or dtype.type is np.longdouble:
+        # The sum of two corners can need one bit more than ``longdouble`` holds, so subtract
+        # matching corners first and halve the sum of their small differences.
+        top_left = _coordinate_difference(boxes_1[:, np.newaxis, :2], boxes_2[np.newaxis, :, :2])
+        bottom_right = _coordinate_difference(boxes_1[:, np.newaxis, 2:], boxes_2[np.newaxis, :, 2:])
+        displacement = (top_left + bottom_right) / 2
+    else:
+        centers_1 = (boxes_1[:, :2] + boxes_1[:, 2:]) / 2
+        centers_2 = (boxes_2[:, :2] + boxes_2[:, 2:]) / 2
+        displacement = centers_1[:, np.newaxis] - centers_2[np.newaxis, :]
+    dx, dy = displacement[..., 0], displacement[..., 1]
     return dx * dx + dy * dy
 
 

@@ -20,7 +20,11 @@ from typing import Any, ClassVar, Protocol, Union, cast, get_args, get_origin, g
 import numpy as np
 import supervision as sv
 
-from trackers.utils.base_tracklet import BaseTracklet
+from trackers.utils.base_tracklet import (
+    _LOST_TRACK_BUDGET_TOLERANCE_SECONDS,
+    _TIMESTAMP_FLOAT_TOLERANCE_SECONDS,
+    BaseTracklet,
+)
 from trackers.utils.predict_timing import PredictTiming
 
 
@@ -628,24 +632,31 @@ class BaseTracker(ABC):
 
         When the configured budget is shorter than one nominal frame period, a track matched before the current
         prediction gets 1.5 nominal periods to associate. Tracks that have already missed a prediction step keep the
-        configured budget.
+        configured budget. Clock slack is added on top, but the total stays below two nominal periods, so one skipped
+        frame expires the track also at high frame rates.
         """
         budget = self._lost_track_time_budget(timing, self.maximum_time_without_update)
         if budget is None:
             return
         nominal_period = 1.0 / self._frame_rate
-        active_budget = 1.5 * nominal_period if budget < nominal_period else budget
-        self.tracks = [
-            t
-            for t in self.tracks
-            if BaseTracklet.within_lost_track_budget(
-                t,
+        relax_active_tracks = budget < nominal_period and not timing.skip_predict
+        # Above about 500 FPS the slack alone is longer than half a period. The floor of 1.5 periods keeps the
+        # limit above one period when a period is shorter than the float tolerance.
+        active_limit = min(
+            1.5 * nominal_period + _LOST_TRACK_BUDGET_TOLERANCE_SECONDS,
+            max(2.0 * nominal_period - _TIMESTAMP_FLOAT_TOLERANCE_SECONDS, 1.5 * nominal_period),
+        )
+
+        def is_within_budget(tracklet: BaseTracklet) -> bool:
+            if relax_active_tracks and tracklet.time_since_update == 1:
+                return tracklet.time_since_update_seconds <= active_limit
+            return BaseTracklet.within_lost_track_budget(
+                tracklet,
                 maximum_frames_without_update=self.maximum_frames_without_update,
-                maximum_time_without_update=(
-                    active_budget if not timing.skip_predict and t.time_since_update == 1 else budget
-                ),
+                maximum_time_without_update=budget,
             )
-        ]
+
+        self.tracks = [t for t in self.tracks if is_within_budget(t)]
 
     @abstractmethod
     def update(

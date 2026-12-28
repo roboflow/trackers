@@ -219,6 +219,35 @@ class TestSignedIoULargeIntegerOffsets:
 
         np.testing.assert_allclose(metric.compute(*operands), metric.compute(*controls), atol=1e-12)
 
+    def test_extended_precision_centers_match_origin(self, metric: BaseIoU) -> None:
+        """Half-pixel centers survive although the sum of two exact corners is rounded in ``longdouble``."""
+        offset = 2 ** np.finfo(np.longdouble).nmant
+        boxes_1 = np.array([[1, 0, 4, 1]], dtype=np.longdouble)
+        boxes_2 = np.array([[0, 0, 2, 1]], dtype=np.longdouble)
+        shift = np.array([offset, 0, offset, 0], dtype=np.longdouble)
+
+        result = metric.compute(boxes_1 + shift, boxes_2 + shift)
+
+        np.testing.assert_allclose(result, metric.compute(boxes_1, boxes_2), atol=1e-12)
+
+    @pytest.mark.skipif(
+        np.finfo(np.longdouble).nmant < 63,
+        reason="longdouble must represent uint64 corners",
+    )
+    @pytest.mark.parametrize("integer_first", [True, False])
+    def test_mixed_uint64_and_extended_precision_centers_match_origin(
+        self, metric: BaseIoU, integer_first: bool
+    ) -> None:
+        """Mixed ``uint64`` and ``longdouble`` boxes from ``2**63`` keep their center separation."""
+        offset = 2**63
+        integers = np.array([[offset + 1, 0, offset + 4, 1]], dtype=np.uint64)
+        wide = np.array([[offset, 0, offset + 2, 1]], dtype=np.uint64).astype(np.longdouble)
+        operands = (integers, wide) if integer_first else (wide, integers)
+        origin = (np.array([[1, 0, 4, 1]]), np.array([[0, 0, 2, 1]]))
+        controls = origin if integer_first else origin[::-1]
+
+        np.testing.assert_allclose(metric.compute(*operands), metric.compute(*controls), atol=1e-12)
+
     @pytest.mark.skipif(
         np.finfo(np.longdouble).maxexp <= 4096 or np.finfo(np.longdouble).nmant < 63,
         reason="longdouble must represent int64 corners and squares of coordinates beyond float64 range",

@@ -40,6 +40,12 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 
 - _Fixed:_ **MOT loaders reject non-finite frames and non-finite or out-of-range ids and classes** — `load_mot_file` (used by `trackers eval` and `trackers tune`) raised `OverflowError` for an infinite frame number, and cast `nan`, `inf` or out-of-range ids and classes to an arbitrary integer with only a `RuntimeWarning`, so the bad rows were scored under a wrong id. It now raises `ValueError` naming the file and the bad field, and the frame for a bad id or class. The detection-file reader used by `trackers benchmark mcbyte` and `trackers inspect mcbyte` reports a non-finite frame number as an unparsable line. Fractional values are still truncated, as TrackEval reads them ([#680](https://github.com/roboflow/trackers/pull/680)).
 
+- _Fixed:_ **A zero lost-track budget no longer spans a skipped frame at high frame rates** — with `lost_track_buffer=0` and `timestamp`, above about 500 FPS a track missed for one frame could still match its old ID ([#710](https://github.com/roboflow/trackers/pull/710)).
+
+- _Fixed:_ **Signed IoU keeps center precision for extended and large-integer boxes** — DIoU and CIoU subtract matching corners before rounding `longdouble` and large-integer coordinates ([#710](https://github.com/roboflow/trackers/pull/710)).
+
+- _Fixed:_ **`OCSORTTracker` restarts the match streak after a miss with a repeated timestamp** — it could give an ID on the first match after the miss ([#708](https://github.com/roboflow/trackers/pull/708)).
+
 ## [2.7.1] — 2026-11-26
 
 ### Trackers
