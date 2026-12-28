@@ -465,8 +465,16 @@ def test_missed_frame_expires_track_when_budget_is_shorter_than_a_frame(
     assert 0 not in result.tracker_id
 
 
-@pytest.mark.parametrize("start_time", [0.0, 1_700_000_000.0], ids=["zero-based-clock", "unix-clock"])
-@pytest.mark.parametrize("frame_rate", [30.0, 300.0, 600.0, 1000.0])
+@pytest.mark.parametrize(
+    "frame_rate, start_time",
+    [
+        pytest.param(rate, start, id=f"{rate:g}fps-{clock}")
+        for clock, start in [("zero-based-clock", 0.0), ("unix-clock", 1_700_000_000.0)]
+        for rate in [30.0, 300.0, 600.0, 1000.0]
+    ]
+    # A frame period below the float tolerance; a Unix clock cannot resolve it.
+    + [pytest.param(5_000_000.0, 0.0, id="5e+06fps-zero-based-clock")],
+)
 @pytest.mark.parametrize(
     "tracker_cls, tracklet_cls, extra_kwargs",
     TIMESTAMP_AWARE_TRACKERS,

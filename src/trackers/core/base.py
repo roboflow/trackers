@@ -640,10 +640,11 @@ class BaseTracker(ABC):
             return
         nominal_period = 1.0 / self._frame_rate
         relax_active_tracks = budget < nominal_period and not timing.skip_predict
-        # Above about 500 FPS the slack alone is longer than half a period.
+        # Above about 500 FPS the slack alone is longer than half a period. The floor of 1.5 periods keeps the
+        # limit above one period when a period is shorter than the float tolerance.
         active_limit = min(
             1.5 * nominal_period + _LOST_TRACK_BUDGET_TOLERANCE_SECONDS,
-            2.0 * nominal_period - _TIMESTAMP_FLOAT_TOLERANCE_SECONDS,
+            max(2.0 * nominal_period - _TIMESTAMP_FLOAT_TOLERANCE_SECONDS, 1.5 * nominal_period),
         )
 
         def is_within_budget(tracklet: BaseTracklet) -> bool:
