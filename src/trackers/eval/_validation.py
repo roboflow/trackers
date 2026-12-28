@@ -4,6 +4,24 @@
 # Licensed under the Apache License, Version 2.0 [see LICENSE for details]
 # ------------------------------------------------------------------------
 
+"""Validate aligned frame inputs before MOT metrics score a sequence.
+
+Purpose: Prevent direct metric calls from silently dropping frames when inputs have different lengths.
+
+Scope: Check that the ground-truth IDs, tracker IDs and similarity matrices have one entry per frame. Each matrix must
+match the two ID counts for that frame, including when either count is zero.
+
+Usage: Call the guard before metric-specific early returns or loops. To represent a missed frame, supply the ground-
+truth IDs, an empty tracker ID array and a similarity matrix with zero columns.
+
+Outputs: Return normally for valid shapes without changing the inputs.
+
+Failure: Raise ValueError for mismatched frame counts or incorrect matrix shapes. Shape errors identify the first
+offending frame.
+
+Used by: The CLEAR, HOTA and Identity metric entry points.
+"""
+
 from __future__ import annotations
 
 import numpy as np
