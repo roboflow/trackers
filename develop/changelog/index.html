@@ -3552,6 +3552,9 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 <h2 id="unreleased"><a href="https://github.com/roboflow/trackers/compare/2.7.0...HEAD">Unreleased</a></h2>
 <ul>
 <li>
+<p><em>Fixed:</em> <strong>OC-SORT box conversion avoids area overflow</strong> for float16 and integer inputs and preserves narrow boxes at large 64-bit integer coordinates (<a href="https://github.com/roboflow/trackers/pull/695">#695</a>).</p>
+</li>
+<li>
 <p><em>Fixed:</em> <strong>Timestamped tracks survive the full lost-track budget</strong> — positive budgets allow for whole-millisecond rounding and floating-point error. Tracks outside that allowance expire before association (<a href="https://github.com/roboflow/trackers/pull/692">#692</a>).</p>
 </li>
 <li>
