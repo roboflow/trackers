@@ -14,6 +14,28 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 
 ## [Unreleased]
 
+- _Fixed:_ **`trackers track` passes RGB frames to McByte's mask pipeline** — SAM and Cutie receive RGB with `--tracker.enable_mask_manager true`, and camera motion compensation uses BGR. [#703](https://github.com/roboflow/trackers/pull/703)
+
+- _Fixed:_ **`OCSORTTracker` counts leading empty frames toward startup grace.** Tracks first matched after startup grace need `minimum_consecutive_frames` consecutive matches before receiving an ID. A track confirmed during startup grace keeps its ID visible as long as it continues matching ([#702](https://github.com/roboflow/trackers/pull/702)).
+
+- _Fixed:_ **`tracked_objects` repairs crossed and coincident predicted box edges** — with `XYXYStateEstimator` (the SORT and ByteTrack default) or `XCYCWHStateEstimator`, a shrinking box can develop crossed edges when its object is lost. Each affected axis is returned near its predicted centre with a target size of 0.001 px. When float32 rounding would collapse the axis, the returned edges are one representable step apart. The filter state and `update()` output are unchanged ([#701](https://github.com/roboflow/trackers/pull/701)).
+
+- _Fixed:_ **IoU and IoA preserve narrow `xywh` box endpoints** — widen coordinates before adding widths and heights to avoid premature rounding and integer wraparound ([#700](https://github.com/roboflow/trackers/pull/700)).
+
+- _Fixed:_ **CLEAR, HOTA, and Identity reject misaligned metric inputs** — direct metric calls raise `ValueError` when frame counts differ or a similarity matrix does not match the ground-truth and tracker ID counts for its frame. For a missed frame, pass an empty tracker ID array and a similarity matrix with zero columns ([#699](https://github.com/roboflow/trackers/pull/699)).
+
+- _Fixed:_ **Signed IoU preserves narrow integer boxes at large coordinate offsets** — GIoU, DIoU and CIoU subtract coordinates before rounding large integer differences to floating point ([#696](https://github.com/roboflow/trackers/pull/696)).
+
+- _Fixed:_ **OC-SORT box conversion avoids area overflow** for float16 and integer inputs and preserves narrow boxes at large 64-bit integer coordinates ([#695](https://github.com/roboflow/trackers/pull/695)).
+
+- _Fixed:_ **Timestamped tracks survive the full lost-track budget** — positive budgets allow for whole-millisecond rounding and floating-point error. Tracks outside that allowance expire before association ([#692](https://github.com/roboflow/trackers/pull/692)).
+
+- _Fixed:_ **`Tuner` skips indented comment lines in a `seqmap`** — a line such as `  # note` was kept as a sequence name, so the constructor looked for files for a sequence named `# note`. The tuner now strips each line before checking for `#` ([#691](https://github.com/roboflow/trackers/pull/691)).
+
+- _Fixed:_ **Inspect rejects non-finite box coordinates** before SAM prediction and reports invalid scheduled Cutie and MaskManager boxes before processing frames ([#685](https://github.com/roboflow/trackers/pull/685)).
+
+- _Fixed:_ **MOT loaders reject non-finite frames and non-finite or out-of-range ids and classes** — `load_mot_file` (used by `trackers eval` and `trackers tune`) raised `OverflowError` for an infinite frame number, and cast `nan`, `inf` or out-of-range ids and classes to an arbitrary integer with only a `RuntimeWarning`, so the bad rows were scored under a wrong id. It now raises `ValueError` naming the file and the bad field, and the frame for a bad id or class. The detection-file reader used by `trackers benchmark mcbyte` and `trackers inspect mcbyte` reports a non-finite frame number as an unparsable line. Fractional values are still truncated, as TrackEval reads them ([#680](https://github.com/roboflow/trackers/pull/680)).
+
 ## [2.7.1] — 2026-11-26
 
 ### Trackers
