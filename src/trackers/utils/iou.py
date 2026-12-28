@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from fractions import Fraction
 
 import numpy as np
 import supervision as sv
@@ -217,6 +218,59 @@ def _promote_boxes(boxes: np.ndarray) -> np.ndarray:
     return boxes
 
 
+def _needs_exact_coordinates(boxes: np.ndarray) -> bool:
+    """Check whether integer coordinates or twice their centers may round in float64."""
+    limit = 2**52
+    return (
+        boxes.dtype.kind in "iu"
+        and boxes.dtype.itemsize >= 8
+        and (int(boxes.min()) < -limit or int(boxes.max()) > limit)
+    )
+
+
+def _exact_coordinates(boxes: np.ndarray) -> np.ndarray:
+    """Keep integer and mixed floating coordinates exact until their differences are known."""
+    if boxes.dtype.kind == "f":
+        values = (Fraction(*value.as_integer_ratio()) for value in boxes.flat)
+        return np.fromiter(values, dtype=object, count=boxes.size).reshape(boxes.shape)
+    return boxes.astype(object)
+
+
+def _prepare_signed_boxes(boxes_1: np.ndarray, boxes_2: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Widen ordinary boxes and preserve exact coordinates for large integers."""
+    if _needs_exact_coordinates(boxes_1) or _needs_exact_coordinates(boxes_2):
+        dtype = np.result_type(boxes_1, boxes_2)
+        # Keep a wider floating operand when it can represent every integer corner.
+        if dtype == np.longdouble and np.finfo(dtype).nmant >= 63:
+            return boxes_1.astype(dtype, copy=False), boxes_2.astype(dtype, copy=False)
+        return _exact_coordinates(boxes_1), _exact_coordinates(boxes_2)
+    return _promote_boxes(boxes_1), _promote_boxes(boxes_2)
+
+
+def _coordinate_difference(right: np.ndarray, left: np.ndarray) -> np.ndarray:
+    """Subtract before converting exact coordinates to the working floating type."""
+    difference = right - left
+    return difference.astype(np.float64) if difference.dtype.kind == "O" else difference
+
+
+def _center_distance_squared(boxes_1: np.ndarray, boxes_2: np.ndarray) -> np.ndarray:
+    """Measure squared pairwise center distance while retaining small integer differences."""
+    centers_1 = boxes_1[:, :2] + boxes_1[:, 2:]
+    centers_2 = boxes_2[:, :2] + boxes_2[:, 2:]
+    exact = centers_1.dtype.kind == "O"
+    if not exact:
+        centers_1 = centers_1 / 2
+        centers_2 = centers_2 / 2
+
+    dx = _coordinate_difference(centers_1[:, np.newaxis, 0], centers_2[np.newaxis, :, 0])
+    dy = _coordinate_difference(centers_1[:, np.newaxis, 1], centers_2[np.newaxis, :, 1])
+    if exact:
+        # Halve the difference of the exact sums to recover the center displacement.
+        dx *= 0.5
+        dy *= 0.5
+    return dx * dx + dy * dy
+
+
 def _compute_iou_and_enclosing(
     boxes_1: np.ndarray, boxes_2: np.ndarray
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
@@ -235,7 +289,9 @@ def _compute_iou_and_enclosing(
     inter_y1 = np.maximum(boxes_1[:, np.newaxis, 1], boxes_2[np.newaxis, :, 1])
     inter_x2 = np.minimum(boxes_1[:, np.newaxis, 2], boxes_2[np.newaxis, :, 2])
     inter_y2 = np.minimum(boxes_1[:, np.newaxis, 3], boxes_2[np.newaxis, :, 3])
-    intersection = np.maximum(inter_x2 - inter_x1, 0) * np.maximum(inter_y2 - inter_y1, 0)
+    inter_w = np.maximum(_coordinate_difference(inter_x2, inter_x1), 0)
+    inter_h = np.maximum(_coordinate_difference(inter_y2, inter_y1), 0)
+    intersection = inter_w * inter_h
 
     # Areas and union. Extents are clamped at zero exactly as the intersection is
     # above. A box inverted on BOTH axes (``x2 < x1`` and ``y2 < y1``) has a negative
@@ -244,10 +300,10 @@ def _compute_iou_and_enclosing(
     # ``(enclosing - union) / enclosing`` penalty into a bonus. A box inverted on one
     # axis instead yields a negative area that deflates the union. Clamping removes
     # both, and is a no-op for well-formed boxes.
-    width_1 = np.maximum(boxes_1[:, 2] - boxes_1[:, 0], 0)
-    height_1 = np.maximum(boxes_1[:, 3] - boxes_1[:, 1], 0)
-    width_2 = np.maximum(boxes_2[:, 2] - boxes_2[:, 0], 0)
-    height_2 = np.maximum(boxes_2[:, 3] - boxes_2[:, 1], 0)
+    width_1 = np.maximum(_coordinate_difference(boxes_1[:, 2], boxes_1[:, 0]), 0)
+    height_1 = np.maximum(_coordinate_difference(boxes_1[:, 3], boxes_1[:, 1]), 0)
+    width_2 = np.maximum(_coordinate_difference(boxes_2[:, 2], boxes_2[:, 0]), 0)
+    height_2 = np.maximum(_coordinate_difference(boxes_2[:, 3], boxes_2[:, 1]), 0)
     area_1 = width_1 * height_1
     area_2 = width_2 * height_2
     union = area_1[:, np.newaxis] + area_2[np.newaxis, :] - intersection
@@ -265,8 +321,8 @@ def _compute_iou_and_enclosing(
     enc_x2 = np.maximum(boxes_1[:, np.newaxis, 2], boxes_2[np.newaxis, :, 2])
     enc_y2 = np.maximum(boxes_1[:, np.newaxis, 3], boxes_2[np.newaxis, :, 3])
 
-    enc_w = enc_x2 - enc_x1
-    enc_h = enc_y2 - enc_y1
+    enc_w = _coordinate_difference(enc_x2, enc_x1)
+    enc_h = _coordinate_difference(enc_y2, enc_y1)
     enclosing_area = enc_w * enc_h
     enclosing_diagonal_sq = enc_w**2 + enc_h**2
 
@@ -321,7 +377,7 @@ class GIoU(BaseIoU):
     """
 
     def _compute(self, boxes_1: np.ndarray, boxes_2: np.ndarray) -> np.ndarray:
-        boxes_1, boxes_2 = _promote_boxes(boxes_1), _promote_boxes(boxes_2)
+        boxes_1, boxes_2 = _prepare_signed_boxes(boxes_1, boxes_2)
         iou, _, union, enclosing_area, _ = _compute_iou_and_enclosing(boxes_1, boxes_2)
 
         penalty = np.divide(
@@ -372,17 +428,10 @@ class DIoU(BaseIoU):
     _EPS = 1e-7
 
     def _compute(self, boxes_1: np.ndarray, boxes_2: np.ndarray) -> np.ndarray:
-        boxes_1, boxes_2 = _promote_boxes(boxes_1), _promote_boxes(boxes_2)
+        boxes_1, boxes_2 = _prepare_signed_boxes(boxes_1, boxes_2)
         iou, _, _, _, enclosing_diagonal_sq = _compute_iou_and_enclosing(boxes_1, boxes_2)
 
-        cx1 = (boxes_1[:, 0] + boxes_1[:, 2]) / 2
-        cy1 = (boxes_1[:, 1] + boxes_1[:, 3]) / 2
-        cx2 = (boxes_2[:, 0] + boxes_2[:, 2]) / 2
-        cy2 = (boxes_2[:, 1] + boxes_2[:, 3]) / 2
-
-        dx = cx1[:, np.newaxis] - cx2[np.newaxis, :]
-        dy = cy1[:, np.newaxis] - cy2[np.newaxis, :]
-        center_dist_sq = dx * dx + dy * dy
+        center_dist_sq = _center_distance_squared(boxes_1, boxes_2)
 
         denom = enclosing_diagonal_sq + self._EPS
         return iou - center_dist_sq / denom
@@ -430,25 +479,18 @@ class CIoU(BaseIoU):
     _EPS = 1e-7
 
     def _compute(self, boxes_1: np.ndarray, boxes_2: np.ndarray) -> np.ndarray:
-        boxes_1, boxes_2 = _promote_boxes(boxes_1), _promote_boxes(boxes_2)
+        boxes_1, boxes_2 = _prepare_signed_boxes(boxes_1, boxes_2)
         iou, _, _, _, enclosing_diagonal_sq = _compute_iou_and_enclosing(boxes_1, boxes_2)
 
-        cx1 = (boxes_1[:, 0] + boxes_1[:, 2]) / 2
-        cy1 = (boxes_1[:, 1] + boxes_1[:, 3]) / 2
-        cx2 = (boxes_2[:, 0] + boxes_2[:, 2]) / 2
-        cy2 = (boxes_2[:, 1] + boxes_2[:, 3]) / 2
-
-        dx = cx1[:, np.newaxis] - cx2[np.newaxis, :]
-        dy = cy1[:, np.newaxis] - cy2[np.newaxis, :]
-        center_dist_sq = dx * dx + dy * dy
+        center_dist_sq = _center_distance_squared(boxes_1, boxes_2)
 
         denom = enclosing_diagonal_sq + self._EPS
         diou = iou - center_dist_sq / denom
 
-        w1 = boxes_1[:, 2] - boxes_1[:, 0]
-        h1 = boxes_1[:, 3] - boxes_1[:, 1]
-        w2 = boxes_2[:, 2] - boxes_2[:, 0]
-        h2 = boxes_2[:, 3] - boxes_2[:, 1]
+        w1 = _coordinate_difference(boxes_1[:, 2], boxes_1[:, 0])
+        h1 = _coordinate_difference(boxes_1[:, 3], boxes_1[:, 1])
+        w2 = _coordinate_difference(boxes_2[:, 2], boxes_2[:, 0])
+        h2 = _coordinate_difference(boxes_2[:, 3], boxes_2[:, 1])
 
         w_pred = w1[:, np.newaxis]
         h_pred = h1[:, np.newaxis]
