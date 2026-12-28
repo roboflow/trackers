@@ -426,6 +426,14 @@ class OCSORTTracklet(BaseTracklet):
         for key in [k for k in self.observations if k < cutoff]:
             del self.observations[key]
 
+    def mark_missed(self) -> None:
+        """End the consecutive-match streak after a frame in which no detection matched.
+
+        The tracker calls this right after association. ``predict()`` cannot detect the miss, because a duplicate
+        timestamp skips it.
+        """
+        self.number_of_successful_consecutive_updates = 0
+
     def predict(self, timing: PredictTiming = FIXED_RATE_TIMING) -> np.ndarray:
         """Predict next bounding box position.
 
@@ -447,9 +455,6 @@ class OCSORTTracklet(BaseTracklet):
             self._observed = False
 
         self.state_estimator.predict(timing.frame_step, timing.frame_rate)
-
-        if self.time_since_update > 0:
-            self.number_of_successful_consecutive_updates = 0
 
         self._advance_miss_clocks(timing)
         return self.state_estimator.state_to_bbox()
@@ -574,8 +579,7 @@ class OCSORTTracklet(BaseTracklet):
             Integer tracker ID, or -1 for immature tracks.
         """
         within_startup_grace = frame_count <= minimum_consecutive_frames
-        # Duplicate timestamps can skip prediction, so the hit streak may not
-        # record every missed association. Extend grace only across adjacent matches.
+        # Grace carries over only from a match in the previous frame, so a miss ends it.
         continues_grace = self._last_grace_match_frame == frame_count - 1
         can_use_grace = self.time_since_update == 0 and (within_startup_grace or continues_grace)
         is_mature = self.number_of_successful_consecutive_updates >= minimum_consecutive_frames

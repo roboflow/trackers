@@ -52,7 +52,10 @@ class OCSORTTracker(BaseTracker):
             tracking across different frame rates.
         minimum_consecutive_frames: `int` specifying number of consecutive
             frames before a track is considered valid. Before reaching this
-            threshold, tracks are assigned `tracker_id` of `-1`.
+            threshold, tracks are assigned `tracker_id` of `-1`. At the start of
+            a sequence, in the first `minimum_consecutive_frames + 1` updates
+            (empty frames count), a track gets its ID on its first match after
+            the frame that created it.
         minimum_iou_threshold: `float` specifying IoU threshold for associating
             detections to existing tracks. Higher values require more overlap.
         direction_consistency_weight: `float` specifying weight for direction
@@ -354,7 +357,7 @@ class OCSORTTracker(BaseTracker):
                 last_observation_of_tracks,
                 high_boxes[unmatched_detections],
             )
-            ocr_matched, _ocr_unmatched_tracks, ocr_unmatched_dets = self._get_associated_indices(
+            ocr_matched, ocr_unmatched_tracks, ocr_unmatched_dets = self._get_associated_indices(
                 ocr_iou_matrix, np.zeros_like(ocr_iou_matrix)
             )
 
@@ -370,6 +373,7 @@ class OCSORTTracker(BaseTracker):
                 out_det_indices.append(int(high_indices[det_idx]))
                 out_tracker_ids.append(tid)
 
+            unmatched_tracks = [unmatched_tracks[i] for i in ocr_unmatched_tracks]
             remaining_indices = [unmatched_detections[i] for i in ocr_unmatched_dets]
             self._spawn_new_tracklets(high_boxes[remaining_indices])
             for det_idx in remaining_indices:
@@ -380,6 +384,9 @@ class OCSORTTracker(BaseTracker):
             for det_idx in unmatched_detections:
                 out_det_indices.append(int(high_indices[det_idx]))
                 out_tracker_ids.append(-1)
+
+        for track_idx in unmatched_tracks:
+            self.tracks[track_idx].mark_missed()
 
         # Low-confidence detections never entered association or spawning above, but
         # the output must still include one row per input detection (matching the

@@ -236,3 +236,30 @@ def test_duplicate_timestamp_does_not_extend_startup_grace_across_miss(
         recovered = tracker.update(detection, timestamp=recovery_timestamp)
 
     np.testing.assert_array_equal(recovered.tracker_id, [-1])
+
+
+@pytest.mark.parametrize(
+    ("miss_timestamp", "recovery_timestamp"),
+    [
+        pytest.param(7 / 30, 8 / 30, id="distinct-timestamps"),
+        pytest.param(6 / 30, 8 / 30, id="duplicate-on-miss"),
+        pytest.param(7 / 30, 7 / 30, id="duplicate-on-recovery"),
+    ],
+)
+@pytest.mark.filterwarnings("ignore:.*duplicate timestamp:UserWarning")
+def test_miss_restarts_confirmation_streak_with_duplicate_timestamps(
+    miss_timestamp: float, recovery_timestamp: float
+) -> None:
+    """Two matches before a miss don't count towards the three needed after it, even when prediction is skipped."""
+    tracker = OCSORTTracker(minimum_consecutive_frames=3)
+    detection = _detection((100.0, 100.0, 150.0, 200.0))
+    for frame in range(4):  # leave startup grace, so only the match streak can confirm
+        tracker.update(sv.Detections.empty(), timestamp=frame / 30)
+    for frame in range(4, 7):  # one frame to create the track, then two matches
+        tracker.update(detection, timestamp=frame / 30)
+
+    tracker.update(sv.Detections.empty(), timestamp=miss_timestamp)
+    timestamps = [recovery_timestamp, 9 / 30, 10 / 30]
+    ids = [int(tracker.update(detection, timestamp=timestamp).tracker_id[0]) for timestamp in timestamps]
+
+    assert ids == [-1, -1, 0]
