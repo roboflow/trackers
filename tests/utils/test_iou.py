@@ -181,8 +181,78 @@ _TORCHVISION_COMPARISON_CASES = [
 ]
 
 
+@pytest.mark.parametrize(
+    "metric",
+    [pytest.param(GIoU(), id="giou"), pytest.param(DIoU(), id="diou"), pytest.param(CIoU(), id="ciou")],
+)
+class TestSignedIoULargeIntegerOffsets:
+    """Check that translation preserves signed IoU beyond float64 integer precision."""
+
+    @pytest.mark.parametrize(
+        "offset, dtype",
+        [
+            pytest.param(2**53, np.int64, id="positive-int64"),
+            pytest.param(-(2**63), np.int64, id="minimum-int64"),
+            pytest.param(2**64 - 2, np.uint64, id="near-maximum-uint64"),
+        ],
+    )
+    def test_self_similarity_with_distant_box(self, metric: BaseIoU, offset: int, dtype: type[np.integer]) -> None:
+        """A narrow box keeps positive area even when another box is near zero."""
+        boxes = np.array([[offset, 0, offset + 1, 1], [0, 0, 1, 1]], dtype=dtype)
+
+        result = metric.compute(boxes, boxes)
+
+        np.testing.assert_array_equal(result.diagonal(), np.ones(2))
+        assert np.isfinite(result).all()
+        assert result[0, 1] < 0
+
+    @pytest.mark.parametrize("integer_first", [True, False])
+    def test_mixed_dtype_overlap_matches_origin(self, metric: BaseIoU, integer_first: bool) -> None:
+        """Mixed coordinates retain the exact overlap and center separation."""
+        offset = 2**53
+        integers = np.array([[offset + 1, 0, offset + 4, 1]], dtype=np.int64)
+        floats = np.array([[offset, 0, offset + 2, 1]], dtype=np.float64)
+        origin_integers = np.array([[1, 0, 4, 1]], dtype=np.int64)
+        origin_floats = np.array([[0, 0, 2, 1]], dtype=np.float64)
+        operands = (integers, floats) if integer_first else (floats, integers)
+        controls = (origin_integers, origin_floats) if integer_first else (origin_floats, origin_integers)
+
+        np.testing.assert_allclose(metric.compute(*operands), metric.compute(*controls), atol=1e-12)
+
+    @pytest.mark.skipif(
+        np.finfo(np.longdouble).maxexp <= 4096 or np.finfo(np.longdouble).nmant < 63,
+        reason="longdouble must represent int64 corners and squares of coordinates beyond float64 range",
+    )
+    def test_mixed_extended_precision_retains_range(self, metric: BaseIoU) -> None:
+        """Wide floating geometry remains finite when paired with large int64 coordinates."""
+        integers = np.array([[2**53, 0, 2**53 + 2, 1]], dtype=np.int64)
+        wide = np.array([[np.longdouble("1e400"), 0, np.longdouble("2e400"), 1]], dtype=np.longdouble)
+
+        with np.errstate(over="raise", invalid="raise", divide="raise"):
+            result = metric.compute(integers, wide)
+
+        assert np.isfinite(result).all()
+        assert result[0, 0] < 0
+
+
 class TestIoUVariantsAgainstTorchvision:
     """Compare IoU variants against reference implementations."""
+
+    @pytest.mark.parametrize(
+        "metric, reference",
+        [(_giou, _torchvision_giou), (_diou, _torchvision_diou), (_ciou, _torchvision_ciou)],
+    )
+    @pytest.mark.parametrize("dtype", [np.float16, np.int16, np.uint16])
+    def test_large_boxes(self, metric, reference, dtype: type[np.number]) -> None:
+        """Areas and squared center distances can overflow even if the corners fit."""
+        left = np.array([[20, 30, 620, 430]], dtype=dtype)
+        right = np.array([[20, 30, 620, 430], [400, 80, 940, 510], [800, 20, 950, 110]], dtype=dtype)
+        expected = reference(left.astype(np.float64), right.astype(np.float64))
+
+        with np.errstate(over="raise", invalid="raise", divide="raise"):
+            result = metric.compute(left, right)
+
+        np.testing.assert_allclose(result, expected, atol=1e-6)
 
     @pytest.mark.parametrize("ours, ref_or_baseline", _TORCHVISION_COMPARISON_VARIANTS)
     @pytest.mark.parametrize(

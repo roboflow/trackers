@@ -137,7 +137,7 @@ class RemoveTrackletEvent:
 
 
 def parse_add_tracklet_event(event: str) -> AddTrackletEvent:
-    """Parse ``filename:x1,y1,x2,y2`` add-tracklet event."""
+    """Parse an add-tracklet event with four finite box coordinates."""
     parts = event.split(":")
     if len(parts) != 2:
         raise ValueError("Add event must have format filename:x1,y1,x2,y2.")
@@ -146,7 +146,7 @@ def parse_add_tracklet_event(event: str) -> AddTrackletEvent:
     try:
         xyxy = parse_xyxy_box(box_str)
     except ValueError as exc:
-        raise ValueError("Add event must have format filename:x1,y1,x2,y2.") from exc
+        raise ValueError(f"Invalid add event for {frame_file!r}: {exc}") from exc
 
     return AddTrackletEvent(frame_file=frame_file, xyxy=xyxy)
 
