@@ -2561,7 +2561,7 @@ mf^{i,j} = \frac{|\mathrm{mask}(tracklet_i) \cap bbox_j|}{|bbox_j|}
 <p class="admonition-title">Similarity matrix, not cost matrix</p>
 <p>The original ByteTrack/BoT-SORT/McByte formulate association over a <strong>cost</strong> matrix and subtract the mask evidence (<code>costs[i,j] -= mf</code>). Trackers uses a <strong>similarity</strong> matrix instead, so the equivalent update is an <strong>increase</strong>: <code>similarities[i,j] += mf</code>.</p>
 </div>
-<p><strong>Mask lifecycle.</strong> With mask management enabled, masks for frame <code>t</code> are prepared <em>before</em> association on frame <code>t</code>, using the tracker state from frame <code>t-1</code>: <code>MaskManager</code> initializes masks for newly created tracklets with SAM and propagates existing masks forward with Cutie. Temporarily lost (but still alive) tracklets keep their masks; masks are only dropped once a tracklet is pruned. This means a frame is required both for CMC and for mask updates — when no frame is passed to <code>update()</code>, both are skipped and McByte behaves as pure clear-match-locking IoU association.</p>
+<p><strong>Mask lifecycle.</strong> With mask management enabled, masks for frame <code>t</code> are prepared <em>before</em> association on frame <code>t</code>, using the tracker state from frame <code>t-1</code>: <code>MaskManager</code> initializes masks for newly created tracklets with SAM and propagates existing masks forward with Cutie. Temporarily lost (but still alive) tracklets keep their masks; masks are only dropped once a tracklet is pruned. This means a frame is required both for CMC and for mask updates — when no frame is passed to <code>update()</code>, both are skipped and McByte behaves as pure clear-match-locking IoU association. A repeated <code>timestamp</code> is the exception for masks: the mask step is skipped and the previous mask output is reused, even without a frame.</p>
 <p><strong>Track lifecycle.</strong> New tracks are created from unmatched high-confidence detections and confirmed after <code>minimum_consecutive_frames</code> consecutive matches. Unmatched unconfirmed tracks are removed; confirmed tracks unmatched for more than <code>lost_track_buffer</code> frames are deleted.</p>
 <h2 id="key-parameters">Key Parameters</h2>
 <table>
@@ -2832,7 +2832,7 @@ mf^{i,j} = \frac{|\mathrm{mask}(tracklet_i) \cap bbox_j|}{|bbox_j|}
 </span></code></pre></div>
 <div class="admonition warning">
 <p class="admonition-title">A frame is required for masks to propagate</p>
-<p>Masks (and CMC) update only when a frame is supplied, so keep passing <code>frame=frame_rgb</code> to <code>update()</code>. When <code>update()</code> is called without a frame, McByte silently falls back to pure clear-match-locking IoU association.</p>
+<p>Masks (and CMC) update only when a frame is supplied, so keep passing <code>frame=frame_rgb</code> to <code>update()</code>. When <code>update()</code> is called without a frame, McByte silently falls back to pure clear-match-locking IoU association. The exception is a repeated <code>timestamp</code>: that call skips the mask step, with or without a frame, and reuses the previous mask output.</p>
 </div>
 <h2 id="performance-and-optimization">Performance and optimization</h2>
 <p>The mask pipeline is the expensive part of McByte. <strong>Cutie</strong>, the temporal mask propagator, is the heaviest component: it stores all masks as one <code>(N, H, W)</code> tensor (<code>N</code> ≈ number of tracklets, <code>H</code>×<code>W</code> = frame resolution) and recomputes the whole tensor on every frame, so cost grows with both the number of tracked objects and the frame size. <strong>SAM</strong>, the initial mask creator, is lighter because it only runs when new tracklets appear. The mask-free configuration (<code>enable_mask_manager=False</code>) has none of this overhead.</p>
@@ -2873,7 +2873,7 @@ mf^{i,j} = \frac{|\mathrm{mask}(tracklet_i) \cap bbox_j|}{|bbox_j|}
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 28, 2026 15:43:49 UTC">2026-12-28</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 28, 2026 20:42:44 UTC">2026-12-28</span>
   </span>
 
     
