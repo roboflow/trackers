@@ -5599,7 +5599,8 @@ created tracklets, and removed-tracklet events stored after processing frame
 <code>t - 1</code>. Temporarily lost but still active tracklets retain their masks.
 Masks are removed only after the corresponding tracklets are terminated
 during tracker pruning.</p>
-<p>Input frames are expected in RGB channel order. A frame is required when
+<p>Input frames are expected in RGB channel order when the tracker is created
+with a <code>MaskManager</code> and in BGR order otherwise. A frame is required when
 mask management is enabled and is also needed for camera motion
 compensation. When no frame is supplied, those frame-dependent operations
 are skipped.</p>
