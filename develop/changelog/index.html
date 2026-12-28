@@ -3552,6 +3552,9 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 <h2 id="unreleased"><a href="https://github.com/roboflow/trackers/compare/2.7.0...HEAD">Unreleased</a></h2>
 <ul>
 <li>
+<p><em>Fixed:</em> <strong><code>trackers track</code> passes RGB frames to McByte's mask pipeline</strong> — SAM and Cutie receive RGB with <code>--tracker.enable_mask_manager true</code>, and camera motion compensation uses BGR. <a href="https://github.com/roboflow/trackers/pull/703">#703</a></p>
+</li>
+<li>
 <p><em>Fixed:</em> <strong><code>OCSORTTracker</code> counts leading empty frames toward startup grace.</strong> Tracks first matched after startup grace need <code>minimum_consecutive_frames</code> consecutive matches before receiving an ID. A track confirmed during startup grace keeps its ID visible as long as it continues matching (<a href="https://github.com/roboflow/trackers/pull/702">#702</a>).</p>
 </li>
 <li>

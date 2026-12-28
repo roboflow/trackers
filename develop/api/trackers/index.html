@@ -6102,13 +6102,10 @@ returns a new <code>sv.Detections</code> with <code>tracker_id</code> assigned.<
             </td>
             <td>
               <div class="doc-md-description">
-                <p>Current frame in <strong>RGB</strong> channel order, shape <code>(H, W, 3)</code>.
-Note this deviates from the <code>BaseTracker.update</code> default of BGR:
-McByte's SAM and Cutie mask backends consume the frame as RGB
-without any internal channel conversion, so a BGR frame silently
-degrades mask quality (and therefore mask-conditioned
-association). Required for camera motion compensation and for
-mask-manager propagation.</p>
+                <p>Current frame of shape <code>(H, W, 3)</code>. Use <strong>RGB</strong> when the
+tracker was initialized with a mask manager, and <strong>BGR</strong> otherwise.
+Keep the same channel order if the mask manager is disabled during
+tracking. Required for camera motion compensation and mask propagation.</p>
               </div>
             </td>
             <td>
