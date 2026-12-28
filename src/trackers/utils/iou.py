@@ -249,24 +249,26 @@ def _prepare_signed_boxes(boxes_1: np.ndarray, boxes_2: np.ndarray) -> tuple[np.
 
 def _coordinate_difference(right: np.ndarray, left: np.ndarray) -> np.ndarray:
     """Subtract before converting exact coordinates to the working floating type."""
-    difference = right - left
+    # C order keeps each pairwise matrix contiguous when the coordinate axis of the inputs comes first.
+    difference = np.subtract(right, left, order="C")
     return difference.astype(np.float64) if difference.dtype.kind == "O" else difference
 
 
+def _center_displacement(corners_1: np.ndarray, corners_2: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Measure ``(dx, dy)`` from the centers of ``corners_1`` to the centers of ``corners_2``.
+
+    Both inputs come from :func:`_prepare_signed_boxes`, hold ``x1, y1, x2, y2`` along the first axis and broadcast over
+    the remaining ones.
+    """
+    # The sum of two corners can need one bit more than any floating type holds, so subtract
+    # matching corners first and halve the sum of their small differences.
+    x1, y1, x2, y2 = _coordinate_difference(corners_2, corners_1)
+    return (x1 + x2) / 2, (y1 + y2) / 2
+
+
 def _center_distance_squared(boxes_1: np.ndarray, boxes_2: np.ndarray) -> np.ndarray:
-    """Measure squared pairwise center distance while retaining small integer differences."""
-    dtype = np.result_type(boxes_1, boxes_2)
-    if dtype.kind == "O" or dtype.type is np.longdouble:
-        # The sum of two corners can need one bit more than ``longdouble`` holds, so subtract
-        # matching corners first and halve the sum of their small differences.
-        top_left = _coordinate_difference(boxes_1[:, np.newaxis, :2], boxes_2[np.newaxis, :, :2])
-        bottom_right = _coordinate_difference(boxes_1[:, np.newaxis, 2:], boxes_2[np.newaxis, :, 2:])
-        displacement = (top_left + bottom_right) / 2
-    else:
-        centers_1 = (boxes_1[:, :2] + boxes_1[:, 2:]) / 2
-        centers_2 = (boxes_2[:, :2] + boxes_2[:, 2:]) / 2
-        displacement = centers_1[:, np.newaxis] - centers_2[np.newaxis, :]
-    dx, dy = displacement[..., 0], displacement[..., 1]
+    """Measure squared pairwise center distance while retaining small coordinate differences."""
+    dx, dy = _center_displacement(boxes_1.T[:, :, np.newaxis], boxes_2.T[:, np.newaxis])
     return dx * dx + dy * dy
 
 
