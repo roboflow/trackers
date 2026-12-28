@@ -1,6 +1,8 @@
 # AGENTS.md
 
-Guidance for AI coding agents working in this repo. Read by GitHub Copilot, Claude Code, and other agent tooling. This file is the single committed source of that guidance — everything an agent needs is here or linked from here.
+Guidance for AI coding agents working in this repo. Read by GitHub Copilot, Claude Code, and other agent tooling. This file is the single committed source of that guidance — everything an agent needs is here or linked from here. `CLAUDE.md` only imports it.
+
+Contribution rules that apply to people and agents alike (tests, style, deprecation, changelog, clean room) live in [CONTRIBUTING.md](.github/CONTRIBUTING.md). Read it before changing code; where the two files conflict, CONTRIBUTING.md wins.
 
 Roboflow Trackers is a Python library for multi-object tracking (MOT). It provides clean-room implementations of SORT, ByteTrack, OC-SORT, BoT-SORT, C-BIoU, and McByte that plug into any detection model via the `supervision` library. End users install with `pip install trackers`; everything below targets work *inside* this repo.
 
@@ -9,7 +11,7 @@ Docs-only guidance (the benchmark-number cross-reference map, one per BENCH-XREF
 ## Build, Test & Validate (run before opening a PR)
 
 ```bash
-uv sync --frozen --group dev      # install dev deps (Python >=3.10)
+uv sync --frozen --group dev --extra tune  # same deps as the CI unit test job (Python >=3.10)
 uv run pytest -m "not integration"  # unit tests
 pre-commit run --all-files          # lint, format, types, license, spelling
 ```
@@ -21,8 +23,20 @@ Occasionally needed:
 ```bash
 uv run pytest -m integration -v   # integration tests; downloads benchmark data
 uv build                          # build package
-uv sync --frozen --group docs && uv run mkdocs build --verbose  # build docs
+uv sync --frozen --group dev --group docs --extra tune && uv run mkdocs build --verbose  # build docs
 ```
+
+## Working Rules
+
+- **Clean room** — never copy, adapt or consult GPL, AGPL or otherwise restricted tracker code, and never reproduce such an implementation from memory. Work from the paper or permissively licensed code, and name the source. See [Clean Room Requirements](.github/CONTRIBUTING.md#clean-room-requirements).
+- **Scope** — make the smallest change that solves the task, and check first whether the feature or helper already exists. Open or reference an issue before adding a tracker or a large feature.
+- **Bugs** — reproduce, write a failing test, fix the cause, then run the whole unit suite. If tests already failed before your change, say so instead of hiding it.
+- **Tests** — follow [Writing Tests](.github/CONTRIBUTING.md#writing-tests). Common agent mistakes: near-identical tests instead of `parametrize`, tests that pass with the fix reverted, and assertions on shape alone.
+- **Public API** — no breaking change without a deprecation period. See [Deprecation Policy](.github/CONTRIBUTING.md#deprecation-policy).
+- **Changelog** — add an entry under `## [Unreleased]` in `CHANGELOG.md` for every change users can notice, in the format its header comment defines.
+- **Claims** — report only commands you ran and results you saw. Never invent benchmark numbers, and list what you could not verify.
+- **Reviews** — for any pull request or diff review, follow the [code-review skill](.github/skills/code-review/SKILL.md).
+- **Upkeep** — when a change makes this file or CONTRIBUTING.md wrong, update it in the same pull request. State each rule in one place and link to it.
 
 ## Code Conventions
 
@@ -51,6 +65,8 @@ src/trackers/
 │   ├── mcbyte/    # McByte
 │   └── masks/     # Shared mask-pipeline utilities (SAM/Cutie) used by McByte
 ├── motion/        # MotionEstimator, homography compensation
+├── reid/          # Re-ID encoder, feature bank, appearance fusion (needs the `reid` extra)
+├── tune/          # Tuner — Optuna hyperparameter search (needs the `tune` extra)
 ├── utils/         # Kalman filter, coordinate converters (xcycsr ↔ xyxy)
 ├── annotators/    # MotionAwareTraceAnnotator
 ├── io/            # Video/webcam/RTSP frame reader, MOT format I/O

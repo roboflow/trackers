@@ -13,6 +13,7 @@ copyright: >
   <a href="https://roboflow.com/terms">Terms of Service</a>
 
 hooks:
+  - docs/hooks/contributing_links.py
   - docs/hooks/doctest_filter.py
   - docs/hooks/schema_inject.py
 
