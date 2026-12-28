@@ -52,7 +52,7 @@ Stick with the default when you process **every** frame in order at a steady rat
 
 **`lost_track_buffer` is always the same integer** — frames at a **30 FPS reference** (MOT-style tuning), not seconds you type in. The tracker converts it for you:
 
-- **Fixed rate:** `maximum_frames_without_update = int(frame_rate / 30 × lost_track_buffer)` so a 60 FPS pipeline with `lost_track_buffer=30` keeps lost tracks for 60 frames (~1 s if you update every frame).
+- **Fixed rate:** `maximum_frames_without_update = ceil(frame_rate / 30 × lost_track_buffer)`, rounded up so any positive buffer lasts at least one frame. A 60 FPS pipeline with `lost_track_buffer=30` keeps lost tracks for 60 frames (~1 s if you update every frame).
 - **Dynamic rate:** `maximum_time_without_update = lost_track_buffer / 30` seconds between `update()` calls. The same `lost_track_buffer=30` gives a **1.0 s** budget; that does **not** scale with `frame_rate`.
 
 Set **`frame_rate`** on the tracker in both modes. In fixed mode it scales the frame budget above. When you pass `timestamp`, it also turns elapsed seconds into Kalman frame units (`elapsed_seconds × frame_rate`).
