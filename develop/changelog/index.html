@@ -3594,7 +3594,7 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 <p><em>Fixed:</em> <strong>A zero lost-track budget no longer spans a skipped frame at high frame rates</strong> — with <code>lost_track_buffer=0</code> and <code>timestamp</code>, above about 500 FPS a track missed for one frame could still match its old ID (<a href="https://github.com/roboflow/trackers/pull/710">#710</a>).</p>
 </li>
 <li>
-<p><em>Fixed:</em> <strong>A skipped frame expires a short-budget track on a millisecond clock</strong> — with a lost-track budget shorter than one frame and <code>timestamp</code> rounded to milliseconds, a track missed for one frame could still match. Above about 666 FPS, and at 500 FPS on a half-millisecond boundary, one frame and two can still read alike (<a href="https://github.com/roboflow/trackers/pull/712">#712</a>).</p>
+<p><em>Fixed:</em> <strong>A skipped frame expires a short-budget track on a millisecond clock</strong> — with a lost-track budget shorter than one frame and <code>timestamp</code> rounded to milliseconds, a track missed for one frame could still match, also with Unix-epoch timestamps just above 500 FPS. Above about 666 FPS, and at 500 FPS on a half-millisecond boundary, one frame and two can still read alike (<a href="https://github.com/roboflow/trackers/pull/712">#712</a>, <a href="https://github.com/roboflow/trackers/pull/717">#717</a>).</p>
 </li>
 <li>
 <p><em>Fixed:</em> <strong>Signed IoU keeps center precision for extended and large-integer boxes</strong> — DIoU and CIoU subtract matching corners before rounding <code>longdouble</code> and large-integer coordinates (<a href="https://github.com/roboflow/trackers/pull/710">#710</a>).</p>
