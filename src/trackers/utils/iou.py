@@ -237,21 +237,31 @@ def _exact_coordinates(boxes: np.ndarray) -> np.ndarray:
 
 
 def _prepare_signed_boxes(boxes_1: np.ndarray, boxes_2: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Widen ordinary boxes and preserve exact coordinates for large integers."""
+    """Widen ordinary boxes to one shared type and preserve exact coordinates for large integers."""
     if _needs_exact_coordinates(boxes_1) or _needs_exact_coordinates(boxes_2):
         dtype = np.result_type(boxes_1, boxes_2)
         # Keep a wider floating operand when it can represent every integer corner.
         if dtype == np.longdouble and np.finfo(dtype).nmant >= 63:
             return boxes_1.astype(dtype, copy=False), boxes_2.astype(dtype, copy=False)
         return _exact_coordinates(boxes_1), _exact_coordinates(boxes_2)
-    return _promote_boxes(boxes_1), _promote_boxes(boxes_2)
+    boxes_1, boxes_2 = _promote_boxes(boxes_1), _promote_boxes(boxes_2)
+    # Areas rounded in a narrower type than the intersection can make the union too small and push IoU above 1.
+    dtype = np.result_type(boxes_1, boxes_2)
+    return boxes_1.astype(dtype, copy=False), boxes_2.astype(dtype, copy=False)
 
 
 def _coordinate_difference(right: np.ndarray, left: np.ndarray) -> np.ndarray:
     """Subtract before converting exact coordinates to the working floating type."""
-    # C order keeps each pairwise matrix contiguous when the coordinate axis of the inputs comes first.
-    difference = np.subtract(right, left, order="C")
+    difference = right - left
     return difference.astype(np.float64) if difference.dtype.kind == "O" else difference
+
+
+def _add_with_error(left: np.ndarray, right: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Add floating arrays of one type and return the sum with the rounding error it lost (Knuth's TwoSum)."""
+    total = left + right
+    right_part = total - left
+    left_part = total - right_part
+    return total, (left - left_part) + (right - right_part)
 
 
 def _center_displacement(corners_1: np.ndarray, corners_2: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -260,10 +270,18 @@ def _center_displacement(corners_1: np.ndarray, corners_2: np.ndarray) -> tuple[
     Both inputs come from :func:`_prepare_signed_boxes`, hold ``x1, y1, x2, y2`` along the first axis and broadcast over
     the remaining ones.
     """
-    # The sum of two corners can need one bit more than any floating type holds, so subtract
-    # matching corners first. Halve each difference before adding, so the sum cannot overflow.
-    x1, y1, x2, y2 = _coordinate_difference(corners_2, corners_1)
-    return x1 / 2 + x2 / 2, y1 / 2 + y2 / 2
+    if corners_1.dtype.kind == "O":
+        difference = corners_2 - corners_1
+        dx, dy = ((difference[:2] + difference[2:]) / 2).astype(np.float64)
+        return dx, dy
+    # Opposing corner differences of a large size change cancel down to a small center motion, so add back what each
+    # step rounded away. Halve the corners first, so no step overflows unless the displacement itself does.
+    # C order keeps each pairwise matrix contiguous although the coordinate axis comes first.
+    half_1, half_2 = np.divide(corners_1, 2, order="C"), np.divide(corners_2, 2, order="C")
+    difference, error = _add_with_error(half_2, -half_1)
+    total, total_error = _add_with_error(difference[:2], difference[2:])
+    dx, dy = total + (error[:2] + error[2:] + total_error)
+    return dx, dy
 
 
 def _center_distance_squared(boxes_1: np.ndarray, boxes_2: np.ndarray) -> np.ndarray:

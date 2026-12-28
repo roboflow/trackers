@@ -19,7 +19,9 @@ from trackers.utils.iou import (  # noqa: E402
     DIoU,
     GIoU,
     IoU,
+    _center_displacement,
     _compute_iou_and_enclosing,
+    _prepare_signed_boxes,
     variant_from_name,
 )
 
@@ -242,9 +244,8 @@ class TestSignedIoULargeIntegerOffsets:
         alone = metric.compute(integers, floats)
         batched = metric.compute(np.concatenate([integers, large]), floats)
 
-        # CIoU takes the aspect ratio of float32 boxes in float32, which leaves noise near 1e-8.
-        np.testing.assert_allclose(alone, expected, atol=1e-6)
-        np.testing.assert_allclose(batched[:1], expected, atol=1e-6)
+        np.testing.assert_allclose(alone, expected, rtol=0, atol=1e-12)
+        np.testing.assert_allclose(batched[:1], expected, rtol=0, atol=1e-12)
 
     def test_extended_precision_centers_match_origin(self, metric: BaseIoU) -> None:
         """Half-pixel centers survive although the sum of two exact corners is rounded in ``longdouble``."""
@@ -289,6 +290,73 @@ class TestSignedIoULargeIntegerOffsets:
 
         assert np.isfinite(result).all()
         assert result[0, 0] < 0
+
+
+@pytest.mark.parametrize(
+    "metric",
+    [pytest.param(GIoU(), id="giou"), pytest.param(DIoU(), id="diou"), pytest.param(CIoU(), id="ciou")],
+)
+class TestSignedIoUMixedPrecision:
+    """Check boxes whose area fits float64 exactly but rounds in float32."""
+
+    @pytest.mark.parametrize("float32_first", [True, False])
+    @pytest.mark.parametrize("dtype", [np.int32, np.int64, np.float64])
+    def test_identical_boxes_score_exactly_one(
+        self, metric: BaseIoU, dtype: type[np.number], float32_first: bool
+    ) -> None:
+        """The same box in two dtypes is a perfect match and scores no higher than 1.
+
+        An area rounded down in float32 beside an exact float64 intersection makes the union smaller than the
+        intersection. The comparison is exact because the excess of GIoU is only a few float64 steps.
+        """
+        wide = np.array([[0, 0, 4097, 4097]], dtype=dtype)
+        narrow = wide.astype(np.float32)
+        operands = (narrow, wide) if float32_first else (wide, narrow)
+
+        np.testing.assert_array_equal(metric.compute(*operands), [[1.0]])
+
+    @pytest.mark.parametrize(
+        "corners",
+        [
+            pytest.param([0, 0, 4097, 4097], id="identical"),
+            pytest.param([1000, 500, 5097, 4597], id="overlapping"),
+        ],
+    )
+    def test_score_is_same_beside_far_integer_box(self, metric: BaseIoU, corners: list[int]) -> None:
+        """A far box that switches the batch to exact integers leaves the score of another pair unchanged."""
+        integers = np.array([[0, 0, 4097, 4097]], dtype=np.int64)
+        far = np.array([[2**60, 2**60, 2**60 + 10, 2**60 + 10]], dtype=np.int64)
+        floats = np.array([corners], dtype=np.float32)
+
+        alone = metric.compute(integers, floats)
+        batched = metric.compute(np.concatenate([integers, far]), floats)
+
+        np.testing.assert_array_equal(batched[:1], alone)
+
+
+@pytest.mark.parametrize(
+    "start_dtype, end_dtype, limit",
+    [
+        pytest.param(np.float32, np.float32, 2**24, id="float32"),
+        pytest.param(np.float64, np.float64, 2**53, id="float64"),
+        pytest.param(np.int64, np.int64, 2**53, id="int64"),
+        pytest.param(np.float64, np.int64, 2**53, id="float64-to-int64"),
+    ],
+)
+def test_center_displacement_keeps_one_pixel_beside_large_size_change(
+    start_dtype: type[np.number], end_dtype: type[np.number], limit: int
+) -> None:
+    """A box that grows past the exact integer range of a floating type still reports its one-pixel center motion.
+
+    Every corner is exact, but the corner differences ``-limit - 1`` and ``limit + 3`` are not. Rounding each of them
+    before they cancel doubles the motion. The center moves from 2 to 3 along x and from -2 to -3 along y.
+    """
+    start = np.array([1, -3, 3, -1], dtype=start_dtype)
+    end = np.array([-limit, -limit - 6, limit + 6, limit], dtype=end_dtype)
+
+    displacement = _center_displacement(*_prepare_signed_boxes(start, end))
+
+    np.testing.assert_array_equal(displacement, [1.0, -1.0])
 
 
 class TestIoUVariantsAgainstTorchvision:
