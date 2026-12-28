@@ -101,6 +101,8 @@ A zero-confidence row can still affect distractor matching: its box participates
 
 By default only class `1` (pedestrian) is scored; `--class_config` changes this. A class below `1` that `--class_config` does not name raises an error, such as the `-1` placeholders in the MOT15 layout, because those rows would not be scored. To score those rows, add the placeholder to the scored classes: `--class_config '{"scored_classes": [1, -1]}'`. Naming only `-1` would leave any class `1` rows in the file unscored. In a file with only the first 6 or 7 columns, every row is treated as class `1`.
 
+Loading a ground-truth or tracker file raises `ValueError` when a frame number, ID, or class is not finite (`nan` or `inf`), or when an ID or class is outside the platform's integer range. The class is column 8, if present, in both kinds of file. The error names the file and the invalid field; `trackers eval` prints it and exits with code 1.
+
 A tracker results file with no rows is read as a tracker that output nothing: every scored ground-truth box counts as a miss. MOTA, HOTA, and IDF1 are zero when computed for a sequence with scored ground truth. An empty ground-truth file is still an error.
 
 ---
@@ -135,6 +137,27 @@ COMBINED                      47.406  50.355  56.600
 ```
 
 Use `--output` to save the full results to a JSON file for later analysis.
+
+---
+
+## Score Arrays Directly
+
+`compute_clear_metrics`, `compute_hota_metrics`, and `compute_identity_metrics` score per-frame arrays without MOT files. Each takes three lists with one entry per frame: ground-truth IDs, tracker IDs, and a similarity matrix of shape `(num_gt, num_tracker)`.
+
+```python
+import numpy as np
+
+from trackers.eval import compute_clear_metrics
+
+gt_ids = [np.array([0, 1]), np.array([0, 1])]
+tracker_ids = [np.array([0, 1]), np.array([], dtype=int)]  # nothing tracked in the second frame
+similarity_scores = [np.array([[0.9, 0.1], [0.0, 0.8]]), np.empty((2, 0))]
+
+result = compute_clear_metrics(gt_ids, tracker_ids, similarity_scores)
+print(result["MOTA"])  # 0.5
+```
+
+A frame needs its matrix also when one side is empty: `(num_gt, 0)` without tracker detections, `(0, num_tracker)` without ground truth, and `(0, 0)` without either. `np.array([])` has shape `(0,)` and is rejected. All three functions raise `ValueError` when the lists differ in length or a matrix has the wrong shape for its frame.
 
 ---
 

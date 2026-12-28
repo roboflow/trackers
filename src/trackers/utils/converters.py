@@ -98,28 +98,34 @@ def xyxy_to_xcycsr(xyxy: np.ndarray) -> np.ndarray:
                [ 10.        ,   5.        , 200.        ,   1.9999998 ],
                [  5.        ,  10.        , 200.        ,   0.49999998]])
     """
-    # Widen before area multiplication. Large 64-bit coordinates also need
-    # exact subtraction before float64 rounding can collapse adjacent corners.
-    integer_extents = None
+    # Widen before area multiplication. Large 64-bit coordinates also need exact
+    # sums and differences before float64 rounding can move a corner. Up to 2**52,
+    # float64 holds every extent and every half-pixel center exactly.
+    limit = 2**52
+    integer_geometry = None
     if xyxy.dtype.type is np.float16:
         xyxy = xyxy.astype(np.float32)
     elif np.issubdtype(xyxy.dtype, np.integer):
-        if xyxy.dtype.itemsize == 8 and (np.any(xyxy > 2**53) or (xyxy.dtype.kind == "i" and np.any(xyxy < -(2**53)))):
-            integer_extents = np.subtract(xyxy[..., 2:4], xyxy[..., :2], dtype=object).astype(np.float64)
+        if xyxy.dtype.itemsize == 8 and (np.any(xyxy > limit) or (xyxy.dtype.kind == "i" and np.any(xyxy < -limit))):
+            lower, upper = xyxy[..., :2], xyxy[..., 2:4]
+            centers = np.add(lower, upper, dtype=object) / 2
+            extents = np.subtract(upper, lower, dtype=object)
+            integer_geometry = np.concatenate([centers, extents], axis=-1).astype(np.float64)
         xyxy = xyxy.astype(np.float64)
 
-    if integer_extents is None:
+    if integer_geometry is None:
         w = xyxy[..., 2] - xyxy[..., 0]
         h = xyxy[..., 3] - xyxy[..., 1]
+        xc = xyxy[..., 0] + w * 0.5
+        yc = xyxy[..., 1] + h * 0.5
     else:
-        w = integer_extents[..., 0]
-        h = integer_extents[..., 1]
+        xc, yc, w, h = np.moveaxis(integer_geometry, -1, 0)
 
     if xyxy.ndim == 1:
         return np.array(
             [
-                xyxy[0] + w * 0.5,
-                xyxy[1] + h * 0.5,
+                xc,
+                yc,
                 w * h,
                 w / (h + 1e-6),
             ]
@@ -127,8 +133,8 @@ def xyxy_to_xcycsr(xyxy: np.ndarray) -> np.ndarray:
 
     # Batch path — pre-allocated array avoids np.stack overhead
     result = np.empty((xyxy.shape[0], 4), dtype=np.float64)
-    result[:, 0] = xyxy[:, 0] + w * 0.5
-    result[:, 1] = xyxy[:, 1] + h * 0.5
+    result[:, 0] = xc
+    result[:, 1] = yc
     result[:, 2] = w * h
     result[:, 3] = w / (h + 1e-6)
     return result

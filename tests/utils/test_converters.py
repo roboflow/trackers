@@ -158,6 +158,26 @@ class TestXCYCSRConversion:
         assert state.shape == boxes.shape
         np.testing.assert_allclose(state.reshape(-1, 4)[0, 2:], [2.0, 1 / (2 + 1e-6)])
 
+    @pytest.mark.parametrize(
+        ("dtype", "lower", "upper", "center"),
+        [
+            pytest.param(np.int64, 2**53 + 1, 2**53 + 3, 2**53 + 2, id="int64-corners-round"),
+            pytest.param(np.int64, -(2**53), 2**53 - 1, -0.5, id="int64-extent-rounds"),
+            pytest.param(np.uint64, 2**63 + 1023, 2**63 + 2049, 2**63 + 1536, id="uint64-corners-round"),
+        ],
+    )
+    @pytest.mark.parametrize("batched", [False, True])
+    def test_center_of_large_integer_box(
+        self, dtype: type[np.number], lower: int, upper: int, center: float, batched: bool
+    ) -> None:
+        """The center is the float nearest to the exact midpoint although a corner or the extent is not exact."""
+        box = np.array([lower, lower, upper, upper], dtype=dtype)
+        boxes = box[None, :] if batched else box
+
+        state = xyxy_to_xcycsr(boxes)
+
+        np.testing.assert_array_equal(state.reshape(-1, 4)[0, :2], [float(center), float(center)])
+
     def test_xyxy_to_xcycsr_zero_height(self) -> None:
         """A zero-height box yields a finite xcycsr (no NaN/Inf) with scale=0."""
         xyxy = np.array([0.0, 0.0, 10.0, 0.0])

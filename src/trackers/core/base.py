@@ -693,8 +693,10 @@ class BaseTracker(ABC):
 
         Args:
             detections: Current frame detections with xyxy, confidence, class_id.
-            frame: Current video frame in BGR format (H, W, 3), or ``None``.
-                Used by trackers with camera motion compensation (e.g. BoTSORT).
+            frame: Current video frame of shape ``(H, W, 3)``, or ``None``. Use
+                BGR, except for a ``McByteTracker`` created with a mask manager,
+                which needs RGB. Used by trackers with camera motion compensation
+                (e.g. BoTSORT) and by the McByte mask pipeline.
             timestamp: Absolute time of the current frame in seconds, or
                 ``None`` for fixed-rate mode (``frame_step = 1.0`` per call).
                 Must be non-negative. When provided, elapsed seconds are

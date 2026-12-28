@@ -408,9 +408,18 @@ def test_xywh_integer_extents_do_not_wrap(overlap: Callable, inner_first: float)
 
 
 @pytest.mark.parametrize("overlap", [pytest.param(box_iou, id="iou"), pytest.param(box_ioa, id="ioa")])
-def test_xywh_preserves_wide_integer_endpoint_addition(overlap: Callable) -> None:
-    """Compute an int64 endpoint before conversion rounds its origin."""
-    # Casting x to float64 first would round it down and collapse this box.
-    x = 2**53 + 1
-    boxes = np.array([[x, 0, 1, 1]], dtype=np.int64)
+@pytest.mark.parametrize(
+    ("dtype", "origin", "size"),
+    [
+        # Casting the origin to float64 first would round it down and collapse this box.
+        pytest.param(np.int64, 2**53 + 1, 1, id="int64-origin-rounds"),
+        pytest.param(np.int64, 2**63 - 4096, 8192, id="int64-endpoint-wraps"),
+        pytest.param(np.uint64, 2**64 - 4096, 8192, id="uint64-endpoint-wraps"),
+    ],
+)
+def test_xywh_preserves_wide_integer_endpoint_addition(
+    overlap: Callable, dtype: type[np.integer], origin: int, size: int
+) -> None:
+    """Compute 64-bit integer endpoints exactly, also when they exceed the dtype."""
+    boxes = np.array([[origin, origin, size, size]], dtype=dtype)
     np.testing.assert_array_equal(overlap(boxes, boxes, box_format="xywh"), [[1.0]])

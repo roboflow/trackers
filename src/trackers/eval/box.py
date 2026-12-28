@@ -28,12 +28,16 @@ def _xywh_to_xyxy(boxes: np.ndarray) -> np.ndarray:
     Returns:
         Array of shape `(N, 4)` in xyxy format `(x0, y0, x1, y1)`.
     """
-    # Widen narrow coordinates before addition, but keep wide integers exact
-    # until the endpoints are computed (float64 cannot represent every int64).
-    dtype = np.float64 if boxes.dtype.itemsize < 8 else boxes.dtype
-    boxes = boxes.astype(dtype, copy=True)
-    boxes[:, 2] = boxes[:, 0] + boxes[:, 2]
-    boxes[:, 3] = boxes[:, 1] + boxes[:, 3]
+    if boxes.dtype.kind in "iu" and boxes.dtype.itemsize >= 8:
+        # Add 64-bit integers as Python integers: float64 cannot represent every
+        # origin, and an endpoint can exceed the input dtype.
+        endpoints = np.add(boxes[:, :2], boxes[:, 2:4], dtype=object)
+        boxes = boxes.astype(np.float64)
+    else:
+        # Widen narrow coordinates before addition.
+        boxes = boxes.astype(np.float64 if boxes.dtype.itemsize < 8 else boxes.dtype, copy=True)
+        endpoints = boxes[:, :2] + boxes[:, 2:4]
+    boxes[:, 2:4] = endpoints
     return boxes
 
 

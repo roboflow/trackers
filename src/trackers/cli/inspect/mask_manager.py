@@ -504,6 +504,10 @@ def read_gt_tracklets(
 
     Expected line format:
     ``frame_no,tracklet_id,left,top,width,height,...``.
+
+    Raises:
+        ValueError: If a line has fewer than 6 columns or a value that is not a number, or if the box of a selected
+            tracklet is not finite.
     """
     tracklets_by_frame: dict[int, list[TrackletSnapshot]] = defaultdict(list)
 
@@ -528,15 +532,22 @@ def read_gt_tracklets(
             width = float(values[4])
             height = float(values[5])
 
-            xyxy = np.array(
-                [
-                    left,
-                    top,
-                    left + width,
-                    top + height,
-                ],
-                dtype=np.float32,
-            )
+            # Finite values can still overflow in the sum or in float32, so check the final corners.
+            with np.errstate(over="ignore"):
+                xyxy = np.array(
+                    [
+                        left,
+                        top,
+                        left + width,
+                        top + height,
+                    ],
+                    dtype=np.float32,
+                )
+            if not np.isfinite(xyxy).all():
+                raise ValueError(
+                    f"Invalid box with non-finite coordinates in {gt_file}, frame {frame_number}, "
+                    f"tracklet {tracklet_id}: {','.join(values[2:6])}"
+                )
 
             tracklets_by_frame[frame_number].append(
                 TrackletSnapshot(
