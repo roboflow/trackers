@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import csv
 import functools
+import math
 import operator
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TextIO
@@ -161,12 +163,47 @@ class _MOTSequenceData:
     tracker_id_mapping: dict[int, int]
 
 
+def _check_ids_and_classes(frames: Iterable[int], arrays: list[NDArray[np.float64]], path: Path) -> None:
+    """Check that every MOT id and class can be cast to an integer, with one NumPy check for the whole file.
+
+    Args:
+        frames: Frame numbers, in the order of `arrays`.
+        arrays: Parsed rows of each frame.
+        path: Path to the MOT file, for the error message.
+
+    Raises:
+        ValueError: If a value is not finite or does not fit `np.intp`, where the cast would
+            return an arbitrary integer. Names the first such frame.
+    """
+    # `-low` is max + 1: unlike max itself, it is exact as a float on 64-bit platforms.
+    low = float(np.iinfo(np.intp).min)
+
+    def castable(values: NDArray[np.float64]) -> NDArray[np.bool_]:
+        truncated = np.trunc(values)
+        return (truncated >= low) & (truncated < -low)
+
+    # `1:8:6` selects the id column and, if present, the class column (1 and 7).
+    if not arrays or castable(np.concatenate([data[:, 1:8:6] for data in arrays], axis=None)).all():
+        return
+
+    for frame, data in zip(frames, arrays):
+        for field, values in zip(("id", "class"), data[:, 1:8:6].T):
+            bad_values = values[~castable(values)]
+            if bad_values.size:
+                raise ValueError(
+                    f"Invalid {field} in {path}, frame {frame}: {bad_values[0]}, "
+                    "expected a finite number within the integer range"
+                ) from None  # hides a conversion error in a later frame
+
+
 def load_mot_file(path: str | Path) -> dict[int, _MOTFrameData]:
     """Load a MOT Challenge format file.
 
     Parse a text file in the standard MOT format where each line represents
     one detection with comma-separated values:
     `<frame>, <id>, <bb_left>, <bb_top>, <bb_width>, <bb_height>, <conf>, ...`
+
+    Values are parsed as 64-bit floats, so ids and classes beyond ±2**53 may be rounded.
 
     Args:
         path: Path to the MOT format text file.
@@ -177,7 +214,8 @@ def load_mot_file(path: str | Path) -> dict[int, _MOTFrameData]:
 
     Raises:
         FileNotFoundError: If the file does not exist.
-        ValueError: If the file is empty or has invalid format.
+        ValueError: If the file is empty or has invalid format, if a frame, id or class is not
+            finite, or if an id or class does not fit the integer range.
 
     Examples:
         >>> from trackers import load_mot_file  # doctest: +SKIP
@@ -228,9 +266,13 @@ def load_mot_file(path: str | Path) -> dict[int, _MOTFrameData]:
                 )
 
             try:
-                frame = int(float(row[0]))
+                frame_value = float(row[0])
             except ValueError as e:
                 raise ValueError(f"Invalid frame number in {path}: {row[0]}") from e
+            if not math.isfinite(frame_value):
+                raise ValueError(f"Invalid frame number in {path}: {row[0]}, expected a finite number")
+            # Truncated like TrackEval's `int(float(row[time_col]))`, so both read the same frames.
+            frame = int(frame_value)
 
             if frame not in frame_data:
                 frame_data[frame] = []
@@ -239,13 +281,20 @@ def load_mot_file(path: str | Path) -> dict[int, _MOTFrameData]:
     if not frame_data:
         raise ValueError(f"No valid data found in MOT file: {path}")
 
-    result: dict[int, _MOTFrameData] = {}
+    arrays: list[NDArray[np.float64]] = []
     for frame, rows in frame_data.items():
         try:
-            data = np.array(rows, dtype=np.float64)
+            arrays.append(np.array(rows, dtype=np.float64))
         except ValueError as e:
+            # An invalid id or class in an earlier frame is reported first.
+            _check_ids_and_classes(frame_data, arrays, path)
             raise ValueError(f"Cannot convert data to float in {path}, frame {frame}") from e
+        rows.clear()  # the text is no longer needed
 
+    _check_ids_and_classes(frame_data, arrays, path)
+
+    result: dict[int, _MOTFrameData] = {}
+    for frame, data in zip(frame_data, arrays):
         ids = data[:, 1].astype(np.intp)
         boxes = data[:, 2:6]
         confidences = data[:, 6] if data.shape[1] > 6 else np.ones(len(data))

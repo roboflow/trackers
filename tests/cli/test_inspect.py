@@ -15,6 +15,7 @@ from __future__ import annotations
 import inspect
 import re
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
@@ -35,12 +36,14 @@ from trackers.cli.inspect._common import (
     tracklet_boxes,
     validate_and_clip_xyxy_box,
 )
+from trackers.cli.inspect.cutie import parse_add_mask_event
 from trackers.cli.inspect.mask_manager import (
     _GT_ONLY_OPTIONS,
     _MANUAL_ONLY_OPTIONS,
     MaskManagerMode,
     _raise_for_mode_option_conflict,
     mask_manager_inspection,
+    parse_add_tracklet_event,
 )
 from trackers.core.masks.base import MaskOutput, TrackletSnapshot
 
@@ -239,6 +242,21 @@ class TestInspectCommonHelpers:
         with pytest.raises(ValueError, match="exactly 4 comma-separated numbers"):
             parse_xyxy_box(box)
 
+    @pytest.mark.parametrize(
+        "parse_event",
+        [
+            pytest.param(parse_add_mask_event, id="cutie"),
+            pytest.param(parse_add_tracklet_event, id="mask-manager"),
+        ],
+    )
+    @pytest.mark.parametrize("coordinate", ["nan", "inf", "-inf"])
+    def test_scheduled_add_rejects_non_finite_coordinates(
+        self, parse_event: Callable[[str], object], coordinate: str
+    ) -> None:
+        """Reject a non-finite scheduled box while parsing the event."""
+        with pytest.raises(ValueError, match=r"frame\.png.*non-finite coordinates"):
+            parse_event(f"frame.png:{coordinate},0,10,10")
+
     def test_require_torch_names_the_mask_extra(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """A torch-free install is told which extra to install, not that an import failed.
 
@@ -349,6 +367,24 @@ class TestInspectBoxAndMaskHelpers:
         """A box that has no area left after clipping is rejected."""
         with pytest.raises(ValueError, match="outside image after clipping"):
             validate_and_clip_xyxy_box(box, (10, 20))
+
+    @pytest.mark.parametrize(
+        "box",
+        [
+            pytest.param((float("nan"), 0.0, 10.0, 10.0), id="nan-x1"),
+            pytest.param((0.0, 0.0, 10.0, float("nan")), id="nan-y2"),
+            pytest.param((0.0, 0.0, float("inf"), 10.0), id="inf-x2"),
+            pytest.param((float("-inf"), 0.0, 10.0, 10.0), id="negative-inf-x1"),
+        ],
+    )
+    def test_validate_and_clip_xyxy_box_rejects_non_finite_coordinates(self, box: tuple) -> None:
+        """A NaN or infinite coordinate is rejected instead of leaking into the returned box.
+
+        Every comparison with ``NaN`` is false, so a ``NaN`` coordinate used to pass both size checks and come back in
+        the clipped box.
+        """
+        with pytest.raises(ValueError, match="non-finite coordinates"):
+            validate_and_clip_xyxy_box(box, (100, 100))
 
     def test_get_mask_tracklet_ids_in_order_follows_the_mask_rows(self) -> None:
         """IDs are ordered by their mask row, not by their value or insertion order."""
