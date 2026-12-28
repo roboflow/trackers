@@ -14,6 +14,8 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 
 ## [Unreleased]
 
+- _Fixed:_ **`OCSORTTracker` counts leading empty frames toward startup grace.** Tracks first matched after startup grace need `minimum_consecutive_frames` consecutive matches before receiving an ID. A track confirmed during startup grace keeps its ID visible as long as it continues matching ([#702](https://github.com/roboflow/trackers/pull/702)).
+
 - _Fixed:_ **`tracked_objects` repairs crossed and coincident predicted box edges** — with `XYXYStateEstimator` (the SORT and ByteTrack default) or `XCYCWHStateEstimator`, a shrinking box can develop crossed edges when its object is lost. Each affected axis is returned near its predicted centre with a target size of 0.001 px. When float32 rounding would collapse the axis, the returned edges are one representable step apart. The filter state and `update()` output are unchanged ([#701](https://github.com/roboflow/trackers/pull/701)).
 
 - _Fixed:_ **IoU and IoA preserve narrow `xywh` box endpoints** — widen coordinates before adding widths and heights to avoid premature rounding and integer wraparound ([#700](https://github.com/roboflow/trackers/pull/700)).
