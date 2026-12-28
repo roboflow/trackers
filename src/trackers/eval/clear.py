@@ -17,6 +17,7 @@ from typing import Any
 import numpy as np
 from scipy.optimize import linear_sum_assignment
 
+from trackers.eval._validation import validate_metric_inputs
 from trackers.eval.constants import EPS, is_zero_based_contiguous
 
 
@@ -70,6 +71,10 @@ def compute_clear_metrics(
         - `MOTP_sum`: Raw MOTP sum for aggregation as `float`.
         - `CLR_Frames`: Number of frames as `int`.
 
+    Raises:
+        ValueError: If frame counts differ or a similarity matrix does not
+            match the number of ground truth and tracker IDs in its frame.
+
     Examples:
         >>> import numpy as np
         >>> from trackers.eval import compute_clear_metrics
@@ -100,6 +105,8 @@ def compute_clear_metrics(
         >>> result["MT"]
         2
     """
+    validate_metric_inputs(gt_ids, tracker_ids, similarity_scores)
+
     # Count total detections
     num_gt_dets = sum(len(ids) for ids in gt_ids)
     num_tracker_dets = sum(len(ids) for ids in tracker_ids)

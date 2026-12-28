@@ -17,6 +17,7 @@ from typing import Any
 import numpy as np
 from scipy.optimize import linear_sum_assignment
 
+from trackers.eval._validation import validate_metric_inputs
 from trackers.eval.constants import is_zero_based_contiguous
 
 
@@ -54,6 +55,10 @@ def compute_identity_metrics(
             - IDFN: ID False Negatives
             - IDFP: ID False Positives
 
+    Raises:
+        ValueError: If frame counts differ or a similarity matrix does not
+            match the number of ground truth and tracker IDs in its frame.
+
     Examples:
         >>> import numpy as np
         >>> from trackers.eval.identity import compute_identity_metrics
@@ -81,6 +86,8 @@ def compute_identity_metrics(
         >>> result["IDTP"]
         5
     """
+    validate_metric_inputs(gt_ids, tracker_ids, similarity_scores)
+
     # Count total detections
     num_gt_dets = sum(len(ids) for ids in gt_ids)
     num_tracker_dets = sum(len(ids) for ids in tracker_ids)

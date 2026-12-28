@@ -571,8 +571,8 @@ def _discover_sequences(
     """
     detections_dir = Path(detections_dir)
     if seqmap is not None:
-        lines = _read_seqmap_text(Path(seqmap)).splitlines()
-        return [ln.strip() for ln in lines if ln.strip() and not ln.startswith("#") and ln.strip().lower() != "name"]
+        lines = (line.strip() for line in _read_seqmap_text(Path(seqmap)).splitlines())
+        return [line for line in lines if line and not line.startswith("#") and line.lower() != "name"]
     return sorted(p.stem for p in detections_dir.glob("*.txt") if not p.name.startswith("."))
 
 
