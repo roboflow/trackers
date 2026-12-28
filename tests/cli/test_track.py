@@ -42,6 +42,7 @@ from trackers.cli.track import (
 )
 from trackers.core.base import BaseTracker
 from trackers.core.botsort.tracker import BoTSORTTracker
+from trackers.io._image import _write_image
 from trackers.reid.config import ReIDConfig
 from trackers.utils.cmc import CMC
 
@@ -746,7 +747,7 @@ class TestTrackCommandFrameChannelOrder:
         frame_dir.mkdir()
         red_bgr = np.full((32, 32, 3), (0, 0, 255), dtype=np.uint8)
         for index in (1, 2):
-            assert cv2.imwrite(str(frame_dir / f"{index}.png"), red_bgr)
+            assert _write_image(frame_dir / f"{index}.png", red_bgr)
         detection_file = tmp_path / "dets.txt"
         detection_file.write_text("1,-1,4,4,8,8,0.9,-1,-1,-1\n2,-1,4,4,8,8,0.9,-1,-1,-1\n")
 
@@ -786,7 +787,7 @@ class TestTrackCommandFrameChannelOrder:
         frame_bgr = np.full((32, 32, 3), (0, 0, 255), dtype=np.uint8)
         frame_bgr[:, 16:] = (255, 0, 0)
         for index in range(1, 5):
-            assert cv2.imwrite(str(frame_dir / f"{index}.png"), frame_bgr)
+            assert _write_image(frame_dir / f"{index}.png", frame_bgr)
         detection_file = tmp_path / "dets.txt"
         detection_file.write_text(
             "".join(f"{index},-1,4,4,8,8,0.9,-1,-1,-1\n" for index in range(1, 5)),
