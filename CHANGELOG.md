@@ -14,6 +14,8 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 
 ## [Unreleased]
 
+- _Fixed:_ **`tracked_objects` repairs crossed and coincident predicted box edges** — with `XYXYStateEstimator` (the SORT and ByteTrack default) or `XCYCWHStateEstimator`, a shrinking box can develop crossed edges when its object is lost. Each affected axis is returned near its predicted centre with a target size of 0.001 px. When float32 rounding would collapse the axis, the returned edges are one representable step apart. The filter state and `update()` output are unchanged ([#701](https://github.com/roboflow/trackers/pull/701)).
+
 - _Fixed:_ **IoU and IoA preserve narrow `xywh` box endpoints** — widen coordinates before adding widths and heights to avoid premature rounding and integer wraparound ([#700](https://github.com/roboflow/trackers/pull/700)).
 
 - _Fixed:_ **CLEAR, HOTA, and Identity reject misaligned metric inputs** — direct metric calls raise `ValueError` when frame counts differ or a similarity matrix does not match the ground-truth and tracker ID counts for its frame. For a missed frame, pass an empty tracker ID array and a similarity matrix with zero columns ([#699](https://github.com/roboflow/trackers/pull/699)).

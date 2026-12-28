@@ -29,6 +29,7 @@ from trackers.core.bytetrack.tracker import ByteTrackTracker
 from trackers.core.ocsort.tracker import OCSORTTracker
 from trackers.core.sort.tracker import SORTTracker
 from trackers.utils.iou import BaseIoU, CIoU, DIoU, GIoU
+from trackers.utils.state_representations import XCYCWHStateEstimator, XYXYStateEstimator
 
 from .shared_ids import ALL_TRACKER_IDS, IOU_TRACKER_IDS
 
@@ -870,6 +871,125 @@ def test_tracked_objects_expires_after_buffer(tracker_id: str) -> None:
         tracker.update(sv.Detections.empty())
 
     assert len(tracker.tracked_objects) == 0, "track must expire after buffer exceeded"
+
+
+def _behind_pillar(frame: int) -> sv.Detections:
+    """A person walking right behind a pillar that starts at x=600, 7 px per frame."""
+    x1, x2 = 200.0 + 7 * frame, 270.0 + 7 * frame
+    if x1 >= 592.0:
+        return sv.Detections.empty()
+    # The pillar hides the leading edge first, so the visible box shrinks before it disappears.
+    return _detection((x1, 250.0, 600.0 if x1 < 600.0 < x2 else x2, 430.0))
+
+
+@pytest.mark.parametrize(
+    ("tracker_id", "kwargs"),
+    [
+        *[pytest.param(tracker_id, {}, id=tracker_id) for tracker_id in ALL_TRACKER_IDS],
+        pytest.param("sort", {"state_estimator_class": XCYCWHStateEstimator}, id="sort-xcycwh"),
+        pytest.param("ocsort", {"state_estimator_class": XYXYStateEstimator}, id="ocsort-xyxy"),
+    ],
+)
+def test_tracked_objects_boxes_stay_valid_behind_pillar(tracker_id: str, kwargs: dict[str, object]) -> None:
+    """A box that was shrinking when its object disappeared behind a pillar is never returned inverted."""
+    tracker = _instantiate(tracker_id, **kwargs)
+    exposed_while_hidden = 0
+
+    for frame in range(75):
+        detections = _behind_pillar(frame)
+        tracker.update(detections)
+
+        boxes = tracker.tracked_objects.xyxy
+        assert np.all(boxes[:, 2:] > boxes[:, :2]), f"frame {frame}: inverted box {boxes}"
+        if not len(detections):
+            exposed_while_hidden += len(boxes)
+
+    assert exposed_while_hidden, "the hidden track was never exposed, so nothing was checked"
+
+
+@pytest.mark.parametrize("tracker_id", ["sort", "bytetrack"])
+def test_reading_tracked_objects_does_not_change_tracking(tracker_id: str) -> None:
+    """Reading the property changes neither the filter state nor later update() results."""
+    read, unread = _instantiate(tracker_id), _instantiate(tracker_id)
+    came_back = [_detection((540.0, 250.0, 600.0, 430.0))] * 5
+    crossed_frames = 0
+
+    for detections in [_behind_pillar(frame) for frame in range(65)] + came_back:
+        result, expected = read.update(detections), unread.update(detections)
+        _ = read.tracked_objects
+
+        np.testing.assert_array_equal(result.xyxy, expected.xyxy)
+        np.testing.assert_array_equal(result.tracker_id, expected.tracker_id)
+        assert len(read.tracks) == len(unread.tracks)
+        for track, other in zip(read.tracks, unread.tracks):
+            np.testing.assert_array_equal(track.state_estimator.kf.state, other.state_estimator.kf.state)
+        crossed_frames += any(track.get_state_bbox()[2] < track.get_state_bbox()[0] for track in read.tracks)
+
+    assert crossed_frames, "no filter state ever crossed, so nothing was checked"
+
+
+@pytest.mark.parametrize(
+    ("origin", "expected_size"),
+    [
+        pytest.param(300.0, 2**-10, id="normal-coordinate"),
+        pytest.param(2000.0, 2**-10, id="hd-coordinate"),
+        pytest.param(8000.0, 2**-10, id="8k-coordinate"),
+        pytest.param(40000.0, 2**-8, id="positive-rounding-collapse"),
+        pytest.param(-40000.0, 2**-8, id="negative-rounding-collapse"),
+        pytest.param(float(np.finfo(np.float32).max), float(2**104), id="positive-float32-limit"),
+        pytest.param(-float(np.finfo(np.float32).max), float(2**104), id="negative-float32-limit"),
+    ],
+)
+def test_tracked_objects_uncrosses_only_crossed_box(origin: float, expected_size: float) -> None:
+    """Return the rounded target span or one float32 step and preserve other boxes."""
+    tracker = SORTTracker(minimum_consecutive_frames=1)
+    detections = _detections([(10.3, 20.7, 50.1, 90.9), (200.0, 200.0, 300.0, 300.0)])
+    tracker.update(detections)
+    tracker.update(detections)
+    normal, crossed = tracker.tracks
+    crossed.state_estimator.kf.state[:4, 0] = [origin + 10.0, origin + 40.0, origin - 10.0, origin + 30.0]
+
+    with np.errstate(over="raise"):
+        boxes = tracker.tracked_objects.xyxy
+
+    np.testing.assert_array_equal(boxes[0], normal.get_state_bbox().astype(np.float32))
+    assert boxes.dtype == np.float32
+    repaired = boxes[1].astype(np.float64)
+    np.testing.assert_allclose((repaired[:2] + repaired[2:]) / 2, [origin, origin + 35.0], atol=0.01)
+    np.testing.assert_array_equal(repaired[2:] - repaired[:2], [expected_size, expected_size])
+
+
+@pytest.mark.parametrize(
+    ("state", "repaired_axis", "centre"),
+    [
+        pytest.param((40010.0, 20.0, 39990.0, 30.0), 0, 40000.0, id="crossed-x"),
+        pytest.param((20.0, -39990.0, 30.0, -40010.0), 1, -40000.0, id="crossed-y"),
+        pytest.param((40000.0, 20.0, 40000.0, 30.0), 0, 40000.0, id="coincident-x"),
+        pytest.param((2.1e38, 20.0, 2.0e38, 30.0), 0, 2.05e38, id="large-finite-crossed-x"),
+        pytest.param((2.0e38, 30.0, 2.1e38, 20.0), 1, 25.0, id="large-finite-ordered-x"),
+    ],
+)
+def test_tracked_objects_preserves_ordered_axis_during_repair(
+    state: tuple[float, float, float, float], repaired_axis: int, centre: float
+) -> None:
+    """Repair one finite axis without changing the other axis or overflowing."""
+    tracker = SORTTracker(minimum_consecutive_frames=1)
+    detection = _detection((10.0, 20.0, 60.0, 90.0))
+    tracker.update(detection)
+    tracker.update(detection)
+    (track,) = tracker.tracks
+    track.state_estimator.kf.state[:4, 0] = state
+
+    with np.errstate(over="raise"):
+        (box,) = tracker.tracked_objects.xyxy
+
+    ordered_axis = 1 - repaired_axis
+    ordered_edges = [ordered_axis, ordered_axis + 2]
+    np.testing.assert_array_equal(box[ordered_edges], np.asarray(state, dtype=np.float32)[ordered_edges])
+    lower, upper = box[repaired_axis::2]
+    assert np.isfinite([lower, upper]).all()
+    assert lower < upper
+    np.testing.assert_allclose((float(lower) + float(upper)) / 2.0, centre, rtol=1e-7)
 
 
 # ==========================================================================
