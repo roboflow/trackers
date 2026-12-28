@@ -14,6 +14,8 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 
 ## [Unreleased]
 
+- _Fixed:_ **`Tuner` skips indented comment lines in a `seqmap`** — a line such as `  # note` was kept as a sequence name, so the constructor looked for files for a sequence named `# note`. The tuner now strips each line before checking for `#` ([#691](https://github.com/roboflow/trackers/pull/691)).
+
 - _Fixed:_ **Inspect rejects non-finite box coordinates** before SAM prediction and reports invalid scheduled Cutie and MaskManager boxes before processing frames ([#685](https://github.com/roboflow/trackers/pull/685)).
 
 - _Fixed:_ **MOT loaders reject non-finite frames and non-finite or out-of-range ids and classes** — `load_mot_file` (used by `trackers eval` and `trackers tune`) raised `OverflowError` for an infinite frame number, and cast `nan`, `inf` or out-of-range ids and classes to an arbitrary integer with only a `RuntimeWarning`, so the bad rows were scored under a wrong id. It now raises `ValueError` naming the file and the bad field, and the frame for a bad id or class. The detection-file reader used by `trackers benchmark mcbyte` and `trackers inspect mcbyte` reports a non-finite frame number as an unparsable line. Fractional values are still truncated, as TrackEval reads them ([#680](https://github.com/roboflow/trackers/pull/680)).
