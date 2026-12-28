@@ -98,15 +98,24 @@ def xyxy_to_xcycsr(xyxy: np.ndarray) -> np.ndarray:
                [ 10.        ,   5.        , 200.        ,   1.9999998 ],
                [  5.        ,  10.        , 200.        ,   0.49999998]])
     """
-    # Widen before arithmetic: casting the result cannot recover an overflowed area.
+    # Widen before area multiplication. Large 64-bit coordinates also need
+    # exact subtraction before float64 rounding can collapse adjacent corners.
+    integer_extents = None
     if xyxy.dtype.type is np.float16:
         xyxy = xyxy.astype(np.float32)
     elif np.issubdtype(xyxy.dtype, np.integer):
+        if xyxy.dtype.itemsize == 8 and (np.any(xyxy > 2**53) or (xyxy.dtype.kind == "i" and np.any(xyxy < -(2**53)))):
+            integer_extents = np.subtract(xyxy[..., 2:4], xyxy[..., :2], dtype=object).astype(np.float64)
         xyxy = xyxy.astype(np.float64)
 
+    if integer_extents is None:
+        w = xyxy[..., 2] - xyxy[..., 0]
+        h = xyxy[..., 3] - xyxy[..., 1]
+    else:
+        w = integer_extents[..., 0]
+        h = integer_extents[..., 1]
+
     if xyxy.ndim == 1:
-        w = xyxy[2] - xyxy[0]
-        h = xyxy[3] - xyxy[1]
         return np.array(
             [
                 xyxy[0] + w * 0.5,
@@ -117,8 +126,6 @@ def xyxy_to_xcycsr(xyxy: np.ndarray) -> np.ndarray:
         )
 
     # Batch path — pre-allocated array avoids np.stack overhead
-    w = xyxy[:, 2] - xyxy[:, 0]
-    h = xyxy[:, 3] - xyxy[:, 1]
     result = np.empty((xyxy.shape[0], 4), dtype=np.float64)
     result[:, 0] = xyxy[:, 0] + w * 0.5
     result[:, 1] = xyxy[:, 1] + h * 0.5
