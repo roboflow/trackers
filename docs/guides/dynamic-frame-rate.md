@@ -120,7 +120,7 @@ Call **`tracker.reset()`** when you switch videos so the last timestamp does not
 
 **OC-SORT:** ORU still steps in frame units, not wall-clock gaps.
 
-**McByte:** the optional mask pipeline (`enable_mask_manager=True`) still propagates one step per `update()` call; timestamps scale Kalman prediction and lost-track pruning, not mask propagation.
+**McByte:** the optional mask pipeline (`enable_mask_manager=True`) propagates at most one step per `update()` call, and only when a frame is passed; timestamps scale Kalman prediction and lost-track pruning, not mask propagation. A repeated `timestamp` does not advance the masks: association reuses the previous mask output.
 
 ---
 

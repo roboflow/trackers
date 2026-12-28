@@ -21,7 +21,7 @@ Run the full `pre-commit` suite — never a single linter on its own. It wraps r
 Occasionally needed:
 
 ```bash
-uv run pytest -m integration -v   # integration tests; downloads benchmark data
+uv sync --frozen --group dev --extra tune --extra reid && uv run pytest -m integration -v   # integration tests; downloads benchmark data
 uv build                          # build package
 uv sync --frozen --group dev --group docs --extra tune && uv run mkdocs build --verbose  # build docs
 ```

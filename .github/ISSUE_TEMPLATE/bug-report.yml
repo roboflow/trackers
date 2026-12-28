@@ -14,7 +14,7 @@ body:
   - type: textarea
     attributes:
       label: Bug
-      description: What did you expect, and what happened instead? Paste the full traceback if there is one.
+      description: What did you expect, and what happened instead? Paste the full traceback if there is one. Remove API keys and other secrets before posting.
       placeholder: |
         **Expected behavior:**
 
@@ -27,7 +27,7 @@ body:
   - type: textarea
     attributes:
       label: Minimal Reproducible Example
-      description: The shortest Python code or `trackers` CLI command that shows the bug ([guide](https://stackoverflow.com/help/minimal-reproducible-example)). Hand-written boxes for a few frames are better than a video and a model. For a documentation error, link the page.
+      description: The shortest Python code or `trackers` CLI command that shows the bug ([guide](https://stackoverflow.com/help/minimal-reproducible-example)). Hand-written boxes for a few frames are better than a video and a model. For a documentation error, link the page. Remove API keys and other secrets from code and commands.
       placeholder: |
         ```python
         import numpy as np

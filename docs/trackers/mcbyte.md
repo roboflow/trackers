@@ -94,7 +94,7 @@ Mask evidence is applied only to genuinely uncertain pairs — those that are *a
 
     The original ByteTrack/BoT-SORT/McByte formulate association over a **cost** matrix and subtract the mask evidence (`costs[i,j] -= mf`). Trackers uses a **similarity** matrix instead, so the equivalent update is an **increase**: `similarities[i,j] += mf`.
 
-**Mask lifecycle.** With mask management enabled, masks for frame `t` are prepared *before* association on frame `t`, using the tracker state from frame `t-1`: `MaskManager` initializes masks for newly created tracklets with SAM and propagates existing masks forward with Cutie. Temporarily lost (but still alive) tracklets keep their masks; masks are only dropped once a tracklet is pruned. This means a frame is required both for CMC and for mask updates — when no frame is passed to `update()`, both are skipped and McByte behaves as pure clear-match-locking IoU association.
+**Mask lifecycle.** With mask management enabled, masks for frame `t` are prepared *before* association on frame `t`, using the tracker state from frame `t-1`: `MaskManager` initializes masks for newly created tracklets with SAM and propagates existing masks forward with Cutie. Temporarily lost (but still alive) tracklets keep their masks; masks are only dropped once a tracklet is pruned. This means a frame is required both for CMC and for mask updates — when no frame is passed to `update()`, both are skipped and McByte behaves as pure clear-match-locking IoU association. A repeated `timestamp` is the exception for masks: the mask step is skipped and the previous mask output is reused, even without a frame.
 
 **Track lifecycle.** New tracks are created from unmatched high-confidence detections and confirmed after `minimum_consecutive_frames` consecutive matches. Unmatched unconfirmed tracks are removed; confirmed tracks unmatched for more than `lost_track_buffer` frames are deleted.
 
@@ -212,7 +212,7 @@ tracker = McByteTracker(
 
 !!! warning "A frame is required for masks to propagate"
 
-    Masks (and CMC) update only when a frame is supplied, so keep passing `frame=frame_rgb` to `update()`. When `update()` is called without a frame, McByte silently falls back to pure clear-match-locking IoU association.
+    Masks (and CMC) update only when a frame is supplied, so keep passing `frame=frame_rgb` to `update()`. When `update()` is called without a frame, McByte silently falls back to pure clear-match-locking IoU association. The exception is a repeated `timestamp`: that call skips the mask step, with or without a frame, and reuses the previous mask output.
 
 ## Performance and optimization
 
