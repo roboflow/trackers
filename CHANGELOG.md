@@ -12,47 +12,41 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 [Unreleased] may stay unorganised until the release-prep stage, when it is regrouped the same way.
 -->
 
-## [Unreleased]
+## [2.7.2] — 2026-12-28
 
+### Trackers
+
+- **`McByteTracker.update()` expects RGB frames with a mask manager and BGR frames without one** — with a mask manager, pass RGB; code that passes BGR frames, as the 2.7.1 guide showed, needs to convert them. The tracker converts to BGR for camera motion compensation, so `trackers track`, `trackers benchmark mcbyte` and `trackers inspect mcbyte` with masks no longer swap channels there ([#703](https://github.com/roboflow/trackers/pull/703)). `trackers inspect mcbyte` also gives its mask-free mode BGR frames when camera motion compensation is on ([#709](https://github.com/roboflow/trackers/pull/709)).
+- _Fixed:_ **OC-SORT motion directions are correct for narrow and large-integer boxes** — box coordinates are widened before corner sums and displacements are computed, and large integer corners are subtracted before they are rounded. On 2.7.1, the direction could come out as zero for float16 boxes, was wrong for int16 and uint16 boxes whose corner sums exceed the type limit, and lost one-pixel moves between integer boxes above `2**53`; with float16 boxes two tracks could swap IDs ([#704](https://github.com/roboflow/trackers/pull/704), [#713](https://github.com/roboflow/trackers/pull/713), [#716](https://github.com/roboflow/trackers/pull/716)).
+- _Fixed:_ **`OCSORTTracker` counts leading empty frames toward startup grace** — tracks first matched after startup grace need `minimum_consecutive_frames` consecutive matches before receiving an ID. A track confirmed during startup grace now keeps its ID visible as long as it continues matching; before, the ID could drop out for some frames after startup ([#702](https://github.com/roboflow/trackers/pull/702)).
+- _Fixed:_ **`OCSORTTracker` restarts the match streak after a miss with a repeated timestamp** — it could give an ID on the first match after the miss ([#708](https://github.com/roboflow/trackers/pull/708)).
+- _Fixed:_ **`tracked_objects` repairs crossed and coincident predicted box edges** — with `XYXYStateEstimator` (the SORT and ByteTrack default) or `XCYCWHStateEstimator`, a shrinking box can develop crossed edges when its object is lost. Each affected axis is returned near its predicted centre with a target size of 0.001 px. When float32 rounding would collapse the axis, the returned edges are one representable step apart. The filter state and `update()` output are unchanged ([#701](https://github.com/roboflow/trackers/pull/701)).
+- _Fixed:_ **Timestamps work when one frame lasts longer than the lost-track budget** — all six trackers removed every track before association in that case, e.g. with `frame_rate=0.5` and the default `lost_track_buffer=30`, or at any frame rate with `lost_track_buffer=0`, so no ID was kept. Before matching, an active track gets 1.5 nominal frame periods when its configured budget is shorter than one period, so a skipped frame still expires it. With timestamps rounded to milliseconds, one frame and two can still read alike above about 666 FPS, and at 500 FPS on a half-millisecond boundary; at about 1000 FPS and from about 2000 FPS a track seen on every frame can expire. Tracks that have already missed a prediction step keep their configured budget ([#698](https://github.com/roboflow/trackers/pull/698), [#710](https://github.com/roboflow/trackers/pull/710), [#712](https://github.com/roboflow/trackers/pull/712), [#717](https://github.com/roboflow/trackers/pull/717)).
+- _Fixed:_ **Timestamped tracks survive the full lost-track budget** — positive budgets allow for whole-millisecond rounding and floating-point error. Tracks outside that allowance expire before association ([#692](https://github.com/roboflow/trackers/pull/692)).
+
+### Motion & utilities
+
+- _Fixed:_ **GIoU, DIoU and CIoU are correct for narrow and large-coordinate boxes** — on 2.7.1, a float16 600 × 400 box compared with itself gave `nan` GIoU and zero DIoU and CIoU, large integer boxes could get a wrong DIoU or CIoU, and a float32 box scored against the same box in float64 or int64 could score above 1. Coordinates are now widened to one type before areas and distances are computed, and matching corners are subtracted before they are rounded or halved. Scores for ordinary boxes can differ in the last bits ([#696](https://github.com/roboflow/trackers/pull/696), [#710](https://github.com/roboflow/trackers/pull/710), [#713](https://github.com/roboflow/trackers/pull/713), [#716](https://github.com/roboflow/trackers/pull/716)).
+- _Fixed:_ **OC-SORT box conversion avoids area overflow** — `xyxy_to_xcycsr` widens float16 and integer inputs before multiplying width by height ([#695](https://github.com/roboflow/trackers/pull/695)).
+
+### Evaluation
+
+- **Identity metrics are computed faster on sequences with many unique IDs** — the assignment is now solved directly on the match-count matrix instead of on two padded cost matrices. IDF1, IDTP, IDFN and IDFP are unchanged ([#705](https://github.com/roboflow/trackers/pull/705)).
+- _Fixed:_ **IoU and IoA add `xywh` box endpoints without early rounding or integer wraparound** — narrow coordinates are widened before widths and heights are added. Overlaps are still computed in float64, so 64-bit coordinates beyond `2**53` can still round ([#700](https://github.com/roboflow/trackers/pull/700)).
+- _Fixed:_ **CLEAR, HOTA, and Identity reject misaligned metric inputs** — direct metric calls raise `ValueError` when frame counts differ or a similarity matrix does not match the ground-truth and tracker ID counts for its frame. Pass a `(num_gt, num_tracker)` matrix on every frame, also when one side is empty; empty placeholders of shape `(0,)` or `(0, 0)`, accepted before, now raise unless that is the matching shape ([#699](https://github.com/roboflow/trackers/pull/699)).
 - _Fixed:_ **Box overlap scores preserve extreme coordinates** — IoU and IoA keep mixed integer and floating coordinates exact when an input has wide integers, including in object arrays beside non-finite rows. GIoU, DIoU and CIoU handle float64 conversion overflow without changing a neighboring value that can still round to a finite result ([#721](https://github.com/roboflow/trackers/pull/721)).
 
-- _Fixed:_ **`trackers inspect mcbyte` gives each compared mode the channel order it expects** — the mode without a mask manager received RGB frames, so its camera motion compensation read swapped channels; it now receives BGR ([#709](https://github.com/roboflow/trackers/pull/709)).
-
-- _Fixed:_ **Timestamps work when one frame lasts longer than the lost-track budget** — all six trackers removed every track before association in that case, e.g. at 0.5 FPS with the default `lost_track_buffer=30`, so no ID was kept. Before matching, an active track gets 1.5 nominal frame periods when its configured budget is shorter than one period. Tracks that have already missed a prediction step keep their configured budget ([#698](https://github.com/roboflow/trackers/pull/698)).
-
-- _Fixed:_ **`trackers track` passes RGB frames to McByte's mask pipeline** — SAM and Cutie receive RGB with `--tracker.enable_mask_manager true`, and camera motion compensation uses BGR. [#703](https://github.com/roboflow/trackers/pull/703)
-
-- _Fixed:_ **`OCSORTTracker` counts leading empty frames toward startup grace.** Tracks first matched after startup grace need `minimum_consecutive_frames` consecutive matches before receiving an ID. A track confirmed during startup grace keeps its ID visible as long as it continues matching ([#702](https://github.com/roboflow/trackers/pull/702)).
-
-- _Fixed:_ **`tracked_objects` repairs crossed and coincident predicted box edges** — with `XYXYStateEstimator` (the SORT and ByteTrack default) or `XCYCWHStateEstimator`, a shrinking box can develop crossed edges when its object is lost. Each affected axis is returned near its predicted centre with a target size of 0.001 px. When float32 rounding would collapse the axis, the returned edges are one representable step apart. The filter state and `update()` output are unchanged ([#701](https://github.com/roboflow/trackers/pull/701)).
-
-- _Fixed:_ **IoU and IoA preserve narrow `xywh` box endpoints** — widen coordinates before adding widths and heights to avoid premature rounding and integer wraparound ([#700](https://github.com/roboflow/trackers/pull/700)).
-
-- _Fixed:_ **CLEAR, HOTA, and Identity reject misaligned metric inputs** — direct metric calls raise `ValueError` when frame counts differ or a similarity matrix does not match the ground-truth and tracker ID counts for its frame. For a missed frame, pass an empty tracker ID array and a similarity matrix with zero columns ([#699](https://github.com/roboflow/trackers/pull/699)).
-
-- _Fixed:_ **Signed IoU preserves narrow integer boxes at large coordinate offsets** — GIoU, DIoU and CIoU subtract coordinates before rounding large integer differences to floating point ([#696](https://github.com/roboflow/trackers/pull/696)).
-
-- _Fixed:_ **OC-SORT box conversion avoids area overflow** for float16 and integer inputs and preserves narrow boxes at large 64-bit integer coordinates ([#695](https://github.com/roboflow/trackers/pull/695)).
-
-- _Fixed:_ **Timestamped tracks survive the full lost-track budget** — positive budgets allow for whole-millisecond rounding and floating-point error. Tracks outside that allowance expire before association ([#692](https://github.com/roboflow/trackers/pull/692)).
+### Tuning
 
 - _Fixed:_ **`Tuner` skips indented comment lines in a `seqmap`** — a line such as `  # note` was kept as a sequence name, so the constructor looked for files for a sequence named `# note`. The tuner now strips each line before checking for `#` ([#691](https://github.com/roboflow/trackers/pull/691)).
 
-- _Fixed:_ **Inspect rejects non-finite box coordinates** before SAM prediction and reports invalid scheduled Cutie and MaskManager boxes before processing frames ([#685](https://github.com/roboflow/trackers/pull/685)).
+### CLI
 
-- _Fixed:_ **MOT loaders reject non-finite frames and non-finite or out-of-range ids and classes** — `load_mot_file` (used by `trackers eval` and `trackers tune`) raised `OverflowError` for an infinite frame number, and cast `nan`, `inf` or out-of-range ids and classes to an arbitrary integer with only a `RuntimeWarning`, so the bad rows were scored under a wrong id. It now raises `ValueError` naming the file and the bad field, and the frame for a bad id or class. The detection-file reader used by `trackers benchmark mcbyte` and `trackers inspect mcbyte` reports a non-finite frame number as an unparsable line. Fractional values are still truncated, as TrackEval reads them ([#680](https://github.com/roboflow/trackers/pull/680)).
+- _Fixed:_ **Inspect rejects non-finite box coordinates** — `trackers inspect` stops before SAM prediction, and the Cutie and MaskManager commands report a non-finite scheduled box before processing any frame ([#685](https://github.com/roboflow/trackers/pull/685)).
 
-- _Fixed:_ **A zero lost-track budget no longer spans a skipped frame at high frame rates** — with `lost_track_buffer=0` and `timestamp`, above about 500 FPS a track missed for one frame could still match its old ID ([#710](https://github.com/roboflow/trackers/pull/710)).
+### I/O & datasets
 
-- _Fixed:_ **A skipped frame expires a short-budget track on a millisecond clock** — with a lost-track budget shorter than one frame and `timestamp` rounded to milliseconds, a track missed for one frame could still match, also with Unix-epoch timestamps just above 500 FPS. Above about 666 FPS, and at 500 FPS on a half-millisecond boundary, one frame and two can still read alike ([#712](https://github.com/roboflow/trackers/pull/712), [#717](https://github.com/roboflow/trackers/pull/717)).
-
-- _Fixed:_ **Signed IoU keeps center precision for extended and large-integer boxes** — DIoU and CIoU subtract matching corners before rounding `longdouble` and large-integer coordinates ([#710](https://github.com/roboflow/trackers/pull/710)).
-
-- _Fixed:_ **`OCSORTTracker` restarts the match streak after a miss with a repeated timestamp** — it could give an ID on the first match after the miss ([#708](https://github.com/roboflow/trackers/pull/708)).
-
-- _Fixed:_ **DIoU, CIoU and OC-SORT motion directions keep precision for large box coordinates** — matching corners are subtracted before they are halved, so OC-SORT keeps a one-pixel move between integer boxes above `2**53`, and a DIoU or CIoU score no longer changes when another box with large integer coordinates joins the batch. Values for ordinary boxes can differ in the last bits ([#713](https://github.com/roboflow/trackers/pull/713)).
-
-- _Fixed:_ **Signed IoU stays in range for mixed box dtypes, and small center moves survive large size changes** — a float32 box scored against the same box in float64 or an integer type could give a GIoU, DIoU or CIoU above 1. A size change past the exact integer range of the box type (`2**24` px for float32, `2**53` px for float64) could double or drop a one-pixel center move in DIoU, CIoU and OC-SORT motion directions. Values for ordinary boxes can differ in the last bits ([#716](https://github.com/roboflow/trackers/pull/716)).
+- _Fixed:_ **MOT loaders reject non-finite frames and non-finite or out-of-range ids and classes** — `load_mot_file` (used by `trackers eval` and `trackers tune`) raised `OverflowError` for an infinite frame number, and cast `nan`, `inf` or out-of-range ids and classes to an arbitrary integer with only a `RuntimeWarning`, so the bad rows were scored under a wrong id. It now raises `ValueError` naming the file and the bad field, and the frame for a bad id or class. Values are parsed as 64-bit floats, so the range check is not exact beyond `±2**53`. The detection-file reader used by `trackers benchmark mcbyte` and `trackers inspect mcbyte` reports a non-finite frame number as an unparsable line. Fractional values are still truncated, as TrackEval reads them ([#680](https://github.com/roboflow/trackers/pull/680)).
 
 ## [2.7.1] — 2026-11-26
 
@@ -360,4 +354,5 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 [2.6.0]: https://github.com/roboflow/trackers/compare/2.5.0...2.6.0
 [2.6.1]: https://github.com/roboflow/trackers/compare/2.6.0...2.6.1
 [2.7.0]: https://github.com/roboflow/trackers/compare/2.6.1...2.7.0
-[unreleased]: https://github.com/roboflow/trackers/compare/2.7.0...HEAD
+[2.7.1]: https://github.com/roboflow/trackers/compare/2.7.0...2.7.1
+[2.7.2]: https://github.com/roboflow/trackers/compare/2.7.1...2.7.2
