@@ -636,9 +636,10 @@ class BaseTracker(ABC):
         configured budget. Clock slack is added on top, but the total stays below two nominal periods, so with exact
         timestamps one skipped frame expires the track also at high frame rates.
 
-        With timestamps rounded to whole milliseconds, this holds up to about 666 FPS. Above 666 FPS, one frame and two frames can often read the same (2 ms for both at 800 FPS).
-        a skipped frame. At about 1000 FPS and from about 2000 FPS, a rounded gap can also exceed the limit for a track
-        seen on every frame. Pass timestamps with a finer resolution at such rates.
+        With timestamps rounded to whole milliseconds, this holds up to about 666 FPS. Above 666 FPS, one frame and two
+        frames can often read the same (2 ms for both at 800 FPS). a skipped frame. At about 1000 FPS and from about
+        2000 FPS, a rounded gap can also exceed the limit for a track seen on every frame. Pass timestamps with a finer
+        resolution at such rates.
         """
         budget = self._lost_track_time_budget(timing, self.maximum_time_without_update)
         if budget is None:
