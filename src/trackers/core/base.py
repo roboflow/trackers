@@ -634,7 +634,9 @@ class BaseTracker(ABC):
         When the configured budget is shorter than one nominal frame period, a track matched before the current
         prediction gets 1.5 nominal periods to associate. Tracks that have already missed a prediction step keep the
         configured budget. Clock slack is added on top, but the total stays below two nominal periods, so with exact
-        timestamps one skipped frame expires the track also at high frame rates.
+        timestamps one skipped frame expires the track also at high frame rates. Just above 500 FPS the limit can be
+        less than 1.5 periods by up to one float step of the timestamp (0.24 us for Unix time), so that a skipped frame
+        which reads 3 ms expires the track.
 
         With timestamps rounded to whole milliseconds, this holds up to about 666 FPS, with one exception: at 500 FPS,
         frame times that start on a half millisecond can read 3 ms for one frame and for two. Above 666 FPS, one frame
@@ -660,8 +662,11 @@ class BaseTracker(ABC):
         if math.isfinite(2.0 * period_ms) and math.floor(period_ms + 1.0) < math.ceil(2.0 * period_ms - 1.0):
             shortest_two_frames = math.ceil(2.0 * period_ms - 1.0) * _TIMESTAMP_ROUNDING_TOLERANCE_SECONDS
             below_two_frames = shortest_two_frames - _TIMESTAMP_FLOAT_TOLERANCE_SECONDS
-            # Just below 2 ms per period the cap can fall a little under 1.5 periods; keep that minimum.
-            active_limit = max(min(active_limit, below_two_frames), 1.5 * nominal_period)
+            # Just below 2 ms per period the cap can fall a little under 1.5 periods; keep that minimum, but not where
+            # 1.5 periods and two frames differ by less than the timestamps resolve (0.24 us for Unix time).
+            timestamp_resolution = math.ulp(self._last_timestamp or 0.0)
+            minimum_limit = min(1.5 * nominal_period, shortest_two_frames - timestamp_resolution)
+            active_limit = max(min(active_limit, below_two_frames), minimum_limit)
 
         def is_within_budget(tracklet: BaseTracklet) -> bool:
             if relax_active_tracks and tracklet.time_since_update == 1:

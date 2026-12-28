@@ -490,7 +490,13 @@ def test_missed_frame_expires_track_when_budget_is_shorter_than_a_frame(
         for first in range(3)
     ]
     # Two frames last 3.9992 ms here and read 3 ms only when the rounding drifts over a boundary, as at this frame.
-    + [pytest.param(500.1, 0.0, "milliseconds", 1246, id="500.1fps-millisecond-clock-rounding-drift")],
+    + [pytest.param(500.1, 0.0, "milliseconds", 1246, id="500.1fps-millisecond-clock-rounding-drift")]
+    # Two frames read 3 ms here too, and subtracting the Unix timestamps gives less than 1.5 frame periods (2.99994 ms).
+    # Neighbouring floats are twice as far apart from 2038 on.
+    + [
+        pytest.param(500.01, 1_700_000_000.009, "milliseconds", 12495, id="500.01fps-millisecond-unix-clock"),
+        pytest.param(500.01, 2_200_000_000.0, "milliseconds", 12499, id="500.01fps-millisecond-unix-clock-after-2038"),
+    ],
 )
 @pytest.mark.parametrize(
     "tracker_cls, tracklet_cls, extra_kwargs",
@@ -521,6 +527,7 @@ def test_skipped_update_expires_track_with_zero_budget(
     assert 0 not in result.tracker_id
 
 
+@pytest.mark.parametrize("frame_rate", [500.01, 500.1])
 @pytest.mark.parametrize(
     "tracker_cls, tracklet_cls, extra_kwargs",
     TIMESTAMP_AWARE_TRACKERS,
@@ -529,9 +536,9 @@ def test_gap_of_one_and_a_half_frames_keeps_track_just_below_two_ms_per_frame(
     tracker_cls: type[BaseTracker],
     tracklet_cls: type[BaseTracklet],
     extra_kwargs: dict[str, Any],
+    frame_rate: float,
 ) -> None:
-    """The millisecond-clock cap never cuts the limit below 1.5 frame periods."""
-    frame_rate = 500.1
+    """On a clock that resolves the gap, the millisecond-clock cap never cuts the limit below 1.5 frame periods."""
     tracker = _make_timestamp_aware_tracker(
         tracker_cls, tracklet_cls, extra_kwargs, frame_rate=frame_rate, lost_track_buffer=0
     )
