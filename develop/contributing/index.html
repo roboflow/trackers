@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="How to contribute to Roboflow Trackers — branching strategy, running tests, CLA signing, clean room requirements, and docstring conventions.">
+        <meta name="description" content="How to contribute to Roboflow Trackers — development setup, branching strategy, tests, code style, deprecation policy, clean room requirements, and CLA signing.">
       
       
         <meta name="author" content="Roboflow">
@@ -133,7 +133,7 @@
   "@context": "https://schema.org",
   "@type": "TechArticle",
   "headline": "Contributing",
-  "description": "How to contribute to Roboflow Trackers — branching strategy, running tests, CLA signing, clean room requirements, and docstring conventions.",
+  "description": "How to contribute to Roboflow Trackers — development setup, branching strategy, tests, code style, deprecation policy, clean room requirements, and CLA signing.",
   "url": "https://trackers.roboflow.com/latest/contributing/",
   "mainEntityOfPage": {
     "@type": "WebPage",
@@ -160,7 +160,7 @@
       ".md-content p:first-of-type"
     ]
   },
-  "dateModified": "2026-08-24",
+  "dateModified": "2026-12-28",
   "datePublished": "2026-08-10"
 }
 </script>
@@ -201,7 +201,7 @@
 <meta property="og:site_name" content="Roboflow Trackers" />
 <meta property="og:url" content="https://trackers.roboflow.com/latest/contributing/" />
 <meta property="og:title" content="Contributing — Roboflow Trackers" />
-<meta property="og:description" content="How to contribute to Roboflow Trackers — branching strategy, running tests, CLA signing, clean room requirements, and docstring conventions." />
+<meta property="og:description" content="How to contribute to Roboflow Trackers — development setup, branching strategy, tests, code style, deprecation policy, clean room requirements, and CLA signing." />
 <meta property="og:image" content="https://trackers.roboflow.com/assets/logo-trackers-violet.svg" />
 <meta property="og:image:alt" content="Roboflow Trackers logo" />
 
@@ -213,7 +213,7 @@
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:site" content="@roboflow" />
 <meta name="twitter:title" content="Contributing — Roboflow Trackers" />
-<meta name="twitter:description" content="How to contribute to Roboflow Trackers — branching strategy, running tests, CLA signing, clean room requirements, and docstring conventions." />
+<meta name="twitter:description" content="How to contribute to Roboflow Trackers — development setup, branching strategy, tests, code style, deprecation policy, clean room requirements, and CLA signing." />
 <meta name="twitter:image" content="https://trackers.roboflow.com/assets/logo-trackers-violet.svg" />
 
 
@@ -2136,10 +2136,65 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#cla-signing" class="md-nav__link">
+  <a href="#writing-tests" class="md-nav__link">
     <span class="md-ellipsis">
       
-        CLA Signing
+        Writing Tests
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#code-style-and-quality" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Code Style and Quality
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#google-style-docstrings-and-type-hints" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Google-Style Docstrings and Type Hints
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#deprecation-policy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Deprecation Policy
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#documentation-and-changelog" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Documentation and Changelog
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#adding-a-new-tracker" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Adding a New Tracker
       
     </span>
   </a>
@@ -2158,10 +2213,21 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#google-style-docstrings-and-type-hints" class="md-nav__link">
+  <a href="#ai-assisted-contributions" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Google-Style Docstrings and Type Hints
+        AI-Assisted Contributions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cla-signing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CLA Signing
       
     </span>
   </a>
@@ -2344,10 +2410,65 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#cla-signing" class="md-nav__link">
+  <a href="#writing-tests" class="md-nav__link">
     <span class="md-ellipsis">
       
-        CLA Signing
+        Writing Tests
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#code-style-and-quality" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Code Style and Quality
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#google-style-docstrings-and-type-hints" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Google-Style Docstrings and Type Hints
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#deprecation-policy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Deprecation Policy
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#documentation-and-changelog" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Documentation and Changelog
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#adding-a-new-tracker" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Adding a New Tracker
       
     </span>
   </a>
@@ -2366,10 +2487,21 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#google-style-docstrings-and-type-hints" class="md-nav__link">
+  <a href="#ai-assisted-contributions" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Google-Style Docstrings and Type Hints
+        AI-Assisted Contributions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cla-signing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CLA Signing
       
     </span>
   </a>
@@ -2420,47 +2552,67 @@
 
 <h1 id="contributing-to-trackers">Contributing to Trackers</h1>
 <p>Thank you for your interest in contributing to the Trackers library! Your help—whether it’s fixing bugs, improving documentation, or adding new algorithms—is essential to the success of the project. We’re building this library with the goal of making state-of-the-art object tracking accessible under a fully open license.</p>
+<p>Please read and follow our <a href="https://github.com/roboflow/trackers/blob/develop/.github/CODE_OF_CONDUCT.md">Code of Conduct</a>.</p>
 <h2 id="table-of-contents">Table of Contents</h2>
 <ol>
 <li><a href="#how-to-contribute">How to Contribute</a></li>
 <li><a href="#branching-strategy">Branching Strategy</a></li>
 <li><a href="#releasing">Releasing</a></li>
 <li><a href="#running-tests">Running Tests</a></li>
-<li><a href="#cla-signing">CLA Signing</a></li>
-<li><a href="#clean-room-requirements">Clean Room Requirements</a></li>
+<li><a href="#writing-tests">Writing Tests</a></li>
+<li><a href="#code-style-and-quality">Code Style and Quality</a></li>
 <li><a href="#google-style-docstrings-and-type-hints">Google-Style Docstrings and Type Hints</a></li>
+<li><a href="#deprecation-policy">Deprecation Policy</a></li>
+<li><a href="#documentation-and-changelog">Documentation and Changelog</a></li>
+<li><a href="#adding-a-new-tracker">Adding a New Tracker</a></li>
+<li><a href="#clean-room-requirements">Clean Room Requirements</a></li>
+<li><a href="#ai-assisted-contributions">AI-Assisted Contributions</a></li>
+<li><a href="#cla-signing">CLA Signing</a></li>
 <li><a href="#reporting-bugs">Reporting Bugs</a></li>
 <li><a href="#license">License</a></li>
 </ol>
 <h2 id="how-to-contribute">How to Contribute</h2>
-<p>Contributions come in many forms: improving features, fixing bugs, suggesting ideas, improving documentation, or adding new tracking methods. Here’s a high-level overview to get you started:</p>
+<p>Contributions come in many forms: improving features, fixing bugs, suggesting ideas, improving documentation, or adding new tracking methods. For a new tracker or a larger feature, <a href="https://github.com/roboflow/trackers/issues/new/choose">open an issue</a> first, so the approach can be agreed before you write the code.</p>
 <ol>
 <li>
-<p><a href="https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/working-with-forks/fork-a-repo">Fork the Repository</a>: Click the “Fork” button on our GitHub page to create your own copy.</p>
+<p><strong>Fork</strong> the repository into your <strong>personal</strong> GitHub account. GitHub does not let maintainers push to a pull request branch in an organization-owned fork, so we could not fix a small issue or rebase for you.</p>
 </li>
 <li>
-<p><a href="https://docs.github.com/en/enterprise-server@3.11/repositories/creating-and-managing-repositories/cloning-a-repository">Clone Locally</a>: Download your fork to your local development environment.</p>
-</li>
-<li>
-<p><a href="https://docs.github.com/en/desktop/making-changes-in-a-branch/managing-branches-in-github-desktop">Create a Branch</a>: Use a descriptive name to create a new branch:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>git<span class="w"> </span>checkout<span class="w"> </span>-b<span class="w"> </span>feature/your-descriptive-name
+<p><strong>Clone and install.</strong> Install <a href="https://docs.astral.sh/uv/getting-started/installation/"><code>uv</code></a>, then:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/YOUR_USERNAME/trackers.git
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="nb">cd</span><span class="w"> </span>trackers
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>git<span class="w"> </span>remote<span class="w"> </span>add<span class="w"> </span>upstream<span class="w"> </span>https://github.com/roboflow/trackers.git
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>git<span class="w"> </span>fetch<span class="w"> </span>upstream
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>uv<span class="w"> </span>sync<span class="w"> </span>--frozen<span class="w"> </span>--group<span class="w"> </span>dev<span class="w"> </span>--extra<span class="w"> </span>tune
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>uv<span class="w"> </span>run<span class="w"> </span>pre-commit<span class="w"> </span>install
 </span></code></pre></div>
 </li>
 <li>
-<p>Develop Your Changes: Make your updates, ensuring your commit messages clearly describe your modifications.</p>
-</li>
-<li>
-<p><a href="https://docs.github.com/en/desktop/making-changes-in-a-branch/committing-and-reviewing-changes-to-your-project-in-github-desktop">Commit and Push</a>: Run:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>git<span class="w"> </span>add<span class="w"> </span>.
-</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>git<span class="w"> </span>commit<span class="w"> </span>-m<span class="w"> </span><span class="s2">&quot;A brief description of your changes&quot;</span>
-</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>git<span class="w"> </span>push<span class="w"> </span>-u<span class="w"> </span>origin<span class="w"> </span>your-descriptive-name
+<p><strong>Create a branch</strong> from <code>upstream/develop</code>, with a prefix that describes the change: <code>feat/</code>, <code>fix/</code>, <code>docs/</code>, <code>refactor/</code>, <code>perf/</code>, <code>test/</code> or <code>chore/</code>.</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>git<span class="w"> </span>checkout<span class="w"> </span>-b<span class="w"> </span>fix/short-description<span class="w"> </span>upstream/develop
 </span></code></pre></div>
 </li>
 <li>
-<p><a href="https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/creating-a-pull-request">Open a Pull Request</a>: Submit your pull request targeting the <code>develop</code> branch. Please detail your changes and link any related issues.</p>
+<p><strong>Make the change.</strong> Keep it to one focused topic, and leave unrelated code alone. For a bug, write a failing test first, then the smallest fix that makes it pass.</p>
+</li>
+<li>
+<p><strong>Check it</strong> locally:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>uv<span class="w"> </span>run<span class="w"> </span>pytest<span class="w"> </span>-m<span class="w"> </span><span class="s2">&quot;not integration&quot;</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>uv<span class="w"> </span>run<span class="w"> </span>pre-commit<span class="w"> </span>run<span class="w"> </span>--all-files
+</span></code></pre></div>
+</li>
+<li>
+<p><strong>Commit and push.</strong> Stage the files you changed by name. Use a <a href="https://www.conventionalcommits.org/">conventional commit</a> message, <code>type(scope): description</code>, where the type matches the branch prefix and the scope is the area you touched:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>git<span class="w"> </span>add<span class="w"> </span>src/trackers/io/mot.py<span class="w"> </span>tests/io/test_mot.py
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>git<span class="w"> </span>commit<span class="w"> </span>-m<span class="w"> </span><span class="s2">&quot;fix(io): reject non-finite frame numbers in MOT loaders&quot;</span>
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>git<span class="w"> </span>push<span class="w"> </span>-u<span class="w"> </span>origin<span class="w"> </span>fix/short-description
+</span></code></pre></div>
+</li>
+<li>
+<p><strong>Open a pull request</strong> against <code>develop</code> and fill in the template. Give the title the same <code>type(scope): description</code> form. Keep <strong>Allow edits by maintainers</strong> enabled, and <a href="#cla-signing">sign the CLA</a> when the bot asks.</p>
 </li>
 </ol>
-<p>Before merging, check that all tests pass and that your changes adhere to our development and documentation standards.</p>
+<p>Before a pull request can be merged, all CI checks must pass and a maintainer must review it. Intermediate commits may have failing tests; the final commit may not.</p>
 <h2 id="branching-strategy">Branching Strategy</h2>
 <p>We use a structured branching model to manage development and releases:</p>
 <table>
@@ -2494,9 +2646,9 @@
 </li>
 <li>
 <p>Hard reset <code>release/stable</code> to <code>develop</code> HEAD:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>git<span class="w"> </span>checkout<span class="w"> </span>release/stable
-</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>git<span class="w"> </span>reset<span class="w"> </span>--hard<span class="w"> </span>origin/develop
-</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>git<span class="w"> </span>push<span class="w"> </span>--force<span class="w"> </span>origin<span class="w"> </span>release/stable
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>git<span class="w"> </span>checkout<span class="w"> </span>release/stable
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>git<span class="w"> </span>reset<span class="w"> </span>--hard<span class="w"> </span>origin/develop
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>git<span class="w"> </span>push<span class="w"> </span>--force<span class="w"> </span>origin<span class="w"> </span>release/stable
 </span></code></pre></div>
 </li>
 <li>
@@ -2508,8 +2660,8 @@
 <ol>
 <li>
 <p>Create a release branch from <code>release/stable</code>:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>git<span class="w"> </span>checkout<span class="w"> </span>release/stable
-</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>git<span class="w"> </span>checkout<span class="w"> </span>-b<span class="w"> </span>release/2.2.1
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>git<span class="w"> </span>checkout<span class="w"> </span>release/stable
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>git<span class="w"> </span>checkout<span class="w"> </span>-b<span class="w"> </span>release/2.2.1
 </span></code></pre></div>
 </li>
 <li>
@@ -2526,36 +2678,100 @@
 </li>
 </ol>
 <h2 id="running-tests">Running Tests</h2>
-<p>Install development dependencies:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>uv<span class="w"> </span>sync<span class="w"> </span>--group<span class="w"> </span>dev
-</span></code></pre></div>
+<p>The setup above installs what the unit test job in CI uses. Re-run the <code>uv sync</code> command after pulling changes.</p>
 <ol>
 <li>
-<p><strong>Unit Tests</strong>: Run the standard test suite:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>uv<span class="w"> </span>run<span class="w"> </span>pytest
+<p><strong>Unit tests</strong>, including doctests. This is what CI runs on Linux, Windows and macOS for every supported Python version:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>uv<span class="w"> </span>run<span class="w"> </span>pytest<span class="w"> </span>-m<span class="w"> </span><span class="s2">&quot;not integration&quot;</span>
 </span></code></pre></div>
 </li>
 <li>
-<p><strong>Doctests</strong>: Run only doctests from docstrings:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>uv<span class="w"> </span>run<span class="w"> </span>pytest<span class="w"> </span>--doctest-modules<span class="w"> </span>src/trackers/<span class="w"> </span>--ignore<span class="o">=</span>tests/
+<p><strong>Doctests</strong> from docstrings only:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>uv<span class="w"> </span>run<span class="w"> </span>pytest<span class="w"> </span>--doctest-modules<span class="w"> </span>src/trackers/<span class="w"> </span>--ignore<span class="o">=</span>tests/
 </span></code></pre></div>
 </li>
 <li>
-<p><strong>Integration Tests</strong>: Validate eval parity and tracker correctness against TrackEval on real MOT datasets (~50MB download):</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>uv<span class="w"> </span>run<span class="w"> </span>pytest<span class="w"> </span>-m<span class="w"> </span>integration
-</span></code></pre></div>
-</li>
-<li>
-<p><strong>All Tests</strong>: Run all tests including integration:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>uv<span class="w"> </span>run<span class="w"> </span>pytest<span class="w"> </span>-m<span class="w"> </span><span class="s2">&quot;&quot;</span>
+<p><strong>Integration tests</strong> validate eval parity and tracker correctness against TrackEval on real MOT datasets (~50MB download). They also run a real Re-ID model, which needs the <code>reid</code> extra:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>uv<span class="w"> </span>sync<span class="w"> </span>--frozen<span class="w"> </span>--group<span class="w"> </span>dev<span class="w"> </span>--extra<span class="w"> </span>tune<span class="w"> </span>--extra<span class="w"> </span>reid
+</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>uv<span class="w"> </span>run<span class="w"> </span>pytest<span class="w"> </span>-m<span class="w"> </span>integration
 </span></code></pre></div>
 </li>
 </ol>
-<h2 id="cla-signing">CLA Signing</h2>
-<p>In order to maintain the integrity of our project, every pull request must include a signed Contributor License Agreement (CLA). This confirms that your contributions are properly licensed under our Apache 2.0 License. After opening your pull request, simply add a comment stating:</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>I have read the CLA Document and I sign the CLA.
+<p>A plain <code>uv run pytest</code> runs both unit and integration tests.</p>
+<h2 id="writing-tests">Writing Tests</h2>
+<ul>
+<li>Tests mirror the package: code in <code>src/trackers/io/</code> is tested in <code>tests/io/</code>.</li>
+<li>A bug fix needs a test that fails without the fix. A feature needs tests for its main use and its edge cases, such as empty detections, a single detection, and values equal to a threshold.</li>
+<li>Add a test only when it can fail on its own. Assert the values that matter, such as IDs and boxes, and not only shapes or that nothing was raised.</li>
+<li>Give each test one setup, one action and one group of assertions. Group related tests in a class.</li>
+<li>Before writing a new test, look for one of the same behavior to extend. Tests that differ only in inputs and expected values belong in one <code>@pytest.mark.parametrize</code>, not in a loop inside the test. Name unclear cases with <code>pytest.param(..., id="descriptive-name")</code> instead of a separate <code>ids</code> list.</li>
+<li>Behavior that trackers share is tested once in <code>tests/core/test_trackers.py</code>, parametrized over the tracker IDs in <code>tests/core/shared_ids.py</code>. McByte is not in that list; tests that also apply to it add <code>"mcbyte"</code>.</li>
+<li>In new tests, add a one-line docstring that says the scenario and the expected outcome.</li>
+<li>Keep unit tests offline. Mark a test that downloads data or weights with <code>@pytest.mark.integration</code>.</li>
+</ul>
+<h2 id="code-style-and-quality">Code Style and Quality</h2>
+<p><a href="https://pre-commit.com/">pre-commit</a> runs formatting, linting, type, spelling and license-header checks with the same settings as CI:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>uv<span class="w"> </span>run<span class="w"> </span>pre-commit<span class="w"> </span>run<span class="w"> </span>--all-files
 </span></code></pre></div>
-<p>This step is essential before any merge can occur.</p>
+<p>Some hooks fix files in place. Review the changes, stage them and run it again until it passes. The hooks are defined in <a href="https://github.com/roboflow/trackers/blob/develop/.pre-commit-config.yaml"><code>.pre-commit-config.yaml</code></a> and configured in <a href="https://github.com/roboflow/trackers/blob/develop/pyproject.toml"><code>pyproject.toml</code></a>.</p>
+<p>Beyond what the hooks check:</p>
+<ul>
+<li>Follow existing patterns, and search for an existing helper before adding one. Prefer a little visible duplication to an abstraction that only adds indirection.</li>
+<li>Prefer vectorized NumPy operations to Python loops over boxes in per-frame code, and avoid needless array copies.</li>
+<li>The base install must work without the optional extras. Import optional dependencies such as <code>torch</code>, <code>optuna</code> or <code>reid</code> inside the code that needs them, so that <code>import trackers</code> never requires them.</li>
+<li>Comments explain why the code is there, not what the next line does.</li>
+<li>Validate file paths, URLs, archives and annotation files that come from outside, and load PyTorch checkpoints with <code>weights_only=True</code>. Never commit credentials.</li>
+</ul>
+<h2 id="google-style-docstrings-and-type-hints">Google-Style Docstrings and Type Hints</h2>
+<p>New functions and classes need <a href="https://google.github.io/styleguide/pyguide.html">Google-style docstrings</a> and type hints for all parameters and return values. Types belong in the signature, so do not repeat them in the docstring:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">scale_buffer</span><span class="p">(</span><span class="n">lost_track_buffer</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">frame_rate</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">30.0</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+</span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="w">    </span><span class="sd">&quot;&quot;&quot;Scale a lost-track buffer to the actual frame rate.</span>
+</span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a>
+</span><span id="__span-10-4"><a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="sd">    Args:</span>
+</span><span id="__span-10-5"><a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="sd">        lost_track_buffer: Buffer length in frames at 30 FPS.</span>
+</span><span id="__span-10-6"><a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a><span class="sd">        frame_rate: Actual video frame rate.</span>
+</span><span id="__span-10-7"><a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a>
+</span><span id="__span-10-8"><a id="__codelineno-10-8" name="__codelineno-10-8" href="#__codelineno-10-8"></a><span class="sd">    Returns:</span>
+</span><span id="__span-10-9"><a id="__codelineno-10-9" name="__codelineno-10-9" href="#__codelineno-10-9"></a><span class="sd">        Buffer length in frames at `frame_rate`.</span>
+</span><span id="__span-10-10"><a id="__codelineno-10-10" name="__codelineno-10-10" href="#__codelineno-10-10"></a>
+</span><span id="__span-10-11"><a id="__codelineno-10-11" name="__codelineno-10-11" href="#__codelineno-10-11"></a><span class="sd">    Raises:</span>
+</span><span id="__span-10-12"><a id="__codelineno-10-12" name="__codelineno-10-12" href="#__codelineno-10-12"></a><span class="sd">        ValueError: If `frame_rate` is not positive.</span>
+</span><span id="__span-10-13"><a id="__codelineno-10-13" name="__codelineno-10-13" href="#__codelineno-10-13"></a>
+</span><span id="__span-10-14"><a id="__codelineno-10-14" name="__codelineno-10-14" href="#__codelineno-10-14"></a><span class="sd">    Examples:</span>
+</span><span id="__span-10-15"><a id="__codelineno-10-15" name="__codelineno-10-15" href="#__codelineno-10-15"></a><span class="sd">        &gt;&gt;&gt; scale_buffer(30, frame_rate=60.0)</span>
+</span><span id="__span-10-16"><a id="__codelineno-10-16" name="__codelineno-10-16" href="#__codelineno-10-16"></a><span class="sd">        60</span>
+</span><span id="__span-10-17"><a id="__codelineno-10-17" name="__codelineno-10-17" href="#__codelineno-10-17"></a><span class="sd">    &quot;&quot;&quot;</span>
+</span><span id="__span-10-18"><a id="__codelineno-10-18" name="__codelineno-10-18" href="#__codelineno-10-18"></a>    <span class="k">if</span> <span class="n">frame_rate</span> <span class="o">&lt;=</span> <span class="mi">0</span><span class="p">:</span>
+</span><span id="__span-10-19"><a id="__codelineno-10-19" name="__codelineno-10-19" href="#__codelineno-10-19"></a>        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">&quot;frame_rate must be positive&quot;</span><span class="p">)</span>
+</span><span id="__span-10-20"><a id="__codelineno-10-20" name="__codelineno-10-20" href="#__codelineno-10-20"></a>    <span class="k">return</span> <span class="nb">round</span><span class="p">(</span><span class="n">lost_track_buffer</span> <span class="o">*</span> <span class="n">frame_rate</span> <span class="o">/</span> <span class="mf">30.0</span><span class="p">)</span>
+</span></code></pre></div>
+<p>Lines that start with <code>&gt;&gt;&gt;</code> run as part of the test suite. They must work on a base install, without network access, and give the same output on every platform.</p>
+<h2 id="deprecation-policy">Deprecation Policy</h2>
+<p>The names exported from <a href="https://github.com/roboflow/trackers/blob/develop/src/trackers/__init__.py"><code>src/trackers/__init__.py</code></a>, their parameters, and the <code>trackers</code> command line are public API. Do not break code that works on the last release without a deprecation period. The exception is behavior that was wrong, shown by a reproducer on the last release; explain it in the pull request and the changelog.</p>
+<ul>
+<li>Use <a href="https://github.com/Borda/pyDeprecate">pyDeprecate</a> (<code>from deprecate import deprecated, deprecated_class</code>), and always state both <code>deprecated_in</code> and <code>remove_in</code>.</li>
+<li>Keep the old usage working for at least three minor releases: deprecated in <code>2.7.0</code>, removed in <code>2.10.0</code> at the earliest. Changes that affect many users, such as moved modules, wait for the next major release.</li>
+<li>Test that the old usage still gives the right result, and add a <code>_Deprecated:_</code> changelog entry.</li>
+</ul>
+<h2 id="documentation-and-changelog">Documentation and Changelog</h2>
+<p>Preview the documentation at <code>http://127.0.0.1:8000</code>:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>uv<span class="w"> </span>sync<span class="w"> </span>--frozen<span class="w"> </span>--group<span class="w"> </span>dev<span class="w"> </span>--group<span class="w"> </span>docs<span class="w"> </span>--extra<span class="w"> </span>tune
+</span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a>uv<span class="w"> </span>run<span class="w"> </span>mkdocs<span class="w"> </span>serve
+</span></code></pre></div>
+<ul>
+<li>Document new public functions and classes in <code>docs/api/</code>, and list new pages in the <code>nav</code> section of <code>mkdocs.yml</code>.</li>
+<li>Benchmark numbers are copied by hand into several pages. Before you change one, read <a href="https://github.com/roboflow/trackers/blob/develop/docs/AGENTS.md"><code>docs/AGENTS.md</code></a>, which lists every copy.</li>
+<li>Add an entry under <code>## [Unreleased]</code> in <a href="https://github.com/roboflow/trackers/blob/develop/CHANGELOG.md"><code>CHANGELOG.md</code></a> for every change that users can notice, in the format described at the top of that file, and link your pull request. Refactoring, tests, formatting and small documentation fixes need no entry.</li>
+</ul>
+<h2 id="adding-a-new-tracker">Adding a New Tracker</h2>
+<ol>
+<li>Open an issue with the paper, the license of any reference implementation, and the results you expect. Wait for a maintainer to agree on the approach.</li>
+<li>Implement it under the <a href="#clean-room-requirements">clean room requirements</a> in <code>src/trackers/core/&lt;name&gt;/</code>, as a subclass of <code>BaseTracker</code> with a unique <code>tracker_id</code>. Defining <code>tracker_id</code> registers the tracker with the CLI, which builds its options from the type hints and docstring of <code>__init__</code>. Define <code>search_space</code> to support tuning.</li>
+<li>Export the class from <code>src/trackers/__init__.py</code>, which also makes sure it is registered when the package is imported.</li>
+<li>Add its ID to <code>tests/core/shared_ids.py</code> so the shared tracker tests cover it, and add tests for what is specific to it.</li>
+<li>Add a page in <code>docs/trackers/</code>, an entry in <code>docs/api/trackers.md</code> and the <code>mkdocs.yml</code> navigation.</li>
+<li>Report HOTA, IDF1 and MOTA on a public benchmark following the <a href="https://github.com/roboflow/trackers/blob/develop/docs/evaluations/methodology.md">methodology</a>, with the commands to reproduce them.</li>
+</ol>
 <h2 id="clean-room-requirements">Clean Room Requirements</h2>
 <p>Trackers package is developed under the Apache 2.0 license, which allows for wide adoption, commercial use, and integration with other open-source tools. However, many object tracking methods released alongside academic papers are published under more restrictive licenses (GPL, AGPL, etc.), which limit redistribution or usage in commercial contexts.</p>
 <p>To ensure Trackers remains fully open and legally safe to use:</p>
@@ -2568,30 +2784,22 @@
 <li>The original academic papers that describe the algorithm.</li>
 <li>Existing implementations released under permissive open-source licenses (Apache 2.0, MIT, BSD, etc.).</li>
 </ul>
+<p>The same rules apply to code written with an AI assistant: do not give it restricted source as context, and do not ask it to reproduce a restricted implementation. In the pull request, name the paper and any permissively licensed code you used as a reference.</p>
 <p>If in doubt about whether a license is compatible, please ask before proceeding. By contributing to this project and signing the CLA, you confirm that your work complies with these guidelines and that you understand the importance of maintaining a clean licensing chain.</p>
-<h2 id="google-style-docstrings-and-type-hints">Google-Style Docstrings and Type Hints</h2>
-<p>For clarity and maintainability, any new functions or classes must include <a href="https://google.github.io/styleguide/pyguide.html">Google-style docstrings</a> and use Python type hints. Type hints are mandatory in all function definitions, ensuring explicit parameter and return type declarations. These docstrings should clearly explain parameters, return types, and provide usage examples when applicable.</p>
-<p>For example:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">sample_function</span><span class="p">(</span><span class="n">param1</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">param2</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">10</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-</span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
-</span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="sd">    Provides a brief description of function behavior.</span>
-</span><span id="__span-10-4"><a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a>
-</span><span id="__span-10-5"><a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="sd">    Args:</span>
-</span><span id="__span-10-6"><a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a><span class="sd">        param1 (int): Explanation of the first parameter.</span>
-</span><span id="__span-10-7"><a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a><span class="sd">        param2 (int): Explanation of the second parameter, defaulting to 10.</span>
-</span><span id="__span-10-8"><a id="__codelineno-10-8" name="__codelineno-10-8" href="#__codelineno-10-8"></a>
-</span><span id="__span-10-9"><a id="__codelineno-10-9" name="__codelineno-10-9" href="#__codelineno-10-9"></a><span class="sd">    Returns:</span>
-</span><span id="__span-10-10"><a id="__codelineno-10-10" name="__codelineno-10-10" href="#__codelineno-10-10"></a><span class="sd">        bool: True if the operation succeeds, otherwise False.</span>
-</span><span id="__span-10-11"><a id="__codelineno-10-11" name="__codelineno-10-11" href="#__codelineno-10-11"></a>
-</span><span id="__span-10-12"><a id="__codelineno-10-12" name="__codelineno-10-12" href="#__codelineno-10-12"></a><span class="sd">    Examples:</span>
-</span><span id="__span-10-13"><a id="__codelineno-10-13" name="__codelineno-10-13" href="#__codelineno-10-13"></a><span class="sd">        &gt;&gt;&gt; sample_function(5, 10)</span>
-</span><span id="__span-10-14"><a id="__codelineno-10-14" name="__codelineno-10-14" href="#__codelineno-10-14"></a><span class="sd">        True</span>
-</span><span id="__span-10-15"><a id="__codelineno-10-15" name="__codelineno-10-15" href="#__codelineno-10-15"></a><span class="sd">    &quot;&quot;&quot;</span>
-</span><span id="__span-10-16"><a id="__codelineno-10-16" name="__codelineno-10-16" href="#__codelineno-10-16"></a>    <span class="k">return</span> <span class="n">param1</span> <span class="o">==</span> <span class="n">param2</span>
-</span></code></pre></div>
-<p>Following this pattern helps ensure consistency throughout the codebase.</p>
+<h2 id="ai-assisted-contributions">AI-Assisted Contributions</h2>
+<p>AI coding assistants are welcome, as long as you understand, have tested and can maintain what you submit. You are responsible for every line, whoever or whatever wrote it.</p>
+<ul>
+<li>Make sure the assistant reads <a href="https://github.com/roboflow/trackers/blob/develop/AGENTS.md"><code>AGENTS.md</code></a>. Claude Code loads it through <code>CLAUDE.md</code>; point other tools at it if they do not load it on their own.</li>
+<li>Run the checks yourself instead of relying on the assistant's report.</li>
+<li>Read the full diff before you commit, and remove unrelated edits, invented APIs and comments that only narrate the change.</li>
+<li>Say in the pull request if an assistant wrote a substantial part.</li>
+<li>Ask an assistant to review your change with the <a href="https://github.com/roboflow/trackers/blob/develop/.github/skills/code-review/SKILL.md">code-review skill</a> before you open the pull request. Maintainers still review every pull request.</li>
+</ul>
+<h2 id="cla-signing">CLA Signing</h2>
+<p>Every contributor must sign the Contributor License Agreement (CLA), which confirms that your contributions are properly licensed under our Apache 2.0 License. When you open your first pull request, the CLA assistant bot comments with a link; follow it to sign. If the check stays pending after you have signed, use the recheck link in the same comment. We cannot merge a pull request until the CLA is signed.</p>
 <h2 id="reporting-bugs">Reporting Bugs</h2>
-<p>Bug reports are vital for continued improvement. When reporting an issue, please include a clear, minimal reproducible example that demonstrates the problem. Detailed bug reports assist us in swiftly diagnosing and addressing issues.</p>
+<p>Use the <a href="https://github.com/roboflow/trackers/issues/new/choose">bug report form</a> and include a minimal reproducible example. A few hand-written boxes are usually enough to show a tracking bug, and are much easier to work with than a video and a model. Ask usage questions in <a href="https://github.com/roboflow/trackers/discussions">Discussions</a>.</p>
+<p>Do not report security vulnerabilities in a public issue. Follow the <a href="https://github.com/roboflow/trackers/blob/develop/.github/SECURITY.md">security policy</a> instead.</p>
 <h2 id="license">License</h2>
 <p>By contributing to Trackers, you agree that your contributions will be licensed under the Apache 2.0 License as specified in our <a href="https://github.com/roboflow/trackers/blob/develop/LICENSE">LICENSE</a> file.</p>
 <p>Thank you for helping us build a reliable, open-source tracking library. We’re excited to collaborate with you!</p>
@@ -2617,7 +2825,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="August 24, 2026 20:10:35 UTC">2026-08-24</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 28, 2026 16:28:02 UTC">2026-12-28</span>
   </span>
 
     
