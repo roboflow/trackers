@@ -521,6 +521,41 @@ def test_skipped_update_expires_track_with_zero_budget(
     assert 0 not in result.tracker_id
 
 
+@pytest.mark.parametrize(
+    "tracker_cls, tracklet_cls, extra_kwargs",
+    TIMESTAMP_AWARE_TRACKERS,
+)
+def test_gap_of_one_and_a_half_frames_keeps_track_just_below_two_ms_per_frame(
+    tracker_cls: type[BaseTracker],
+    tracklet_cls: type[BaseTracklet],
+    extra_kwargs: dict[str, Any],
+) -> None:
+    """The millisecond-clock cap never cuts the limit below 1.5 frame periods."""
+    frame_rate = 500.1
+    tracker = _make_timestamp_aware_tracker(
+        tracker_cls, tracklet_cls, extra_kwargs, frame_rate=frame_rate, lost_track_buffer=0
+    )
+    for frame in range(4):
+        tracker.update(_DET, timestamp=frame / frame_rate)
+
+    result = tracker.update(_DET, timestamp=4.5 / frame_rate)
+    assert result.tracker_id.tolist() == [0]
+
+
+@pytest.mark.parametrize("tracker_cls, tracklet_cls, extra_kwargs", TIMESTAMP_AWARE_TRACKERS)
+def test_extreme_frame_rate_does_not_overflow(
+    tracker_cls: type[BaseTracker],
+    tracklet_cls: type[BaseTracklet],
+    extra_kwargs: dict[str, Any],
+) -> None:
+    """A positive frame rate whose period overflows in milliseconds still updates."""
+    tracker = _make_timestamp_aware_tracker(tracker_cls, tracklet_cls, extra_kwargs, frame_rate=1e-305)
+    tracker.update(_DET, timestamp=0.0)
+
+    result = tracker.update(_DET, timestamp=1.0)
+    assert len(result) == 1
+
+
 @pytest.mark.parametrize("tracker_cls, tracklet_cls, extra_kwargs", TIMESTAMP_AWARE_TRACKERS)
 def test_observed_miss_uses_configured_budget_at_irregular_cadence(
     tracker_cls: type[BaseTracker],
