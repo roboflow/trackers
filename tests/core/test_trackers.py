@@ -28,9 +28,8 @@ from trackers.core.botsort.tracker import BoTSORTTracker
 from trackers.core.bytetrack.tracker import ByteTrackTracker
 from trackers.core.ocsort.tracker import OCSORTTracker
 from trackers.core.sort.tracker import SORTTracker
-from trackers.utils.iou import BaseIoU
-from trackers.utils.state_representations import XCYCWHStateEstimator, XYXYStateEstimator
 from trackers.utils.iou import BaseIoU, CIoU, DIoU, GIoU
+from trackers.utils.state_representations import XCYCWHStateEstimator, XYXYStateEstimator
 
 from .shared_ids import ALL_TRACKER_IDS, IOU_TRACKER_IDS
 
