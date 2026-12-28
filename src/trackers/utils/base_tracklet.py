@@ -14,11 +14,12 @@ import numpy as np
 from trackers.utils.predict_timing import FIXED_RATE_TIMING, PredictTiming
 from trackers.utils.state_representations import BaseStateEstimator
 
-# Slack on a seconds budget for lost tracks. It covers float error in summed
-# timestamp differences and clocks that report whole milliseconds: each reading
-# is off by up to 0.5 ms, so a gap is off by up to 1 ms. Kept apart from the
-# Kalman step tolerance in ``motion_models`` so retuning one leaves the other alone.
-_LOST_TRACK_BUDGET_TOLERANCE_SECONDS = 0.0015
+# Rounded millisecond timestamps can differ from their real gap by up to
+# 1 ms. Allow a separate microsecond for floating-point arithmetic, including
+# subtraction of Unix-epoch timestamps. Kalman step tolerances are independent.
+_TIMESTAMP_ROUNDING_TOLERANCE_SECONDS = 0.001
+_TIMESTAMP_FLOAT_TOLERANCE_SECONDS = 0.000001
+_LOST_TRACK_BUDGET_TOLERANCE_SECONDS = _TIMESTAMP_ROUNDING_TOLERANCE_SECONDS + _TIMESTAMP_FLOAT_TOLERANCE_SECONDS
 
 
 class BaseTracklet(ABC):

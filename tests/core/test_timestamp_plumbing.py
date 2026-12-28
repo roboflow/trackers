@@ -450,6 +450,28 @@ def test_time_pruning_keeps_track_for_whole_budget_at_reference_fps(
     assert len(tracker.tracks) == 0
 
 
+@pytest.mark.parametrize(
+    "start_time, lost_track_buffer, overrun, keeps_id",
+    [
+        pytest.param(1_700_000_000.0, 5, 0.001, True, id="unix-clock-rounding-boundary"),
+        pytest.param(0.0, 1, 0.00125, False, id="beyond-clock-rounding"),
+    ],
+)
+def test_timestamp_reassociation_respects_clock_rounding_allowance(
+    start_time: float, lost_track_buffer: int, overrun: float, keeps_id: bool
+) -> None:
+    """Apply the clock allowance before reusing a confirmed track ID."""
+    tracker = ByteTrackTracker(lost_track_buffer=lost_track_buffer, track_activation_threshold=0.5)
+    tracker.update(_DET, timestamp=start_time)
+    confirmed = tracker.update(_DET, timestamp=start_time + 1 / 30)
+    returned = tracker.update(_DET, timestamp=start_time + (1 + lost_track_buffer) / 30 + overrun)
+
+    assert confirmed.tracker_id is not None
+    assert confirmed.tracker_id[0] >= 0
+    assert returned.tracker_id is not None
+    assert (confirmed.tracker_id[0] == returned.tracker_id[0]).item() is keeps_id
+
+
 @pytest.mark.parametrize("frame_rate", [30.0, 300.0, 1000.0])
 @pytest.mark.parametrize(
     "tracker_cls, tracklet_cls, extra_kwargs",
