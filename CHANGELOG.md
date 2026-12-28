@@ -14,7 +14,7 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 
 ## [Unreleased]
 
-- _Fixed:_ **`trackers track` passes RGB frames to McByte's mask pipeline** — with `--tracker.enable_mask_manager true`, SAM and Cutie received OpenCV's BGR frames, so red and blue were swapped with no warning. Runs without masks are unchanged.
+- _Fixed:_ **`trackers track` passes RGB frames to McByte's mask pipeline** — SAM and Cutie receive RGB with `--tracker.enable_mask_manager true`, and camera motion compensation uses BGR. [#703](https://github.com/roboflow/trackers/pull/703)
 
 ## [2.7.1] — 2026-11-26
 
