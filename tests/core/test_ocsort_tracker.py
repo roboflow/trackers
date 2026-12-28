@@ -179,6 +179,17 @@ def test_ocsort_motion_direction_between_integer_and_float_boxes(integer_first: 
     np.testing.assert_allclose([y[0, 0], x_dir[0, 0]], [0, expected], atol=1e-5)
 
 
+@pytest.mark.parametrize("dtype, offset", [("float32", 1.6e38), ("float64", 8e307)])
+def test_ocsort_motion_direction_stays_finite_for_boxes_at_opposite_float_limits(dtype: str, offset: float) -> None:
+    """Differences that fit the dtype must not overflow while they are averaged."""
+    start = np.array([-offset, 0, -offset, 10], dtype=dtype)
+    end = np.array([offset, 0, offset, 10], dtype=dtype)
+
+    y, x = _speed_direction_batch(start[None], end[None])
+
+    assert np.isfinite([y[0, 0], x[0, 0]]).all()
+
+
 def test_ocsort_keeps_ids_when_fp16_boxes_reverse_direction() -> None:
     """Rounding away a one-pixel reversal must not swap the two IDs."""
     tracker = OCSORTTracker(minimum_consecutive_frames=1)

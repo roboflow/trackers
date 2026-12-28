@@ -261,9 +261,9 @@ def _center_displacement(corners_1: np.ndarray, corners_2: np.ndarray) -> tuple[
     the remaining ones.
     """
     # The sum of two corners can need one bit more than any floating type holds, so subtract
-    # matching corners first and halve the sum of their small differences.
+    # matching corners first. Halve each difference before adding, so the sum cannot overflow.
     x1, y1, x2, y2 = _coordinate_difference(corners_2, corners_1)
-    return (x1 + x2) / 2, (y1 + y2) / 2
+    return x1 / 2 + x2 / 2, y1 / 2 + y2 / 2
 
 
 def _center_distance_squared(boxes_1: np.ndarray, boxes_2: np.ndarray) -> np.ndarray:
