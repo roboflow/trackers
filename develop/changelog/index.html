@@ -3552,6 +3552,9 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 <h2 id="unreleased"><a href="https://github.com/roboflow/trackers/compare/2.7.0...HEAD">Unreleased</a></h2>
 <ul>
 <li>
+<p><em>Fixed:</em> <strong>Timestamps work when one frame lasts longer than the lost-track budget</strong> — all six trackers removed every track before association in that case, e.g. at 0.5 FPS with the default <code>lost_track_buffer=30</code>, so no ID was kept. Before matching, an active track gets 1.5 nominal frame periods when its configured budget is shorter than one period. Tracks that have already missed a prediction step keep their configured budget (<a href="https://github.com/roboflow/trackers/pull/698">#698</a>).</p>
+</li>
+<li>
 <p><em>Fixed:</em> <strong><code>trackers track</code> passes RGB frames to McByte's mask pipeline</strong> — SAM and Cutie receive RGB with <code>--tracker.enable_mask_manager true</code>, and camera motion compensation uses BGR. <a href="https://github.com/roboflow/trackers/pull/703">#703</a></p>
 </li>
 <li>
