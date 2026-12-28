@@ -625,17 +625,25 @@ class BaseTracker(ABC):
         preserving the last-frame re-association opportunity that the original trackers relied on.  In variable-FPS mode
         the time budget can differ from the frame budget, so expired-by-time tracks are removed here before they can be
         matched and revived with a stale ID.
+
+        When the configured budget is shorter than one nominal frame period, a track matched before the current
+        prediction gets 1.5 nominal periods to associate. Tracks that have already missed a prediction step keep the
+        configured budget.
         """
         budget = self._lost_track_time_budget(timing, self.maximum_time_without_update)
         if budget is None:
             return
+        nominal_period = 1.0 / self._frame_rate
+        active_budget = 1.5 * nominal_period if budget < nominal_period else budget
         self.tracks = [
             t
             for t in self.tracks
             if BaseTracklet.within_lost_track_budget(
                 t,
                 maximum_frames_without_update=self.maximum_frames_without_update,
-                maximum_time_without_update=budget,
+                maximum_time_without_update=(
+                    active_budget if not timing.skip_predict and t.time_since_update == 1 else budget
+                ),
             )
         ]
 
