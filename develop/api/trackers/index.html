@@ -3881,7 +3881,10 @@ tracking across different frame rates.</p>
               <div class="doc-md-description">
                 <p><code>int</code> specifying number of consecutive
 frames before a track is considered valid. Before reaching this
-threshold, tracks are assigned <code>tracker_id</code> of <code>-1</code>.</p>
+threshold, tracks are assigned <code>tracker_id</code> of <code>-1</code>. At the start of
+a sequence, in the first <code>minimum_consecutive_frames + 1</code> updates
+(empty frames count), a track gets its ID on its first match after
+the frame that created it.</p>
               </div>
             </td>
             <td>
