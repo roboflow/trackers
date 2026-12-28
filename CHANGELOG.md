@@ -42,7 +42,7 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 
 - _Fixed:_ **A zero lost-track budget no longer spans a skipped frame at high frame rates** — with `lost_track_buffer=0` and `timestamp`, above about 500 FPS a track missed for one frame could still match its old ID ([#710](https://github.com/roboflow/trackers/pull/710)).
 
-- _Fixed:_ **A skipped frame expires a short-budget track on a millisecond clock** — with a lost-track budget shorter than one frame and `timestamp` rounded to milliseconds, a track missed for one frame could still match. Above about 666 FPS, and at 500 FPS on a half-millisecond boundary, one frame and two can still read alike ([#712](https://github.com/roboflow/trackers/pull/712)).
+- _Fixed:_ **A skipped frame expires a short-budget track on a millisecond clock** — with a lost-track budget shorter than one frame and `timestamp` rounded to milliseconds, a track missed for one frame could still match, also with Unix-epoch timestamps just above 500 FPS. Above about 666 FPS, and at 500 FPS on a half-millisecond boundary, one frame and two can still read alike ([#712](https://github.com/roboflow/trackers/pull/712), [#717](https://github.com/roboflow/trackers/pull/717)).
 
 - _Fixed:_ **Signed IoU keeps center precision for extended and large-integer boxes** — DIoU and CIoU subtract matching corners before rounding `longdouble` and large-integer coordinates ([#710](https://github.com/roboflow/trackers/pull/710)).
 
