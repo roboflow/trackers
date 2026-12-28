@@ -465,6 +465,31 @@ def test_missed_frame_expires_track_when_budget_is_shorter_than_a_frame(
     assert 0 not in result.tracker_id
 
 
+@pytest.mark.parametrize("start_time", [0.0, 1_700_000_000.0], ids=["zero-based-clock", "unix-clock"])
+@pytest.mark.parametrize("frame_rate", [30.0, 300.0, 600.0, 1000.0])
+@pytest.mark.parametrize(
+    "tracker_cls, tracklet_cls, extra_kwargs",
+    TIMESTAMP_AWARE_TRACKERS,
+)
+def test_skipped_update_expires_track_with_zero_budget(
+    tracker_cls: type[BaseTracker],
+    tracklet_cls: type[BaseTracklet],
+    extra_kwargs: dict[str, Any],
+    frame_rate: float,
+    start_time: float,
+) -> None:
+    """With ``lost_track_buffer=0`` an ID survives a one-frame gap but not a two-frame gap, also at high FPS."""
+    tracker = _make_timestamp_aware_tracker(
+        tracker_cls, tracklet_cls, extra_kwargs, frame_rate=frame_rate, lost_track_buffer=0
+    )
+    seen = [tracker.update(_DET, timestamp=start_time + frame / frame_rate).tracker_id.tolist() for frame in range(4)]
+    assert seen[-1] == [0]
+
+    # Frame 4 never reaches the tracker.
+    result = tracker.update(_DET, timestamp=start_time + 5 / frame_rate)
+    assert 0 not in result.tracker_id
+
+
 @pytest.mark.parametrize("tracker_cls, tracklet_cls, extra_kwargs", TIMESTAMP_AWARE_TRACKERS)
 def test_observed_miss_uses_configured_budget_at_irregular_cadence(
     tracker_cls: type[BaseTracker],
