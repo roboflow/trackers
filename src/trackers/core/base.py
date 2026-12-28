@@ -626,14 +626,15 @@ class BaseTracker(ABC):
         the time budget can differ from the frame budget, so expired-by-time tracks are removed here before they can be
         matched and revived with a stale ID.
 
-        A track matched before the current prediction gets at least 1.5 nominal frame periods to associate. This
-        preserves matching on steady streams with a frame period longer than the configured time budget. Tracks that
-        have already missed a prediction step keep the configured budget.
+        When the configured budget is shorter than one nominal frame period, a track matched before the current
+        prediction gets 1.5 nominal periods to associate. Tracks that have already missed a prediction step keep the
+        configured budget.
         """
         budget = self._lost_track_time_budget(timing, self.maximum_time_without_update)
         if budget is None:
             return
-        active_budget = max(budget, 1.5 / self._frame_rate)
+        nominal_period = 1.0 / self._frame_rate
+        active_budget = 1.5 * nominal_period if budget < nominal_period else budget
         self.tracks = [
             t
             for t in self.tracks
@@ -730,6 +731,9 @@ class BaseTracker(ABC):
         once the time since the last matching detection exceeds
         `lost_track_buffer` (scaled by `frame_rate`).
 
+        Crossed or coincident predicted edges are returned with a small positive span near the predicted centre.
+        The span targets 0.001 px and can vary with float32 rounding.
+
         Unlike the `update()` return value, the result omits `confidence` and
         `class_id` (both remain `None`). Kalman-predicted boxes have no
         associated detection score or class label.
@@ -757,6 +761,22 @@ class BaseTracker(ABC):
             if tracklets
             else np.empty((0, 4), dtype=np.float32)
         )
+        lower, upper = xyxy[:, :2], xyxy[:, 2:]
+        crossed = upper <= lower
+        if crossed.any():
+            # Add in float64 so even the sum of two finite float32 limits stays finite.
+            centre = (lower[crossed].astype(np.float64) + upper[crossed]) / 2
+            repaired_lower = (centre - 5e-4).astype(np.float32)
+            repaired_upper = (centre + 5e-4).astype(np.float32)
+
+            # When the offsets round to the same edge, one step toward zero stays finite at either limit.
+            collapsed = repaired_lower == repaired_upper
+            edge = repaired_lower[collapsed]
+            neighbour = np.nextafter(edge, np.float32(0))
+            repaired_lower[collapsed] = np.minimum(edge, neighbour)
+            repaired_upper[collapsed] = np.maximum(edge, neighbour)
+            lower[crossed] = repaired_lower
+            upper[crossed] = repaired_upper
         tracker_ids = np.array([t.tracker_id for t in tracklets], dtype=int)
         result = sv.Detections(xyxy=xyxy)
         result.tracker_id = tracker_ids
