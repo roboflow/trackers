@@ -12,6 +12,15 @@ from __future__ import annotations
 import numpy as np
 
 
+def _direction_coordinates(boxes: np.ndarray) -> np.ndarray:
+    """Widen before adding corners or squaring displacements, not after either can overflow."""
+    if boxes.dtype.type is np.float16:
+        return boxes.astype(np.float32)
+    if boxes.dtype.kind in "iu":
+        return boxes.astype(np.float64)
+    return boxes
+
+
 def _speed_direction_batch(track_boxes: np.ndarray, detection_boxes: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Compute normalized direction vectors from track centers to detection centers.
 
@@ -32,7 +41,8 @@ def _speed_direction_batch(track_boxes: np.ndarray, detection_boxes: np.ndarray)
             Values are normalized to unit length. The `dy` component represents
             vertical direction, `dx` represents horizontal direction.
     """
-    track_boxes = track_boxes[..., np.newaxis]
+    track_boxes = _direction_coordinates(track_boxes)[..., np.newaxis]
+    detection_boxes = _direction_coordinates(detection_boxes)
     CX1 = (detection_boxes[:, 0] + detection_boxes[:, 2]) / 2.0
     CY1 = (detection_boxes[:, 1] + detection_boxes[:, 3]) / 2.0
     CX2 = (track_boxes[:, 0] + track_boxes[:, 2]) / 2.0
