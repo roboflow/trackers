@@ -16,7 +16,7 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 
 ### Trackers
 
-- _Fixed:_ **`OCSORTTracker` counts frames that arrive before the first detection** — `update()` returned early without advancing the frame count while there were no tracks and no detections, so after a video that opens on an empty scene the first targets, including a two-frame false positive, got an ID without matching `minimum_consecutive_frames` times ([#702](https://github.com/roboflow/trackers/pull/702)).
+- _Fixed:_ **`OCSORTTracker` counts leading empty frames toward startup grace.** Tracks first matched after startup grace need `minimum_consecutive_frames` consecutive matches before receiving an ID. A track confirmed during startup grace keeps its ID visible as long as it continues matching ([#702](https://github.com/roboflow/trackers/pull/702)).
 
 ## [2.7.1] — 2026-11-26
 

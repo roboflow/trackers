@@ -133,21 +133,69 @@ def test_prune_between_predict_and_association_uses_correct_cached_box(monkeypat
     assert int(result.tracker_id[0]) == track_b_id
 
 
-@pytest.mark.parametrize("empty_frames", [4, 30])
-def test_leading_empty_frames_count_towards_confirmation_grace(empty_frames: int) -> None:
-    """Frames without detections advance the frame count before any track exists.
-
-    OC-SORT confirms tracks immediately only at the start of a video. A target that first appears after that window must
-    match ``minimum_consecutive_frames`` times, whether or not the earlier frames contained anything.
-    """
+def _tracker_after_empty_frames(empty_frames: int) -> OCSORTTracker:
+    """Create a tracker that has processed only the requested empty frames."""
     tracker = OCSORTTracker(minimum_consecutive_frames=3)
     for _ in range(empty_frames):
         tracker.update(sv.Detections.empty())
+    return tracker
 
+
+def _repeat_detection_ids(tracker: OCSORTTracker, count: int) -> list[int]:
+    """Report the IDs for a detection that stays in the same position."""
     ids = []
-    for _ in range(4):
+    for _ in range(count):
         result = tracker.update(_detection((100.0, 100.0, 150.0, 200.0)))
         assert result.tracker_id is not None
         ids.append(int(result.tracker_id[0]))
+    return ids
 
-    assert ids == [-1, -1, -1, 0]
+
+@pytest.mark.parametrize("empty_frames", [3, 4, 30])
+def test_leading_empty_frames_count_towards_confirmation_grace(empty_frames: int) -> None:
+    """A first match outside startup grace must wait for three consecutive matches."""
+    tracker = _tracker_after_empty_frames(empty_frames)
+
+    assert _repeat_detection_ids(tracker, 4) == [-1, -1, -1, 0]
+
+
+def test_startup_grace_id_stays_visible_through_consecutive_matches() -> None:
+    """An uninterrupted track keeps its assigned ID when startup grace expires."""
+    tracker = _tracker_after_empty_frames(2)
+
+    assert _repeat_detection_ids(tracker, 4) == [-1, 0, 0, 0]
+
+
+def test_startup_grace_id_requires_reconfirmation_after_miss() -> None:
+    """A miss ends startup grace for a track that returns after the window."""
+    tracker = _tracker_after_empty_frames(2)
+    assert _repeat_detection_ids(tracker, 2) == [-1, 0]
+
+    tracker.update(sv.Detections.empty())
+
+    assert _repeat_detection_ids(tracker, 3) == [-1, -1, 0]
+
+
+@pytest.mark.parametrize(
+    ("miss_timestamp", "recovery_timestamp"),
+    [
+        pytest.param(2 / 30, 4 / 30, id="duplicate-on-miss"),
+        pytest.param(3 / 30, 3 / 30, id="duplicate-on-recovery"),
+    ],
+)
+def test_duplicate_timestamp_does_not_extend_startup_grace_across_miss(
+    miss_timestamp: float, recovery_timestamp: float
+) -> None:
+    """A missed association breaks grace even when prediction skips a step."""
+    tracker = OCSORTTracker(minimum_consecutive_frames=3)
+    detection = _detection((100.0, 100.0, 150.0, 200.0))
+    tracker.update(sv.Detections.empty(), timestamp=0.0)
+    tracker.update(detection, timestamp=1 / 30)
+    confirmed = tracker.update(detection, timestamp=2 / 30)
+    np.testing.assert_array_equal(confirmed.tracker_id, [0])
+
+    with pytest.warns(UserWarning, match="duplicate timestamp"):
+        tracker.update(sv.Detections.empty(), timestamp=miss_timestamp)
+        recovered = tracker.update(detection, timestamp=recovery_timestamp)
+
+    np.testing.assert_array_equal(recovered.tracker_id, [-1])
