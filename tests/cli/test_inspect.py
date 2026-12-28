@@ -20,7 +20,6 @@ from collections.abc import Callable
 from pathlib import Path
 from unittest.mock import Mock
 
-import cv2
 import numpy as np
 import pytest
 import supervision as sv
@@ -53,6 +52,7 @@ from trackers.cli.inspect.mask_manager import (
 from trackers.cli.inspect.mcbyte import RunMode, run_mode
 from trackers.core.masks.base import MaskOutput, TrackletSnapshot
 from trackers.core.mcbyte.tracker import McByteTracker
+from trackers.io._image import _read_image, _write_image
 from trackers.utils.cmc import CMC
 
 
@@ -445,7 +445,7 @@ class TestMcByteInspectionFrames:
         """A red source reaches camera motion as BGR and the masks as RGB; with no consumer no frame is passed."""
         red_bgr = np.full((256, 256, 3), (0, 0, 255), dtype=np.uint8)
         for frame_number in (1, 2):
-            assert cv2.imwrite(str(tmp_path / f"{frame_number:06d}.png"), red_bgr)
+            assert _write_image(tmp_path / f"{frame_number:06d}.png", red_bgr)
 
         mask_manager = Mock(_pending_tracklet_ids=set())
         mask_manager.get_updated_masks.return_value = None
@@ -495,5 +495,6 @@ class TestMcByteInspectionFrames:
         assert len(mask_frames) == (2 if mode == "mask_conditioned" else 0)
         for frame in mask_frames:
             np.testing.assert_array_equal(frame, red_bgr[..., ::-1])
-        saved = cv2.imread(str(tmp_path / "out" / mode / "frames" / "000002.jpg"))
+        saved = _read_image(tmp_path / "out" / mode / "frames" / "000002.jpg")
+        assert saved is not None
         np.testing.assert_allclose(saved[-1, -1], [0, 0, 255], atol=5)

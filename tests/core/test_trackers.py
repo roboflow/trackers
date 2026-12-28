@@ -886,6 +886,8 @@ def _behind_pillar(frame: int) -> sv.Detections:
     ("tracker_id", "kwargs"),
     [
         *[pytest.param(tracker_id, {}, id=tracker_id) for tracker_id in ALL_TRACKER_IDS],
+        # McByte is not in ALL_TRACKER_IDS but runs mask-free on a base install.
+        pytest.param("mcbyte", {}, id="mcbyte"),
         pytest.param("sort", {"state_estimator_class": XCYCWHStateEstimator}, id="sort-xcycwh"),
         pytest.param("ocsort", {"state_estimator_class": XYXYStateEstimator}, id="ocsort-xyxy"),
     ],
