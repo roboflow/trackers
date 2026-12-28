@@ -1,0 +1,14 @@
+blank_issues_enabled: false
+contact_links:
+  - name: ❓ Ask a Question
+    url: https://github.com/roboflow/trackers/discussions/new?category=q-a
+    about: Ask how to use Trackers in GitHub Discussions
+  - name: 📚 Documentation
+    url: https://trackers.roboflow.com/
+    about: Read the guides, tracker pages and API reference
+  - name: 🌟 Show and Tell
+    url: https://github.com/roboflow/trackers/discussions/categories/show-and-tell
+    about: Share what you built with Trackers
+  - name: 🗣️ Roboflow Discord
+    url: https://discord.gg/GbfgXGJ8Bk
+    about: Talk to other community members

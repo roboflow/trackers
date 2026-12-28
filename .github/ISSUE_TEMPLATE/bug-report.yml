@@ -1,0 +1,73 @@
+name: 🐞 Bug Report
+title: "[Bug]: "
+description: Report a bug, unexpected behavior or a documentation error in Trackers
+labels: [bug]
+body:
+  - type: checkboxes
+    attributes:
+      label: Search before asking
+      description: Please search the [issues](https://github.com/roboflow/trackers/issues?q=is%3Aissue) and [discussions](https://github.com/roboflow/trackers/discussions) first. Report security vulnerabilities privately, as described in the [security policy](https://github.com/roboflow/trackers/blob/develop/.github/SECURITY.md).
+      options:
+        - label: I have searched the issues and discussions and found no similar bug report.
+          required: true
+
+  - type: textarea
+    attributes:
+      label: Bug
+      description: What did you expect, and what happened instead? Paste the full traceback if there is one.
+      placeholder: |
+        **Expected behavior:**
+
+        **Actual behavior:**
+
+        **Traceback (if any):**
+    validations:
+      required: true
+
+  - type: textarea
+    attributes:
+      label: Minimal Reproducible Example
+      description: The shortest Python code or `trackers` CLI command that shows the bug ([guide](https://stackoverflow.com/help/minimal-reproducible-example)). Hand-written boxes for a few frames are better than a video and a model. For a documentation error, link the page.
+      placeholder: |
+        ```python
+        import numpy as np
+        import supervision as sv
+        from trackers import ByteTrackTracker
+
+        tracker = ByteTrackTracker()
+        detections = sv.Detections(
+            xyxy=np.array([[10, 10, 50, 50]], dtype=np.float32),
+            confidence=np.array([0.9], dtype=np.float32),
+        )
+        print(tracker.update(detections).tracker_id)
+        ```
+    validations:
+      required: true
+
+  - type: textarea
+    attributes:
+      label: Environment
+      description: Please check that the bug still happens on the latest release (`pip install -U trackers`).
+      value: |
+        - Trackers:
+        - Supervision:
+        - Python:
+        - OS:
+        - Installed extras (detection, tune, reid, mask):
+        - GPU, if relevant:
+    validations:
+      required: true
+
+  - type: textarea
+    attributes:
+      label: Additional context
+      description: (Optional) Frame rate, detection model, dataset, screenshots or a short clip.
+    validations:
+      required: false
+
+  - type: checkboxes
+    attributes:
+      label: Are you willing to submit a PR?
+      description: (Optional) See the [contributing guide](https://github.com/roboflow/trackers/blob/develop/.github/CONTRIBUTING.md).
+      options:
+        - label: Yes, I'd like to help by submitting a PR!

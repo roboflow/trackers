@@ -1,0 +1,54 @@
+name: 🤩 Feature Request
+title: "[Feature]: "
+description: Suggest a new tracker, feature or improvement
+labels: [enhancement]
+body:
+  - type: checkboxes
+    attributes:
+      label: Search before asking
+      description: Please search the [issues](https://github.com/roboflow/trackers/issues?q=is%3Aissue) and [discussions](https://github.com/roboflow/trackers/discussions) first.
+      options:
+        - label: I have searched the issues and discussions and found no similar feature request.
+          required: true
+
+  - type: textarea
+    attributes:
+      label: Feature description
+      description: What would you like, and which problem does it solve?
+      placeholder: |
+        **What:**
+
+        **Why, and who benefits:**
+
+        **How (optional):**
+    validations:
+      required: true
+
+  - type: textarea
+    attributes:
+      label: Paper and reference implementations
+      description: For a new tracker or algorithm only. Trackers accepts clean room implementations, so the license of every reference implementation matters. See the [clean room requirements](https://github.com/roboflow/trackers/blob/develop/.github/CONTRIBUTING.md#clean-room-requirements).
+      placeholder: |
+        - Paper:
+        - Reference implementation and its license:
+        - Reported results (dataset, HOTA / IDF1 / MOTA):
+    validations:
+      required: false
+
+  - type: textarea
+    attributes:
+      label: Example usage
+      description: (Optional) Show how you would like to use this feature.
+      placeholder: |
+        ```python
+        from trackers import ...
+        ```
+    validations:
+      required: false
+
+  - type: checkboxes
+    attributes:
+      label: Are you willing to submit a PR?
+      description: (Optional) See the [contributing guide](https://github.com/roboflow/trackers/blob/develop/.github/CONTRIBUTING.md).
+      options:
+        - label: Yes, I'd like to help by submitting a PR!

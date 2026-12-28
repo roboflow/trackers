@@ -161,7 +161,7 @@ For more download options, see the [download guide](https://trackers.roboflow.co
 - **Try without installing** → [Hugging Face Playground](https://huggingface.co/spaces/roboflow/trackers) — see it in action in your browser before writing any code.
 - **Questions?** Find us on [Discord](https://discord.gg/GbfgXGJ8Bk).
 
-Releases follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) — see the [CHANGELOG](https://github.com/roboflow/trackers/blob/release/stable/CHANGELOG.md) for release history.
+Releases follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) — see the [CHANGELOG](https://github.com/roboflow/trackers/blob/develop/CHANGELOG.md) for release history.
 
 ## Citation
 
@@ -186,7 +186,7 @@ For citations of the individual tracking algorithms, follow the paper links in t
 
 ## Contributing
 
-We welcome contributions. Read our [contributor guidelines](https://github.com/roboflow/trackers/blob/release/stable/CONTRIBUTING.md) to get started.
+We welcome contributions. Read our [contributor guidelines](https://github.com/roboflow/trackers/blob/develop/.github/CONTRIBUTING.md) to get started.
 
 ## License
 

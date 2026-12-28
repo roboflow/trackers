@@ -132,7 +132,7 @@ The `mask` extra installs `torch`, `torchvision`, `rf-segment-anything`, and `rf
 
 ## Development Setup
 
-Set up a local environment for contributing or modifying `trackers`.
+Set up a local environment for modifying `trackers`. To open a pull request, follow the setup in the [contributing guide](../contributing.md#how-to-contribute) instead, which installs the test and lint tools.
 
 === "virtualenv"
 

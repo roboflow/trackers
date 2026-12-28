@@ -2,45 +2,69 @@
 
 Thank you for your interest in contributing to the Trackers library! Your help—whether it’s fixing bugs, improving documentation, or adding new algorithms—is essential to the success of the project. We’re building this library with the goal of making state-of-the-art object tracking accessible under a fully open license.
 
+Please read and follow our [Code of Conduct](https://github.com/roboflow/trackers/blob/develop/.github/CODE_OF_CONDUCT.md).
+
 ## Table of Contents
 
 1. [How to Contribute](#how-to-contribute)
 2. [Branching Strategy](#branching-strategy)
 3. [Releasing](#releasing)
 4. [Running Tests](#running-tests)
-5. [CLA Signing](#cla-signing)
-6. [Clean Room Requirements](#clean-room-requirements)
+5. [Writing Tests](#writing-tests)
+6. [Code Style and Quality](#code-style-and-quality)
 7. [Google-Style Docstrings and Type Hints](#google-style-docstrings-and-type-hints)
-8. [Reporting Bugs](#reporting-bugs)
-9. [License](#license)
+8. [Deprecation Policy](#deprecation-policy)
+9. [Documentation and Changelog](#documentation-and-changelog)
+10. [Adding a New Tracker](#adding-a-new-tracker)
+11. [Clean Room Requirements](#clean-room-requirements)
+12. [AI-Assisted Contributions](#ai-assisted-contributions)
+13. [CLA Signing](#cla-signing)
+14. [Reporting Bugs](#reporting-bugs)
+15. [License](#license)
 
 ## How to Contribute
 
-Contributions come in many forms: improving features, fixing bugs, suggesting ideas, improving documentation, or adding new tracking methods. Here’s a high-level overview to get you started:
+Contributions come in many forms: improving features, fixing bugs, suggesting ideas, improving documentation, or adding new tracking methods. For a new tracker or a larger feature, [open an issue](https://github.com/roboflow/trackers/issues/new/choose) first, so the approach can be agreed before you write the code.
 
-1. [Fork the Repository](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/working-with-forks/fork-a-repo): Click the “Fork” button on our GitHub page to create your own copy.
+1. **Fork** the repository into your **personal** GitHub account. GitHub does not let maintainers push to a pull request branch in an organization-owned fork, so we could not fix a small issue or rebase for you.
 
-2. [Clone Locally](https://docs.github.com/en/enterprise-server@3.11/repositories/creating-and-managing-repositories/cloning-a-repository): Download your fork to your local development environment.
-
-3. [Create a Branch](https://docs.github.com/en/desktop/making-changes-in-a-branch/managing-branches-in-github-desktop): Use a descriptive name to create a new branch:
+2. **Clone and install.** Install [`uv`](https://docs.astral.sh/uv/getting-started/installation/), then:
 
     ```bash
-    git checkout -b feature/your-descriptive-name
+    git clone https://github.com/YOUR_USERNAME/trackers.git
+    cd trackers
+    git remote add upstream https://github.com/roboflow/trackers.git
+    git fetch upstream
+    uv sync --frozen --group dev --extra tune
+    uv run pre-commit install
     ```
 
-4. Develop Your Changes: Make your updates, ensuring your commit messages clearly describe your modifications.
-
-5. [Commit and Push](https://docs.github.com/en/desktop/making-changes-in-a-branch/committing-and-reviewing-changes-to-your-project-in-github-desktop): Run:
+3. **Create a branch** from `upstream/develop`, with a prefix that describes the change: `feat/`, `fix/`, `docs/`, `refactor/`, `perf/`, `test/` or `chore/`.
 
     ```bash
-    git add .
-    git commit -m "A brief description of your changes"
-    git push -u origin your-descriptive-name
+    git checkout -b fix/short-description upstream/develop
     ```
 
-6. [Open a Pull Request](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/creating-a-pull-request): Submit your pull request targeting the `develop` branch. Please detail your changes and link any related issues.
+4. **Make the change.** Keep it to one focused topic, and leave unrelated code alone. For a bug, write a failing test first, then the smallest fix that makes it pass.
 
-Before merging, check that all tests pass and that your changes adhere to our development and documentation standards.
+5. **Check it** locally:
+
+    ```bash
+    uv run pytest -m "not integration"
+    uv run pre-commit run --all-files
+    ```
+
+6. **Commit and push.** Stage the files you changed by name. Use a [conventional commit](https://www.conventionalcommits.org/) message, `type(scope): description`, where the type matches the branch prefix and the scope is the area you touched:
+
+    ```bash
+    git add src/trackers/io/mot.py tests/io/test_mot.py
+    git commit -m "fix(io): reject non-finite frame numbers in MOT loaders"
+    git push -u origin fix/short-description
+    ```
+
+7. **Open a pull request** against `develop` and fill in the template. Give the title the same `type(scope): description` form. Keep **Allow edits by maintainers** enabled, and [sign the CLA](#cla-signing) when the bot asks.
+
+Before a pull request can be merged, all CI checks must pass and a maintainer must review it. Intermediate commits may have failing tests; the final commit may not.
 
 ## Branching Strategy
 
@@ -91,45 +115,116 @@ When releasing a patch with only specific fixes:
 
 ## Running Tests
 
-Install development dependencies:
+The setup above installs what the unit test job in CI uses. Re-run the `uv sync` command after pulling changes.
 
-```bash
-uv sync --group dev
-```
-
-1. **Unit Tests**: Run the standard test suite:
+1. **Unit tests**, including doctests. This is what CI runs on Linux, Windows and macOS for every supported Python version:
 
     ```bash
-    uv run pytest
+    uv run pytest -m "not integration"
     ```
 
-2. **Doctests**: Run only doctests from docstrings:
+2. **Doctests** from docstrings only:
 
     ```bash
     uv run pytest --doctest-modules src/trackers/ --ignore=tests/
     ```
 
-3. **Integration Tests**: Validate eval parity and tracker correctness against TrackEval on real MOT datasets (~50MB download):
+3. **Integration tests** validate eval parity and tracker correctness against TrackEval on real MOT datasets (~50MB download). They also run a real Re-ID model, which needs the `reid` extra:
 
     ```bash
+    uv sync --frozen --group dev --extra tune --extra reid
     uv run pytest -m integration
     ```
 
-4. **All Tests**: Run all tests including integration:
+A plain `uv run pytest` runs both unit and integration tests.
 
-    ```bash
-    uv run pytest -m ""
-    ```
+## Writing Tests
 
-## CLA Signing
+- Tests mirror the package: code in `src/trackers/io/` is tested in `tests/io/`.
+- A bug fix needs a test that fails without the fix. A feature needs tests for its main use and its edge cases, such as empty detections, a single detection, and values equal to a threshold.
+- Add a test only when it can fail on its own. Assert the values that matter, such as IDs and boxes, and not only shapes or that nothing was raised.
+- Give each test one setup, one action and one group of assertions. Group related tests in a class.
+- Before writing a new test, look for one of the same behavior to extend. Tests that differ only in inputs and expected values belong in one `@pytest.mark.parametrize`, not in a loop inside the test. Name unclear cases with `pytest.param(..., id="descriptive-name")` instead of a separate `ids` list.
+- Behavior that trackers share is tested once in `tests/core/test_trackers.py`, parametrized over the tracker IDs in `tests/core/shared_ids.py`. McByte is not in that list; tests that also apply to it add `"mcbyte"`.
+- In new tests, add a one-line docstring that says the scenario and the expected outcome.
+- Keep unit tests offline. Mark a test that downloads data or weights with `@pytest.mark.integration`.
 
-In order to maintain the integrity of our project, every pull request must include a signed Contributor License Agreement (CLA). This confirms that your contributions are properly licensed under our Apache 2.0 License. After opening your pull request, simply add a comment stating:
+## Code Style and Quality
 
+[pre-commit](https://pre-commit.com/) runs formatting, linting, type, spelling and license-header checks with the same settings as CI:
+
+```bash
+uv run pre-commit run --all-files
 ```
-I have read the CLA Document and I sign the CLA.
+
+Some hooks fix files in place. Review the changes, stage them and run it again until it passes. The hooks are defined in [`.pre-commit-config.yaml`](https://github.com/roboflow/trackers/blob/develop/.pre-commit-config.yaml) and configured in [`pyproject.toml`](https://github.com/roboflow/trackers/blob/develop/pyproject.toml).
+
+Beyond what the hooks check:
+
+- Follow existing patterns, and search for an existing helper before adding one. Prefer a little visible duplication to an abstraction that only adds indirection.
+- Prefer vectorized NumPy operations to Python loops over boxes in per-frame code, and avoid needless array copies.
+- The base install must work without the optional extras. Import optional dependencies such as `torch`, `optuna` or `reid` inside the code that needs them, so that `import trackers` never requires them.
+- Comments explain why the code is there, not what the next line does.
+- Validate file paths, URLs, archives and annotation files that come from outside, and load PyTorch checkpoints with `weights_only=True`. Never commit credentials.
+
+## Google-Style Docstrings and Type Hints
+
+New functions and classes need [Google-style docstrings](https://google.github.io/styleguide/pyguide.html) and type hints for all parameters and return values. Types belong in the signature, so do not repeat them in the docstring:
+
+```python
+def scale_buffer(lost_track_buffer: int, frame_rate: float = 30.0) -> int:
+    """Scale a lost-track buffer to the actual frame rate.
+
+    Args:
+        lost_track_buffer: Buffer length in frames at 30 FPS.
+        frame_rate: Actual video frame rate.
+
+    Returns:
+        Buffer length in frames at `frame_rate`.
+
+    Raises:
+        ValueError: If `frame_rate` is not positive.
+
+    Examples:
+        >>> scale_buffer(30, frame_rate=60.0)
+        60
+    """
+    if frame_rate <= 0:
+        raise ValueError("frame_rate must be positive")
+    return round(lost_track_buffer * frame_rate / 30.0)
 ```
 
-This step is essential before any merge can occur.
+Lines that start with `>>>` run as part of the test suite. They must work on a base install, without network access, and give the same output on every platform.
+
+## Deprecation Policy
+
+The names exported from [`src/trackers/__init__.py`](https://github.com/roboflow/trackers/blob/develop/src/trackers/__init__.py), their parameters, and the `trackers` command line are public API. Do not break code that works on the last release without a deprecation period. The exception is behavior that was wrong, shown by a reproducer on the last release; explain it in the pull request and the changelog.
+
+- Use [pyDeprecate](https://github.com/Borda/pyDeprecate) (`from deprecate import deprecated, deprecated_class`), and always state both `deprecated_in` and `remove_in`.
+- Keep the old usage working for at least three minor releases: deprecated in `2.7.0`, removed in `2.10.0` at the earliest. Changes that affect many users, such as moved modules, wait for the next major release.
+- Test that the old usage still gives the right result, and add a `_Deprecated:_` changelog entry.
+
+## Documentation and Changelog
+
+Preview the documentation at `http://127.0.0.1:8000`:
+
+```bash
+uv sync --frozen --group dev --group docs --extra tune
+uv run mkdocs serve
+```
+
+- Document new public functions and classes in `docs/api/`, and list new pages in the `nav` section of `mkdocs.yml`.
+- Benchmark numbers are copied by hand into several pages. Before you change one, read [`docs/AGENTS.md`](https://github.com/roboflow/trackers/blob/develop/docs/AGENTS.md), which lists every copy.
+- Add an entry under `## [Unreleased]` in [`CHANGELOG.md`](https://github.com/roboflow/trackers/blob/develop/CHANGELOG.md) for every change that users can notice, in the format described at the top of that file, and link your pull request. Refactoring, tests, formatting and small documentation fixes need no entry.
+
+## Adding a New Tracker
+
+1. Open an issue with the paper, the license of any reference implementation, and the results you expect. Wait for a maintainer to agree on the approach.
+2. Implement it under the [clean room requirements](#clean-room-requirements) in `src/trackers/core/<name>/`, as a subclass of `BaseTracker` with a unique `tracker_id`. Defining `tracker_id` registers the tracker with the CLI, which builds its options from the type hints and docstring of `__init__`. Define `search_space` to support tuning.
+3. Export the class from `src/trackers/__init__.py`, which also makes sure it is registered when the package is imported.
+4. Add its ID to `tests/core/shared_ids.py` so the shared tracker tests cover it, and add tests for what is specific to it.
+5. Add a page in `docs/trackers/`, an entry in `docs/api/trackers.md` and the `mkdocs.yml` navigation.
+6. Report HOTA, IDF1 and MOTA on a public benchmark following the [methodology](https://github.com/roboflow/trackers/blob/develop/docs/evaluations/methodology.md), with the commands to reproduce them.
 
 ## Clean Room Requirements
 
@@ -145,38 +240,29 @@ You can use the following as reference:
 - The original academic papers that describe the algorithm.
 - Existing implementations released under permissive open-source licenses (Apache 2.0, MIT, BSD, etc.).
 
+The same rules apply to code written with an AI assistant: do not give it restricted source as context, and do not ask it to reproduce a restricted implementation. In the pull request, name the paper and any permissively licensed code you used as a reference.
+
 If in doubt about whether a license is compatible, please ask before proceeding. By contributing to this project and signing the CLA, you confirm that your work complies with these guidelines and that you understand the importance of maintaining a clean licensing chain.
 
-## Google-Style Docstrings and Type Hints
+## AI-Assisted Contributions
 
-For clarity and maintainability, any new functions or classes must include [Google-style docstrings](https://google.github.io/styleguide/pyguide.html) and use Python type hints. Type hints are mandatory in all function definitions, ensuring explicit parameter and return type declarations. These docstrings should clearly explain parameters, return types, and provide usage examples when applicable.
+AI coding assistants are welcome, as long as you understand, have tested and can maintain what you submit. You are responsible for every line, whoever or whatever wrote it.
 
-For example:
+- Make sure the assistant reads [`AGENTS.md`](https://github.com/roboflow/trackers/blob/develop/AGENTS.md). Claude Code loads it through `CLAUDE.md`; point other tools at it if they do not load it on their own.
+- Run the checks yourself instead of relying on the assistant's report.
+- Read the full diff before you commit, and remove unrelated edits, invented APIs and comments that only narrate the change.
+- Say in the pull request if an assistant wrote a substantial part.
+- Ask an assistant to review your change with the [code-review skill](https://github.com/roboflow/trackers/blob/develop/.github/skills/code-review/SKILL.md) before you open the pull request. Maintainers still review every pull request.
 
-```python
-def sample_function(param1: int, param2: int = 10) -> bool:
-    """
-    Provides a brief description of function behavior.
+## CLA Signing
 
-    Args:
-        param1 (int): Explanation of the first parameter.
-        param2 (int): Explanation of the second parameter, defaulting to 10.
-
-    Returns:
-        bool: True if the operation succeeds, otherwise False.
-
-    Examples:
-        >>> sample_function(5, 10)
-        True
-    """
-    return param1 == param2
-```
-
-Following this pattern helps ensure consistency throughout the codebase.
+Every contributor must sign the Contributor License Agreement (CLA), which confirms that your contributions are properly licensed under our Apache 2.0 License. When you open your first pull request, the CLA assistant bot comments with a link; follow it to sign. If the check stays pending after you have signed, use the recheck link in the same comment. We cannot merge a pull request until the CLA is signed.
 
 ## Reporting Bugs
 
-Bug reports are vital for continued improvement. When reporting an issue, please include a clear, minimal reproducible example that demonstrates the problem. Detailed bug reports assist us in swiftly diagnosing and addressing issues.
+Use the [bug report form](https://github.com/roboflow/trackers/issues/new/choose) and include a minimal reproducible example. A few hand-written boxes are usually enough to show a tracking bug, and are much easier to work with than a video and a model. Ask usage questions in [Discussions](https://github.com/roboflow/trackers/discussions).
+
+Do not report security vulnerabilities in a public issue. Follow the [security policy](https://github.com/roboflow/trackers/blob/develop/.github/SECURITY.md) instead.
 
 ## License
 
