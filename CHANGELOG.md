@@ -50,6 +50,8 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 
 - _Fixed:_ **DIoU, CIoU and OC-SORT motion directions keep precision for large box coordinates** — matching corners are subtracted before they are halved, so OC-SORT keeps a one-pixel move between integer boxes above `2**53`, and a DIoU or CIoU score no longer changes when another box with large integer coordinates joins the batch. Values for ordinary boxes can differ in the last bits ([#713](https://github.com/roboflow/trackers/pull/713)).
 
+- _Fixed:_ **Signed IoU stays in range for mixed box dtypes, and small center moves survive large size changes** — a float32 box scored against the same box in float64 or an integer type could give a GIoU, DIoU or CIoU above 1. A size change past the exact integer range of the box type (`2**24` px for float32, `2**53` px for float64) could double or drop a one-pixel center move in DIoU, CIoU and OC-SORT motion directions. Values for ordinary boxes can differ in the last bits ([#716](https://github.com/roboflow/trackers/pull/716)).
+
 ## [2.7.1] — 2026-11-26
 
 ### Trackers
