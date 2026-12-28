@@ -914,25 +914,67 @@ def test_reading_tracked_objects_does_not_change_tracking(tracker_id: str) -> No
 
 
 @pytest.mark.parametrize(
-    ("origin", "strictly_positive"),
-    [(300.0, True), (2000.0, True), (8000.0, True), (40000.0, False)],
+    ("origin", "expected_size"),
+    [
+        pytest.param(300.0, 2**-10, id="normal-coordinate"),
+        pytest.param(2000.0, 2**-10, id="hd-coordinate"),
+        pytest.param(8000.0, 2**-10, id="8k-coordinate"),
+        pytest.param(40000.0, 2**-8, id="positive-rounding-collapse"),
+        pytest.param(-40000.0, 2**-8, id="negative-rounding-collapse"),
+        pytest.param(float(np.finfo(np.float32).max), float(2**104), id="positive-float32-limit"),
+        pytest.param(-float(np.finfo(np.float32).max), float(2**104), id="negative-float32-limit"),
+    ],
 )
-def test_tracked_objects_uncrosses_only_the_crossed_box(origin: float, strictly_positive: bool) -> None:
-    """A crossed box comes back at its predicted centre; the other boxes come back exactly as predicted."""
-    tracker = SORTTracker()
+def test_tracked_objects_uncrosses_only_crossed_box(origin: float, expected_size: float) -> None:
+    """Return the rounded target span or one float32 step and preserve other boxes."""
+    tracker = SORTTracker(minimum_consecutive_frames=1)
     detections = _detections([(10.3, 20.7, 50.1, 90.9), (200.0, 200.0, 300.0, 300.0)])
-    for _ in range(6):
-        tracker.update(detections)
+    tracker.update(detections)
+    tracker.update(detections)
     normal, crossed = tracker.tracks
     crossed.state_estimator.kf.state[:4, 0] = [origin + 10.0, origin + 40.0, origin - 10.0, origin + 30.0]
 
-    boxes = tracker.tracked_objects.xyxy
+    with np.errstate(over="raise"):
+        boxes = tracker.tracked_objects.xyxy
 
     np.testing.assert_array_equal(boxes[0], normal.get_state_bbox().astype(np.float32))
-    np.testing.assert_allclose((boxes[1, :2] + boxes[1, 2:]) / 2, [origin, origin + 35.0], atol=0.01)
-    size = boxes[1, 2:] - boxes[1, :2]
-    assert np.all(size > 0 if strictly_positive else size >= 0), f"inverted box {boxes[1]}"
-    assert np.all(size < 0.01)
+    assert boxes.dtype == np.float32
+    repaired = boxes[1].astype(np.float64)
+    np.testing.assert_allclose((repaired[:2] + repaired[2:]) / 2, [origin, origin + 35.0], atol=0.01)
+    np.testing.assert_array_equal(repaired[2:] - repaired[:2], [expected_size, expected_size])
+
+
+@pytest.mark.parametrize(
+    ("state", "repaired_axis", "centre"),
+    [
+        pytest.param((40010.0, 20.0, 39990.0, 30.0), 0, 40000.0, id="crossed-x"),
+        pytest.param((20.0, -39990.0, 30.0, -40010.0), 1, -40000.0, id="crossed-y"),
+        pytest.param((40000.0, 20.0, 40000.0, 30.0), 0, 40000.0, id="coincident-x"),
+        pytest.param((2.1e38, 20.0, 2.0e38, 30.0), 0, 2.05e38, id="large-finite-crossed-x"),
+        pytest.param((2.0e38, 30.0, 2.1e38, 20.0), 1, 25.0, id="large-finite-ordered-x"),
+    ],
+)
+def test_tracked_objects_preserves_ordered_axis_during_repair(
+    state: tuple[float, float, float, float], repaired_axis: int, centre: float
+) -> None:
+    """Repair one finite axis without changing the other axis or overflowing."""
+    tracker = SORTTracker(minimum_consecutive_frames=1)
+    detection = _detection((10.0, 20.0, 60.0, 90.0))
+    tracker.update(detection)
+    tracker.update(detection)
+    (track,) = tracker.tracks
+    track.state_estimator.kf.state[:4, 0] = state
+
+    with np.errstate(over="raise"):
+        (box,) = tracker.tracked_objects.xyxy
+
+    ordered_axis = 1 - repaired_axis
+    ordered_edges = [ordered_axis, ordered_axis + 2]
+    np.testing.assert_array_equal(box[ordered_edges], np.asarray(state, dtype=np.float32)[ordered_edges])
+    lower, upper = box[repaired_axis::2]
+    assert np.isfinite([lower, upper]).all()
+    assert lower < upper
+    np.testing.assert_allclose((float(lower) + float(upper)) / 2.0, centre, rtol=1e-7)
 
 
 # ==========================================================================

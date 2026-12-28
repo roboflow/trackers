@@ -723,8 +723,8 @@ class BaseTracker(ABC):
         once the time since the last matching detection exceeds
         `lost_track_buffer` (scaled by `frame_rate`).
 
-        Boxes are never inverted: an axis whose predicted edges have crossed is returned with a near-zero size at the
-        predicted centre.
+        Crossed or coincident predicted edges are returned with a small positive span near the predicted centre.
+        The span targets 0.001 px and can vary with float32 rounding.
 
         Unlike the `update()` return value, the result omits `confidence` and
         `class_id` (both remain `None`). Kalman-predicted boxes have no
@@ -753,11 +753,22 @@ class BaseTracker(ABC):
             if tracklets
             else np.empty((0, 4), dtype=np.float32)
         )
-        # A track that is only predicted can cross its own edges. Repair this copy, never the filter state.
-        crossed = xyxy[:, 2:] <= xyxy[:, :2]
-        centre = (xyxy[:, :2] + xyxy[:, 2:]) / 2
-        xyxy[:, :2] = np.where(crossed, centre - 5e-4, xyxy[:, :2])
-        xyxy[:, 2:] = np.where(crossed, centre + 5e-4, xyxy[:, 2:])
+        lower, upper = xyxy[:, :2], xyxy[:, 2:]
+        crossed = upper <= lower
+        if crossed.any():
+            # Add in float64 so even the sum of two finite float32 limits stays finite.
+            centre = (lower[crossed].astype(np.float64) + upper[crossed]) / 2
+            repaired_lower = (centre - 5e-4).astype(np.float32)
+            repaired_upper = (centre + 5e-4).astype(np.float32)
+
+            # When the offsets round to the same edge, one step toward zero stays finite at either limit.
+            collapsed = repaired_lower == repaired_upper
+            edge = repaired_lower[collapsed]
+            neighbour = np.nextafter(edge, np.float32(0))
+            repaired_lower[collapsed] = np.minimum(edge, neighbour)
+            repaired_upper[collapsed] = np.maximum(edge, neighbour)
+            lower[crossed] = repaired_lower
+            upper[crossed] = repaired_upper
         tracker_ids = np.array([t.tracker_id for t in tracklets], dtype=int)
         result = sv.Detections(xyxy=xyxy)
         result.tracker_id = tracker_ids
