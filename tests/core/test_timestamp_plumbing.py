@@ -124,6 +124,11 @@ def _make_timestamp_aware_tracker(
     return tracker_cls(**params)
 
 
+def _read_clock(seconds: float, clock: str) -> float:
+    """Return a capture time as the given clock reports it."""
+    return round(seconds * 1000.0) / 1000.0 if clock == "milliseconds" else seconds
+
+
 _BOX = [[100.0, 100.0, 200.0, 200.0]]
 _DET = _make_detections(_BOX, [0.9])
 _EMPTY = _make_detections([])
@@ -403,7 +408,10 @@ def test_time_pruning_removes_track_past_budget(
     assert len(tracker.tracks) == 0
 
 
-@pytest.mark.parametrize("frame_rate, lost_track_buffer", [(0.5, 30), (5.0, 5), (30.0, 1), (30.0, 0)])
+@pytest.mark.parametrize("clock", ["float", "milliseconds"])
+@pytest.mark.parametrize(
+    "frame_rate, lost_track_buffer", [(0.5, 30), (5.0, 5), (30.0, 1), (30.0, 0), (600.0, 0), (800.0, 0)]
+)
 @pytest.mark.parametrize(
     "tracker_cls, tracklet_cls, extra_kwargs",
     TIMESTAMP_AWARE_TRACKERS,
@@ -414,6 +422,7 @@ def test_track_seen_on_every_frame_survives_budget_shorter_than_a_frame(
     extra_kwargs: dict[str, Any],
     frame_rate: float,
     lost_track_buffer: int,
+    clock: str,
 ) -> None:
     """A track updated on the previous frame isn't lost, however long one frame lasts."""
 
@@ -427,7 +436,7 @@ def test_track_seen_on_every_frame_survives_budget_shorter_than_a_frame(
         )
         return [int(tracker.update(_DET, timestamp=timestamp).tracker_id[0]) for timestamp in timestamps]
 
-    with_timestamps = track_ids([frame / frame_rate for frame in range(8)])
+    with_timestamps = track_ids([_read_clock(frame / frame_rate, clock) for frame in range(8)])
     assert with_timestamps == track_ids([None] * 8)
     assert with_timestamps[-1] == 0
 
@@ -466,14 +475,22 @@ def test_missed_frame_expires_track_when_budget_is_shorter_than_a_frame(
 
 
 @pytest.mark.parametrize(
-    "frame_rate, start_time",
+    "frame_rate, start_time, clock, first_frame",
     [
-        pytest.param(rate, start, id=f"{rate:g}fps-{clock}")
-        for clock, start in [("zero-based-clock", 0.0), ("unix-clock", 1_700_000_000.0)]
+        pytest.param(rate, start, "float", 0, id=f"{rate:g}fps-{name}")
+        for name, start in [("zero-based-clock", 0.0), ("unix-clock", 1_700_000_000.0)]
         for rate in [30.0, 300.0, 600.0, 1000.0]
     ]
     # A frame period below the float tolerance; a Unix clock cannot resolve it.
-    + [pytest.param(5_000_000.0, 0.0, id="5e+06fps-zero-based-clock")],
+    + [pytest.param(5_000_000.0, 0.0, "float", 0, id="5e+06fps-zero-based-clock")]
+    # The first frame decides whether the gap over the skipped frame is rounded up or down.
+    + [
+        pytest.param(rate, 0.0, "milliseconds", first, id=f"{rate:g}fps-millisecond-clock-from-frame-{first}")
+        for rate in [300.0, 400.0, 480.0, 600.0]
+        for first in range(3)
+    ]
+    # Two frames last 3.9992 ms here and read 3 ms only when the rounding drifts over a boundary, as at this frame.
+    + [pytest.param(500.1, 0.0, "milliseconds", 1246, id="500.1fps-millisecond-clock-rounding-drift")],
 )
 @pytest.mark.parametrize(
     "tracker_cls, tracklet_cls, extra_kwargs",
@@ -485,17 +502,58 @@ def test_skipped_update_expires_track_with_zero_budget(
     extra_kwargs: dict[str, Any],
     frame_rate: float,
     start_time: float,
+    clock: str,
+    first_frame: int,
 ) -> None:
     """With ``lost_track_buffer=0`` an ID survives a one-frame gap but not a two-frame gap, also at high FPS."""
+
+    def timestamp(frame: int) -> float:
+        return _read_clock(start_time + (first_frame + frame) / frame_rate, clock)
+
     tracker = _make_timestamp_aware_tracker(
         tracker_cls, tracklet_cls, extra_kwargs, frame_rate=frame_rate, lost_track_buffer=0
     )
-    seen = [tracker.update(_DET, timestamp=start_time + frame / frame_rate).tracker_id.tolist() for frame in range(4)]
+    seen = [tracker.update(_DET, timestamp=timestamp(frame)).tracker_id.tolist() for frame in range(4)]
     assert seen[-1] == [0]
 
     # Frame 4 never reaches the tracker.
-    result = tracker.update(_DET, timestamp=start_time + 5 / frame_rate)
+    result = tracker.update(_DET, timestamp=timestamp(5))
     assert 0 not in result.tracker_id
+
+
+@pytest.mark.parametrize(
+    "tracker_cls, tracklet_cls, extra_kwargs",
+    TIMESTAMP_AWARE_TRACKERS,
+)
+def test_gap_of_one_and_a_half_frames_keeps_track_just_below_two_ms_per_frame(
+    tracker_cls: type[BaseTracker],
+    tracklet_cls: type[BaseTracklet],
+    extra_kwargs: dict[str, Any],
+) -> None:
+    """The millisecond-clock cap never cuts the limit below 1.5 frame periods."""
+    frame_rate = 500.1
+    tracker = _make_timestamp_aware_tracker(
+        tracker_cls, tracklet_cls, extra_kwargs, frame_rate=frame_rate, lost_track_buffer=0
+    )
+    for frame in range(4):
+        tracker.update(_DET, timestamp=frame / frame_rate)
+
+    result = tracker.update(_DET, timestamp=4.5 / frame_rate)
+    assert result.tracker_id.tolist() == [0]
+
+
+@pytest.mark.parametrize("tracker_cls, tracklet_cls, extra_kwargs", TIMESTAMP_AWARE_TRACKERS)
+def test_extreme_frame_rate_does_not_overflow(
+    tracker_cls: type[BaseTracker],
+    tracklet_cls: type[BaseTracklet],
+    extra_kwargs: dict[str, Any],
+) -> None:
+    """A positive frame rate whose period overflows in milliseconds still updates."""
+    tracker = _make_timestamp_aware_tracker(tracker_cls, tracklet_cls, extra_kwargs, frame_rate=1e-305)
+    tracker.update(_DET, timestamp=0.0)
+
+    result = tracker.update(_DET, timestamp=1.0)
+    assert len(result) == 1
 
 
 @pytest.mark.parametrize("tracker_cls, tracklet_cls, extra_kwargs", TIMESTAMP_AWARE_TRACKERS)

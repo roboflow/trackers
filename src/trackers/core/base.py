@@ -23,6 +23,7 @@ import supervision as sv
 from trackers.utils.base_tracklet import (
     _LOST_TRACK_BUDGET_TOLERANCE_SECONDS,
     _TIMESTAMP_FLOAT_TOLERANCE_SECONDS,
+    _TIMESTAMP_ROUNDING_TOLERANCE_SECONDS,
     BaseTracklet,
 )
 from trackers.utils.predict_timing import PredictTiming
@@ -632,8 +633,14 @@ class BaseTracker(ABC):
 
         When the configured budget is shorter than one nominal frame period, a track matched before the current
         prediction gets 1.5 nominal periods to associate. Tracks that have already missed a prediction step keep the
-        configured budget. Clock slack is added on top, but the total stays below two nominal periods, so one skipped
-        frame expires the track also at high frame rates.
+        configured budget. Clock slack is added on top, but the total stays below two nominal periods, so with exact
+        timestamps one skipped frame expires the track also at high frame rates.
+
+        With timestamps rounded to whole milliseconds, this holds up to about 666 FPS, with one exception: at 500 FPS,
+        frame times that start on a half millisecond can read 3 ms for one frame and for two. Above 666 FPS, one frame
+        and two frames can often read the same (2 ms for both at 800 FPS). In these cases a track can keep its ID after
+        a skipped frame. At about 1000 FPS and from about 2000 FPS, a rounded gap can also exceed the limit for a track
+        seen on every frame. Pass timestamps with a finer resolution at such rates.
         """
         budget = self._lost_track_time_budget(timing, self.maximum_time_without_update)
         if budget is None:
@@ -646,6 +653,15 @@ class BaseTracker(ABC):
             1.5 * nominal_period + _LOST_TRACK_BUDGET_TOLERANCE_SECONDS,
             max(2.0 * nominal_period - _TIMESTAMP_FLOAT_TOLERANCE_SECONDS, 1.5 * nominal_period),
         )
+        # On a millisecond clock, rounding moves a gap by up to 1 ms. When the longest reading of one frame is still
+        # shorter than the shortest reading of two frames, stay below the latter so a skipped frame expires the track.
+        period_ms = nominal_period / _TIMESTAMP_ROUNDING_TOLERANCE_SECONDS
+        # An extreme positive frame rate overflows the millisecond period to infinity; rounding is irrelevant there.
+        if math.isfinite(2.0 * period_ms) and math.floor(period_ms + 1.0) < math.ceil(2.0 * period_ms - 1.0):
+            shortest_two_frames = math.ceil(2.0 * period_ms - 1.0) * _TIMESTAMP_ROUNDING_TOLERANCE_SECONDS
+            below_two_frames = shortest_two_frames - _TIMESTAMP_FLOAT_TOLERANCE_SECONDS
+            # Just below 2 ms per period the cap can fall a little under 1.5 periods; keep that minimum.
+            active_limit = max(min(active_limit, below_two_frames), 1.5 * nominal_period)
 
         def is_within_budget(tracklet: BaseTracklet) -> bool:
             if relax_active_tracks and tracklet.time_since_update == 1:

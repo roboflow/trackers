@@ -115,8 +115,10 @@ class BaseTracklet(ABC):
         budget lands a hair either side of it. The seconds check therefore allows
         ``_LOST_TRACK_BUDGET_TOLERANCE_SECONDS`` on top of a positive budget;
         without it a track at steady FPS is dropped one frame early for some
-        budgets and not others. A zero budget gets no slack, so
-        ``lost_track_buffer=0`` still prunes on the first missed frame.
+        budgets and not others. A zero budget gets no slack, so with
+        ``lost_track_buffer=0`` this check fails on the first miss whose timestamp
+        advanced. A miss on a repeated timestamp adds no elapsed time and passes it,
+        though a tracker can still drop an unconfirmed track by its own rule.
 
         Args:
             tracklet: The tracklet to evaluate.
