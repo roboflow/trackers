@@ -14,6 +14,8 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 
 ## [Unreleased]
 
+- _Fixed:_ **Inspect rejects non-finite box coordinates** before SAM prediction and reports invalid scheduled Cutie and MaskManager boxes before processing frames ([#685](https://github.com/roboflow/trackers/pull/685)).
+
 ## [2.7.1] — 2026-11-26
 
 ### Trackers

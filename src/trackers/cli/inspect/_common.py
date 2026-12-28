@@ -173,7 +173,7 @@ def parse_xyxy_box(box: str) -> tuple[float, float, float, float]:
         The box as an ``(x1, y1, x2, y2)`` tuple.
 
     Raises:
-        ValueError: If the string does not hold exactly four numbers.
+        ValueError: If the string does not hold exactly four finite numbers.
 
     Examples:
         >>> parse_xyxy_box("10,20,110,220")
@@ -195,6 +195,9 @@ def parse_xyxy_box(box: str) -> tuple[float, float, float, float]:
 
     if len(values) != 4:
         raise ValueError(message)
+    if not all(np.isfinite(value) for value in values):
+        raise ValueError(f"Invalid xyxy box with non-finite coordinates: {box!r}")
+
     return values[0], values[1], values[2], values[3]
 
 
