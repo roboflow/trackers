@@ -626,21 +626,23 @@ class BaseTracker(ABC):
         the time budget can differ from the frame budget, so expired-by-time tracks are removed here before they can be
         matched and revived with a stale ID.
 
-        A track updated on the previous frame has not been lost yet, so gaps of up to 1.5 nominal frames (no dropped
-        frame) never expire a track here. Otherwise no track could ever match when one frame lasts longer than the
-        budget, e.g. at 0.5 FPS with a budget of one second.
+        A track matched before the current prediction gets at least 1.5 nominal frame periods to associate. This
+        preserves matching on steady streams with a frame period longer than the configured time budget. Tracks that
+        have already missed a prediction step keep the configured budget.
         """
         budget = self._lost_track_time_budget(timing, self.maximum_time_without_update)
         if budget is None:
             return
-        budget = max(budget, 1.5 / self._frame_rate)
+        active_budget = max(budget, 1.5 / self._frame_rate)
         self.tracks = [
             t
             for t in self.tracks
             if BaseTracklet.within_lost_track_budget(
                 t,
                 maximum_frames_without_update=self.maximum_frames_without_update,
-                maximum_time_without_update=budget,
+                maximum_time_without_update=(
+                    active_budget if not timing.skip_predict and t.time_since_update == 1 else budget
+                ),
             )
         ]
 

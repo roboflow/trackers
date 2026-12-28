@@ -465,6 +465,29 @@ def test_missed_frame_expires_track_when_budget_is_shorter_than_a_frame(
     assert 0 not in result.tracker_id
 
 
+@pytest.mark.parametrize("tracker_cls, tracklet_cls, extra_kwargs", TIMESTAMP_AWARE_TRACKERS)
+def test_observed_miss_uses_configured_budget_at_irregular_cadence(
+    tracker_cls: type[BaseTracker],
+    tracklet_cls: type[BaseTracklet],
+    extra_kwargs: dict[str, Any],
+) -> None:
+    """Expire an already-missed track before the relaxed cutoff for an active track."""
+    tracker = _make_timestamp_aware_tracker(
+        tracker_cls, tracklet_cls, extra_kwargs, frame_rate=5.0, lost_track_buffer=5
+    )
+    seen = [tracker.update(_DET, timestamp=t).tracker_id.tolist() for t in (0.0, 0.2, 0.4, 0.6)]
+    assert seen[-1] == [0]
+
+    assert len(tracker.update(_EMPTY, timestamp=0.7)) == 0
+    assert [track.tracker_id for track in tracker.tracks] == [0]
+    # The observed miss fits the 5/30 s budget, but the accumulated 0.2 s does not.
+    # It still fits the 0.3 s cutoff reserved for a track matched on the preceding frame.
+    result = tracker.update(_DET, timestamp=0.8)
+    assert len(result) == 1
+    assert 0 not in result.tracker_id
+    assert tracker.update(_DET, timestamp=0.85).tracker_id.tolist() == [1]
+
+
 @pytest.mark.parametrize(
     "tracker_cls, tracklet_cls, extra_kwargs",
     FRAME_BUDGET_TRACKERS,
