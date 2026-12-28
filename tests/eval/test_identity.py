@@ -254,6 +254,36 @@ class TestComputeIdentityMetrics:
 
         assert gapped == baseline
 
+    @pytest.mark.parametrize(
+        ("side_order", "expected_idfn", "expected_idfp"),
+        [
+            pytest.param((0, 1), 3, 4, id="more-trackers"),
+            pytest.param((1, 0), 4, 3, id="more-ground-truth-ids"),
+        ],
+    )
+    def test_assignment_is_globally_optimal_with_unequal_id_counts(
+        self, side_order: tuple[int, int], expected_idfn: int, expected_idfp: int
+    ) -> None:
+        """The best total wins over the best single pair, and the leftover ID counts as unmatched.
+
+        ID pairs co-occur in `[[3, 2, 0], [2, 0, 0]]` frames. Taking the strongest pair first yields 3 matches, while
+        the optimal assignment yields 2 + 2 = 4.
+        """
+        pairs = [(0, 0)] * 3 + [(0, 1)] * 2 + [(1, 0)] * 2
+        few_ids = [np.array([few]) for few, _ in pairs] + [np.array([], dtype=int)]
+        many_ids = [np.array([many]) for _, many in pairs] + [np.array([2])]
+        id_streams = (few_ids, many_ids)
+        gt_ids, tracker_ids = id_streams[side_order[0]], id_streams[side_order[1]]
+        similarity_scores = [np.array([[0.9]])] * len(pairs)
+        similarity_scores.append(np.zeros((len(gt_ids[-1]), len(tracker_ids[-1]))))
+
+        result = compute_identity_metrics(gt_ids, tracker_ids, similarity_scores)
+
+        assert result["IDTP"] == 4
+        assert result["IDFN"] == expected_idfn
+        assert result["IDFP"] == expected_idfp
+        assert result["IDF1"] == pytest.approx(8 / 15)
+
 
 class TestAggregateIdentityMetrics:
     """Multi-sequence aggregation of Identity metrics."""
