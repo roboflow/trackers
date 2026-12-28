@@ -119,7 +119,7 @@ def validate_and_clip_xyxy_box(
         Clipped box as a float32 NumPy array.
 
     Raises:
-        ValueError: If the box has non-positive area before or after clipping.
+        ValueError: If a coordinate is not finite, or the box has non-positive area before or after clipping.
 
     Examples:
         >>> validate_and_clip_xyxy_box((1.0, 2.0, 5.0, 6.0), (10, 10))
@@ -127,6 +127,9 @@ def validate_and_clip_xyxy_box(
     """
     height, width = image_shape
     x1, y1, x2, y2 = box
+
+    if not all(np.isfinite(value) for value in box):
+        raise ValueError(f"Invalid xyxy box with non-finite coordinates: {box}")
 
     if x2 <= x1 or y2 <= y1:
         raise ValueError(f"Invalid xyxy box with non-positive size: {box}")
@@ -170,7 +173,7 @@ def parse_xyxy_box(box: str) -> tuple[float, float, float, float]:
         The box as an ``(x1, y1, x2, y2)`` tuple.
 
     Raises:
-        ValueError: If the string does not hold exactly four numbers.
+        ValueError: If the string does not hold exactly four finite numbers.
 
     Examples:
         >>> parse_xyxy_box("10,20,110,220")
@@ -192,6 +195,9 @@ def parse_xyxy_box(box: str) -> tuple[float, float, float, float]:
 
     if len(values) != 4:
         raise ValueError(message)
+    if not all(np.isfinite(value) for value in values):
+        raise ValueError(f"Invalid xyxy box with non-finite coordinates: {box!r}")
+
     return values[0], values[1], values[2], values[3]
 
 
