@@ -28,7 +28,7 @@ from trackers.core.botsort.tracker import BoTSORTTracker
 from trackers.core.bytetrack.tracker import ByteTrackTracker
 from trackers.core.ocsort.tracker import OCSORTTracker
 from trackers.core.sort.tracker import SORTTracker
-from trackers.utils.iou import BaseIoU
+from trackers.utils.iou import BaseIoU, CIoU, DIoU, GIoU
 
 from .shared_ids import ALL_TRACKER_IDS, IOU_TRACKER_IDS
 
@@ -201,6 +201,21 @@ def test_no_confidence_matches_explicit_ones_confidence(tracker_id: str, xyxy_bo
         assert explicit_confidence_result.tracker_id is not None
         np.testing.assert_array_equal(no_confidence_result.tracker_id, explicit_confidence_result.tracker_id)
         np.testing.assert_array_equal(no_confidence_result.xyxy, explicit_confidence_result.xyxy)
+
+
+@pytest.mark.parametrize("metric", [GIoU(), DIoU(), CIoU()])
+def test_bytetrack_matches_large_float16_box(metric: BaseIoU) -> None:
+    """Association with a track prediction must not overflow the detection area."""
+    tracker = ByteTrackTracker(iou=metric, minimum_consecutive_frames=1)
+    detections = sv.Detections(xyxy=np.array([[20, 30, 620, 430]], dtype=np.float16), confidence=np.array([0.92]))
+
+    tracker.update(detections)
+    second = tracker.update(detections)
+    third = tracker.update(detections)
+
+    assert second.tracker_id is not None
+    assert second.tracker_id[0] >= 0
+    np.testing.assert_array_equal(third.tracker_id, second.tracker_id)
 
 
 def test_bytetrack_no_confidence_spawns_tracks_below_activation_threshold() -> None:

@@ -14,6 +14,8 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 
 ## [Unreleased]
 
+- _Fixed:_ **Signed IoU preserves narrow integer boxes at large coordinate offsets** — GIoU, DIoU and CIoU subtract coordinates before rounding large integer differences to floating point ([#696](https://github.com/roboflow/trackers/pull/696)).
+
 - _Fixed:_ **OC-SORT box conversion avoids area overflow** for float16 and integer inputs and preserves narrow boxes at large 64-bit integer coordinates ([#695](https://github.com/roboflow/trackers/pull/695)).
 
 - _Fixed:_ **Timestamped tracks survive the full lost-track budget** — positive budgets allow for whole-millisecond rounding and floating-point error. Tracks outside that allowance expire before association ([#692](https://github.com/roboflow/trackers/pull/692)).
