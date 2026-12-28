@@ -246,6 +246,7 @@ class OCSORTTracklet(BaseTracklet):
         self.previous_to_last_observation: np.ndarray | None = None
         self.observations: dict[int, np.ndarray] = {}
         self.velocity: np.ndarray | None = None
+        self._last_grace_match_frame: int | None = None
 
         # ORU: saved state for freeze/unfreeze
         self._frozen_state: dict | None = None
@@ -555,27 +556,30 @@ class OCSORTTracklet(BaseTracklet):
     ) -> int:
         """Resolve the tracker ID for the current tracklet state.
 
-        Assigns a new unique ID if the tracklet is mature but hasn't been
-        assigned one yet. Returns -1 for immature tracklets.
+        Assigns a unique ID when the tracklet reaches maturity or matches during
+        startup grace. A tracklet confirmed during grace keeps reporting its ID
+        while the match streak continues. After a miss, the new streak must
+        qualify for confirmation again.
 
         Args:
             minimum_consecutive_frames: Frames required for track maturity.
             frame_count: Current frame number in tracking process.
             allocate_tracker_id: Zero-argument callable returning a unique int ID;
-                called at most once per tracklet, when it first becomes mature.
+                called at most once per tracklet, when it first qualifies.
 
         Returns:
             Integer tracker ID, or -1 for immature tracks.
         """
+        within_startup_grace = frame_count <= minimum_consecutive_frames
+        # Duplicate timestamps can skip prediction, so the hit streak may not
+        # record every missed association. Extend grace only across adjacent matches.
+        continues_grace = self._last_grace_match_frame == frame_count - 1
+        can_use_grace = self.time_since_update == 0 and (within_startup_grace or continues_grace)
         is_mature = self.number_of_successful_consecutive_updates >= minimum_consecutive_frames
-        if frame_count <= minimum_consecutive_frames:
-            if self.time_since_update == 0:
-                if self.tracker_id == -1:
-                    self.tracker_id = allocate_tracker_id()
-                return self.tracker_id
-        else:
-            if is_mature:
-                if self.tracker_id == -1:
-                    self.tracker_id = allocate_tracker_id()
-                return self.tracker_id
-        return -1
+        if not can_use_grace and (within_startup_grace or not is_mature):
+            return -1
+        if self.tracker_id == -1:
+            self.tracker_id = allocate_tracker_id()
+        if can_use_grace:
+            self._last_grace_match_frame = frame_count
+        return self.tracker_id

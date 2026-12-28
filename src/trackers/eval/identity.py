@@ -17,6 +17,7 @@ from typing import Any
 import numpy as np
 from scipy.optimize import linear_sum_assignment
 
+from trackers.eval._validation import validate_metric_inputs
 from trackers.eval.constants import is_zero_based_contiguous
 
 
@@ -54,6 +55,10 @@ def compute_identity_metrics(
             - IDFN: ID False Negatives
             - IDFP: ID False Positives
 
+    Raises:
+        ValueError: If frame counts differ or a similarity matrix does not
+            match the number of ground truth and tracker IDs in its frame.
+
     Examples:
         >>> import numpy as np
         >>> from trackers.eval.identity import compute_identity_metrics
@@ -81,6 +86,8 @@ def compute_identity_metrics(
         >>> result["IDTP"]
         5
     """
+    validate_metric_inputs(gt_ids, tracker_ids, similarity_scores)
+
     # Count total detections
     num_gt_dets = sum(len(ids) for ids in gt_ids)
     num_tracker_dets = sum(len(ids) for ids in tracker_ids)
@@ -153,38 +160,16 @@ def compute_identity_metrics(
         gt_id_count[gt_indices] += 1
         tracker_id_count[tr_indices] += 1
 
-    # Build cost matrix for Hungarian algorithm (ref: identity.py:64-77)
-    # Matrix is (num_gt_ids + num_tracker_ids) x (num_gt_ids + num_tracker_ids)
-    # to allow for unmatched IDs on both sides
-    matrix_size = num_gt_ids + num_tracker_ids
-    fp_mat = np.zeros((matrix_size, matrix_size))
-    fn_mat = np.zeros((matrix_size, matrix_size))
-
-    # Set high cost for invalid assignments (ref: identity.py:68-69)
-    fp_mat[num_gt_ids:, :num_tracker_ids] = 1e10
-    fn_mat[:num_gt_ids, num_tracker_ids:] = 1e10
-
-    # Fill in costs for GT IDs (ref: identity.py:70-72)
-    for gt_idx in range(num_gt_ids):
-        fn_mat[gt_idx, :num_tracker_ids] = gt_id_count[gt_idx]
-        fn_mat[gt_idx, num_tracker_ids + gt_idx] = gt_id_count[gt_idx]
-
-    # Fill in costs for tracker IDs (ref: identity.py:73-75)
-    for tr_idx in range(num_tracker_ids):
-        fp_mat[:num_gt_ids, tr_idx] = tracker_id_count[tr_idx]
-        fp_mat[tr_idx + num_gt_ids, tr_idx] = tracker_id_count[tr_idx]
-
-    # Subtract potential matches (ref: identity.py:76-77)
-    fn_mat[:num_gt_ids, :num_tracker_ids] -= potential_matches_count
-    fp_mat[:num_gt_ids, :num_tracker_ids] -= potential_matches_count
-
-    # Hungarian algorithm for optimal assignment (ref: identity.py:80)
-    match_rows, match_cols = linear_sum_assignment(fn_mat + fp_mat)
+    # Optimal assignment (ref: identity.py:64-80)
+    # TrackEval minimizes IDFN + IDFP on a padded square matrix. Both equal a fixed
+    # detection total minus the matched count, so maximizing matches is equivalent,
+    # and an unmatched ID is the same as one paired with zero matches.
+    match_rows, match_cols = linear_sum_assignment(potential_matches_count, maximize=True)
 
     # Compute IDTP, IDFN, IDFP (ref: identity.py:83-85)
-    idfn = int(fn_mat[match_rows, match_cols].sum())
-    idfp = int(fp_mat[match_rows, match_cols].sum())
-    idtp = int(gt_id_count.sum()) - idfn
+    idtp = int(potential_matches_count[match_rows, match_cols].sum())
+    idfn = int(gt_id_count.sum()) - idtp
+    idfp = int(tracker_id_count.sum()) - idtp
 
     # Compute final scores (ref: identity.py:132-134)
     idr = idtp / max(1.0, idtp + idfn)

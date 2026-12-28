@@ -43,6 +43,7 @@ from trackers.cli.track import (
 from trackers.core.base import BaseTracker
 from trackers.core.botsort.tracker import BoTSORTTracker
 from trackers.reid.config import ReIDConfig
+from trackers.utils.cmc import CMC
 
 
 class TestInitAnnotators:
@@ -719,3 +720,109 @@ class TestTrackCommandDetectsSourceFrameRate:
 
         assert exit_code == 0
         assert captured["detected_frame_rate"] is None
+
+
+class TestTrackCommandFrameChannelOrder:
+    """``track_command`` must give McByte RGB frames when masks are enabled and leave every other run on BGR."""
+
+    @pytest.mark.parametrize(
+        ("tracker_name", "enable_mask_manager", "expected_pixel"),
+        [
+            pytest.param("mcbyte", True, (255, 0, 0), id="mcbyte-masks-rgb"),
+            pytest.param("mcbyte", None, (0, 0, 255), id="mcbyte-mask-free-bgr"),
+            pytest.param("botsort", None, (0, 0, 255), id="botsort-bgr"),
+        ],
+    )
+    def test_red_source_frame_reaches_the_tracker(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        tracker_name: str,
+        enable_mask_manager: bool | None,
+        expected_pixel: tuple[int, int, int],
+    ) -> None:
+        """A pure red source is RGB red for McByte's SAM + Cutie masks and stays BGR for every other run."""
+        frame_dir = tmp_path / "frames"
+        frame_dir.mkdir()
+        red_bgr = np.full((32, 32, 3), (0, 0, 255), dtype=np.uint8)
+        for index in (1, 2):
+            assert cv2.imwrite(str(frame_dir / f"{index}.png"), red_bgr)
+        detection_file = tmp_path / "dets.txt"
+        detection_file.write_text("1,-1,4,4,8,8,0.9,-1,-1,-1\n2,-1,4,4,8,8,0.9,-1,-1,-1\n")
+
+        mask_manager = Mock()
+        mask_manager.get_updated_masks.return_value = None
+        monkeypatch.setattr(
+            "trackers.core.mcbyte.tracker._build_default_mask_manager", lambda *args, **kwargs: mask_manager
+        )
+        info = BaseTracker._lookup_tracker(tracker_name)
+        assert info is not None
+        update = Mock(side_effect=lambda detections, frame: detections)
+        monkeypatch.setattr(info.tracker_class, "update", update)
+
+        exit_code = track_command(
+            source=str(frame_dir),
+            detection=DetectionOptions(mot_file=detection_file),
+            tracker=TrackerOptions(name=tracker_name, enable_mask_manager=enable_mask_manager),
+            output=OutputOptions(mot_results=tmp_path / "out.txt"),
+        )
+
+        assert exit_code == 0
+        assert [tuple(call.args[1][0, 0].tolist()) for call in update.call_args_list] == [expected_pixel] * 2
+
+    @pytest.mark.parametrize(
+        "mask_oom",
+        [
+            pytest.param(False, id="masks-active"),
+            pytest.param(True, id="masks-disabled-after-oom"),
+        ],
+    )
+    def test_mask_and_camera_motion_receive_correct_frames(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mask_oom: bool
+    ) -> None:
+        """Exercise RGB mask input and BGR camera-motion input through real McByte updates."""
+        frame_dir = tmp_path / "frames"
+        frame_dir.mkdir()
+        frame_bgr = np.full((32, 32, 3), (0, 0, 255), dtype=np.uint8)
+        frame_bgr[:, 16:] = (255, 0, 0)
+        for index in range(1, 5):
+            assert cv2.imwrite(str(frame_dir / f"{index}.png"), frame_bgr)
+        detection_file = tmp_path / "dets.txt"
+        detection_file.write_text(
+            "".join(f"{index},-1,4,4,8,8,0.9,-1,-1,-1\n" for index in range(1, 5)),
+            encoding="utf-8",
+        )
+
+        mask_manager = Mock()
+        mask_manager.get_updated_masks.return_value = None
+        if mask_oom:
+            mask_manager.get_updated_masks.side_effect = RuntimeError("CUDA out of memory")
+        monkeypatch.setattr(
+            "trackers.core.mcbyte.tracker._build_default_mask_manager", lambda *args, **kwargs: mask_manager
+        )
+
+        original_estimate = CMC.estimate
+        motion_frames: list[np.ndarray] = []
+
+        def capture_motion_frame(estimator: CMC, frame: np.ndarray, dets_xyxy: np.ndarray | None = None) -> np.ndarray:
+            """Record the frame consumed by the real camera-motion estimator."""
+            motion_frames.append(frame.copy())
+            return original_estimate(estimator, frame, dets_xyxy)
+
+        monkeypatch.setattr(CMC, "estimate", capture_motion_frame)
+
+        exit_code = track_command(
+            source=str(frame_dir),
+            detection=DetectionOptions(mot_file=detection_file),
+            tracker=TrackerOptions(name="mcbyte", enable_mask_manager=True),
+            output=OutputOptions(mot_results=tmp_path / "out.txt"),
+        )
+
+        assert exit_code == 0
+        mask_calls = mask_manager.get_updated_masks.call_args_list
+        assert len(mask_calls) == (3 if mask_oom else 4)
+        for call in mask_calls:
+            np.testing.assert_array_equal(call.kwargs["frame"], frame_bgr[..., ::-1])
+        assert len(motion_frames) == 4
+        for frame in motion_frames:
+            np.testing.assert_array_equal(frame, frame_bgr)

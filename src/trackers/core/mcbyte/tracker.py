@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
+import cv2
 import numpy as np
 import supervision as sv
 from scipy.optimize import linear_sum_assignment
@@ -412,13 +413,10 @@ class McByteTracker(BaseTracker):
                 ``.xyxy``. Confidence (`detections.confidence`) is optional but
                 recommended. This method does not mutate the input detections; it
                 returns a new ``sv.Detections`` with ``tracker_id`` assigned.
-            frame: Current frame in **RGB** channel order, shape ``(H, W, 3)``.
-                Note this deviates from the ``BaseTracker.update`` default of BGR:
-                McByte's SAM and Cutie mask backends consume the frame as RGB
-                without any internal channel conversion, so a BGR frame silently
-                degrades mask quality (and therefore mask-conditioned
-                association). Required for camera motion compensation and for
-                mask-manager propagation.
+            frame: Current frame of shape ``(H, W, 3)``. Use **RGB** when the
+                tracker was initialized with a mask manager, and **BGR** otherwise.
+                Keep the same channel order if the mask manager is disabled during
+                tracking. Required for camera motion compensation and mask propagation.
             timestamp: Absolute time of the current frame in seconds, or ``None``
                 for fixed-rate mode (``frame_step = 1.0`` per call). When provided,
                 capture times must be non-decreasing; elapsed seconds are converted
@@ -546,7 +544,11 @@ class McByteTracker(BaseTracker):
         # CMC: apply to all predicted tracks before association
         if self.enable_cmc and self.cmc is not None and current_frame is not None:
             mask_boxes = high_boxes if len(high_boxes) > 0 else None
-            H = self.cmc.estimate(current_frame, mask_boxes)
+            # CMC expects BGR throughout the run, including after a mask backend failure.
+            frame_bgr = current_frame
+            if self._mask_manager_original is not None:
+                frame_bgr = cv2.cvtColor(current_frame, cv2.COLOR_RGB2BGR)
+            H = self.cmc.estimate(frame_bgr, mask_boxes)
             CMC.apply_batch(H, self.tracks)
 
         # Cache each tracklet's predicted state bbox once per update. Track state
