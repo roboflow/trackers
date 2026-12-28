@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import errno
 import locale
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -320,6 +321,29 @@ class TestTunerInit:
         tuner = Tuner("bytetrack", gt_dir, det_dir, seqmap=seqmap)
 
         assert tuner._sequences == ["seq1", "seq2"]
+
+    def test_seqmap_splits_unicode_line_separator(self, tmp_path: Path) -> None:
+        """A Unicode line separator divides two sequence names."""
+        gt_dir, det_dir = _setup_dirs(tmp_path)
+        (gt_dir / "seq2.txt").write_text(_MOT_LINE)
+        (det_dir / "seq2.txt").write_text(_MOT_LINE)
+        seqmap = tmp_path / "seqmap.txt"
+        seqmap.write_text("seq1\u2028seq2\n", encoding="utf-8-sig")
+
+        tuner = Tuner("bytetrack", gt_dir, det_dir, seqmap=seqmap)
+
+        assert tuner._sequences == ["seq1", "seq2"]
+
+    def test_missing_seqmap_preserves_os_error_details(self, tmp_path: Path) -> None:
+        """A missing sequence map reports the OS error number and requested filename."""
+        gt_dir, det_dir = _setup_dirs(tmp_path)
+        seqmap = tmp_path / "missing-seqmap.txt"
+
+        with pytest.raises(FileNotFoundError) as error:
+            Tuner("bytetrack", gt_dir, det_dir, seqmap=seqmap)
+
+        assert error.value.errno == errno.ENOENT
+        assert error.value.filename == str(seqmap)
 
     def test_hidden_detection_files_are_skipped(self, tmp_path: Path) -> None:
         """Skip hidden metadata and hidden sequences even when ground truth exists."""
