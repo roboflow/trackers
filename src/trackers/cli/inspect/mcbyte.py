@@ -53,6 +53,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, TextIO
 
+import cv2
 import numpy as np
 import supervision as sv
 from jsonargparse import ArgumentParser
@@ -392,9 +393,14 @@ def run_mode(
 
             input_detections = build_detections(detections_by_frame.get(frame_number, []))
 
+            # McByte takes RGB frames with a mask manager and BGR frames without one,
+            # where only camera motion compensation reads them.
+            tracker_frame: np.ndarray | None = frame
+            if not use_masks:
+                tracker_frame = cv2.cvtColor(frame, cv2.COLOR_RGB2BGR) if enable_cmc else None
             tracked_detections = tracker.update(
                 detections=input_detections,
-                frame=frame,
+                frame=tracker_frame,
             )
 
             append_mot_results(

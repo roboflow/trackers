@@ -14,6 +14,8 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 
 ## [Unreleased]
 
+- _Fixed:_ **`trackers inspect mcbyte` gives each compared mode the channel order it expects** — the mode without a mask manager received RGB frames, so its camera motion compensation read swapped channels; it now receives BGR ([#709](https://github.com/roboflow/trackers/pull/709)).
+
 - _Fixed:_ **Timestamps work when one frame lasts longer than the lost-track budget** — all six trackers removed every track before association in that case, e.g. at 0.5 FPS with the default `lost_track_buffer=30`, so no ID was kept. Before matching, an active track gets 1.5 nominal frame periods when its configured budget is shorter than one period. Tracks that have already missed a prediction step keep their configured budget ([#698](https://github.com/roboflow/trackers/pull/698)).
 
 - _Fixed:_ **`trackers track` passes RGB frames to McByte's mask pipeline** — SAM and Cutie receive RGB with `--tracker.enable_mask_manager true`, and camera motion compensation uses BGR. [#703](https://github.com/roboflow/trackers/pull/703)
