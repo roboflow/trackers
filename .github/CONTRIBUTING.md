@@ -39,6 +39,8 @@ Contributions come in many forms: improving features, fixing bugs, suggesting id
     uv run pre-commit install
     ```
 
+    The `docformatter` hook runs on Python 3.11, whichever version you develop with. If pre-commit cannot find `python3.11`, run `uv python install 3.11`.
+
 3. **Create a branch** from `upstream/develop`, with a prefix that describes the change: `feat/`, `fix/`, `docs/`, `refactor/`, `perf/`, `test/` or `chore/`.
 
     ```bash
@@ -172,6 +174,9 @@ Beyond what the hooks check:
 New functions and classes need [Google-style docstrings](https://google.github.io/styleguide/pyguide.html) and type hints for all parameters and return values. Types belong in the signature, so do not repeat them in the docstring:
 
 ```python
+import math
+
+
 def scale_buffer(lost_track_buffer: int, frame_rate: float = 30.0) -> int:
     """Scale a lost-track buffer to the actual frame rate.
 
@@ -180,7 +185,7 @@ def scale_buffer(lost_track_buffer: int, frame_rate: float = 30.0) -> int:
         frame_rate: Actual video frame rate.
 
     Returns:
-        Buffer length in frames at `frame_rate`.
+        Buffer length in frames at `frame_rate`, rounded up.
 
     Raises:
         ValueError: If `frame_rate` is not positive.
@@ -188,10 +193,12 @@ def scale_buffer(lost_track_buffer: int, frame_rate: float = 30.0) -> int:
     Examples:
         >>> scale_buffer(30, frame_rate=60.0)
         60
+        >>> scale_buffer(3, frame_rate=15.0)
+        2
     """
     if frame_rate <= 0:
         raise ValueError("frame_rate must be positive")
-    return round(lost_track_buffer * frame_rate / 30.0)
+    return math.ceil(frame_rate / 30.0 * lost_track_buffer)
 ```
 
 Lines that start with `>>>` run as part of the test suite. They must work on a base install, without network access, and give the same output on every platform.
