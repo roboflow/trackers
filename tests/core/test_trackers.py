@@ -30,6 +30,7 @@ from trackers.core.ocsort.tracker import OCSORTTracker
 from trackers.core.sort.tracker import SORTTracker
 from trackers.utils.iou import BaseIoU
 from trackers.utils.state_representations import XCYCWHStateEstimator, XYXYStateEstimator
+from trackers.utils.iou import BaseIoU, CIoU, DIoU, GIoU
 
 from .shared_ids import ALL_TRACKER_IDS, IOU_TRACKER_IDS
 
@@ -202,6 +203,21 @@ def test_no_confidence_matches_explicit_ones_confidence(tracker_id: str, xyxy_bo
         assert explicit_confidence_result.tracker_id is not None
         np.testing.assert_array_equal(no_confidence_result.tracker_id, explicit_confidence_result.tracker_id)
         np.testing.assert_array_equal(no_confidence_result.xyxy, explicit_confidence_result.xyxy)
+
+
+@pytest.mark.parametrize("metric", [GIoU(), DIoU(), CIoU()])
+def test_bytetrack_matches_large_float16_box(metric: BaseIoU) -> None:
+    """Association with a track prediction must not overflow the detection area."""
+    tracker = ByteTrackTracker(iou=metric, minimum_consecutive_frames=1)
+    detections = sv.Detections(xyxy=np.array([[20, 30, 620, 430]], dtype=np.float16), confidence=np.array([0.92]))
+
+    tracker.update(detections)
+    second = tracker.update(detections)
+    third = tracker.update(detections)
+
+    assert second.tracker_id is not None
+    assert second.tracker_id[0] >= 0
+    np.testing.assert_array_equal(third.tracker_id, second.tracker_id)
 
 
 def test_bytetrack_no_confidence_spawns_tracks_below_activation_threshold() -> None:
@@ -1005,6 +1021,18 @@ def test_sort_trackers_property_emits_future_warning() -> None:
         result = tracker.trackers
     assert result is tracker.tracks
     assert isinstance(type(tracker).__dict__["trackers"], property)
+
+
+def test_ocsort_tracks_large_float16_box() -> None:
+    """The first prediction must stay finite when the box area exceeds float16."""
+    tracker = OCSORTTracker(minimum_consecutive_frames=1)
+    detections = sv.Detections(xyxy=np.array([[20, 30, 620, 430]], dtype=np.float16))
+
+    tracker.update(detections)
+    result = tracker.update(detections)
+
+    assert result.tracker_id is not None
+    assert result.tracker_id[0] >= 0
 
 
 def test_ocsort_returns_low_confidence_detections() -> None:
