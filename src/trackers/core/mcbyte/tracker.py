@@ -208,7 +208,8 @@ class McByteTracker(BaseTracker):
     Masks are removed only after the corresponding tracklets are terminated
     during tracker pruning.
 
-    Input frames are expected in RGB channel order. A frame is required when
+    Input frames are expected in RGB channel order when the tracker is created
+    with a ``MaskManager`` and in BGR order otherwise. A frame is required when
     mask management is enabled and is also needed for camera motion
     compensation. When no frame is supplied, those frame-dependent operations
     are skipped.
