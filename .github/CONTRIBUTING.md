@@ -2,7 +2,7 @@
 
 Thank you for your interest in contributing to the Trackers library! Your help—whether it’s fixing bugs, improving documentation, or adding new algorithms—is essential to the success of the project. We’re building this library with the goal of making state-of-the-art object tracking accessible under a fully open license.
 
-Please read and follow our [Code of Conduct](https://github.com/roboflow/trackers/blob/develop/.github/CODE_OF_CONDUCT.md).
+Please read and follow our [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Table of Contents
 
@@ -157,7 +157,7 @@ A plain `uv run pytest` runs both unit and integration tests.
 uv run pre-commit run --all-files
 ```
 
-Some hooks fix files in place. Review the changes, stage them and run it again until it passes. The hooks are defined in [`.pre-commit-config.yaml`](https://github.com/roboflow/trackers/blob/develop/.pre-commit-config.yaml) and configured in [`pyproject.toml`](https://github.com/roboflow/trackers/blob/develop/pyproject.toml).
+Some hooks fix files in place. Review the changes, stage them and run it again until it passes. The hooks are defined in [`.pre-commit-config.yaml`](../.pre-commit-config.yaml) and configured in [`pyproject.toml`](../pyproject.toml).
 
 Beyond what the hooks check:
 
@@ -198,7 +198,7 @@ Lines that start with `>>>` run as part of the test suite. They must work on a b
 
 ## Deprecation Policy
 
-The names exported from [`src/trackers/__init__.py`](https://github.com/roboflow/trackers/blob/develop/src/trackers/__init__.py), their parameters, and the `trackers` command line are public API. Do not break code that works on the last release without a deprecation period. The exception is behavior that was wrong, shown by a reproducer on the last release; explain it in the pull request and the changelog.
+The names exported from [`src/trackers/__init__.py`](../src/trackers/__init__.py), their parameters, and the `trackers` command line are public API. Do not break code that works on the last release without a deprecation period. The exception is behavior that was wrong, shown by a reproducer on the last release; explain it in the pull request and the changelog.
 
 - Use [pyDeprecate](https://github.com/Borda/pyDeprecate) (`from deprecate import deprecated, deprecated_class`), and always state both `deprecated_in` and `remove_in`.
 - Keep the old usage working for at least three minor releases: deprecated in `2.7.0`, removed in `2.10.0` at the earliest. Changes that affect many users, such as moved modules, wait for the next major release.
@@ -214,8 +214,8 @@ uv run mkdocs serve
 ```
 
 - Document new public functions and classes in `docs/api/`, and list new pages in the `nav` section of `mkdocs.yml`.
-- Benchmark numbers are copied by hand into several pages. Before you change one, read [`docs/AGENTS.md`](https://github.com/roboflow/trackers/blob/develop/docs/AGENTS.md), which lists every copy.
-- Add an entry under `## [Unreleased]` in [`CHANGELOG.md`](https://github.com/roboflow/trackers/blob/develop/CHANGELOG.md) for every change that users can notice, in the format described at the top of that file, and link your pull request. Refactoring, tests, formatting and small documentation fixes need no entry.
+- Benchmark numbers are copied by hand into several pages. Before you change one, read [`docs/AGENTS.md`](../docs/AGENTS.md), which lists every copy.
+- Add an entry under `## [Unreleased]` in [`CHANGELOG.md`](../CHANGELOG.md) for every change that users can notice, in the format described at the top of that file, and link your pull request. Refactoring, tests, formatting and small documentation fixes need no entry.
 
 ## Adding a New Tracker
 
@@ -224,7 +224,7 @@ uv run mkdocs serve
 3. Export the class from `src/trackers/__init__.py`, which also makes sure it is registered when the package is imported.
 4. Add its ID to `tests/core/shared_ids.py` so the shared tracker tests cover it, and add tests for what is specific to it.
 5. Add a page in `docs/trackers/`, an entry in `docs/api/trackers.md` and the `mkdocs.yml` navigation.
-6. Report HOTA, IDF1 and MOTA on a public benchmark following the [methodology](https://github.com/roboflow/trackers/blob/develop/docs/evaluations/methodology.md), with the commands to reproduce them.
+6. Report HOTA, IDF1 and MOTA on a public benchmark following the [methodology](../docs/evaluations/methodology.md), with the commands to reproduce them.
 
 ## Clean Room Requirements
 
@@ -248,11 +248,11 @@ If in doubt about whether a license is compatible, please ask before proceeding.
 
 AI coding assistants are welcome, as long as you understand, have tested and can maintain what you submit. You are responsible for every line, whoever or whatever wrote it.
 
-- Make sure the assistant reads [`AGENTS.md`](https://github.com/roboflow/trackers/blob/develop/AGENTS.md). Claude Code loads it through `CLAUDE.md`; point other tools at it if they do not load it on their own.
+- Make sure the assistant reads [`AGENTS.md`](../AGENTS.md). Claude Code loads it through `CLAUDE.md`; point other tools at it if they do not load it on their own.
 - Run the checks yourself instead of relying on the assistant's report.
 - Read the full diff before you commit, and remove unrelated edits, invented APIs and comments that only narrate the change.
 - Say in the pull request if an assistant wrote a substantial part.
-- Ask an assistant to review your change with the [code-review skill](https://github.com/roboflow/trackers/blob/develop/.github/skills/code-review/SKILL.md) before you open the pull request. Maintainers still review every pull request.
+- Ask an assistant to review your change with the [code-review skill](skills/code-review/SKILL.md) before you open the pull request. Maintainers still review every pull request.
 
 ## CLA Signing
 
@@ -262,10 +262,10 @@ Every contributor must sign the Contributor License Agreement (CLA), which confi
 
 Use the [bug report form](https://github.com/roboflow/trackers/issues/new/choose) and include a minimal reproducible example. A few hand-written boxes are usually enough to show a tracking bug, and are much easier to work with than a video and a model. Ask usage questions in [Discussions](https://github.com/roboflow/trackers/discussions).
 
-Do not report security vulnerabilities in a public issue. Follow the [security policy](https://github.com/roboflow/trackers/blob/develop/.github/SECURITY.md) instead.
+Do not report security vulnerabilities in a public issue. Follow the [security policy](SECURITY.md) instead.
 
 ## License
 
-By contributing to Trackers, you agree that your contributions will be licensed under the Apache 2.0 License as specified in our [LICENSE](https://github.com/roboflow/trackers/blob/develop/LICENSE) file.
+By contributing to Trackers, you agree that your contributions will be licensed under the Apache 2.0 License as specified in our [LICENSE](../LICENSE) file.
 
 Thank you for helping us build a reliable, open-source tracking library. We’re excited to collaborate with you!
