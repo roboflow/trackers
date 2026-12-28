@@ -393,10 +393,14 @@ def run_mode(
 
             input_detections = build_detections(detections_by_frame.get(frame_number, []))
 
-            # McByte takes RGB frames with a mask manager and BGR frames without one.
+            # McByte takes RGB frames with a mask manager and BGR frames without one,
+            # where only camera motion compensation reads them.
+            tracker_frame: np.ndarray | None = frame
+            if not use_masks:
+                tracker_frame = cv2.cvtColor(frame, cv2.COLOR_RGB2BGR) if enable_cmc else None
             tracked_detections = tracker.update(
                 detections=input_detections,
-                frame=frame if use_masks else cv2.cvtColor(frame, cv2.COLOR_RGB2BGR),
+                frame=tracker_frame,
             )
 
             append_mot_results(

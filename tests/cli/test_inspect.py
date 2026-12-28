@@ -23,6 +23,7 @@ from unittest.mock import Mock
 import cv2
 import numpy as np
 import pytest
+import supervision as sv
 
 from trackers.cli._detections import DetectionRecord
 from trackers.cli._legacy import _translate_legacy_args
@@ -51,6 +52,7 @@ from trackers.cli.inspect.mask_manager import (
 )
 from trackers.cli.inspect.mcbyte import RunMode, run_mode
 from trackers.core.masks.base import MaskOutput, TrackletSnapshot
+from trackers.core.mcbyte.tracker import McByteTracker
 from trackers.utils.cmc import CMC
 
 
@@ -435,11 +437,12 @@ class TestInspectBoxAndMaskHelpers:
 class TestMcByteInspectionFrames:
     """The compared McByte modes differ in the channel order their tracker expects."""
 
+    @pytest.mark.parametrize("enable_cmc", [True, False], ids=["cmc", "no-cmc"])
     @pytest.mark.parametrize("mode", ["locked_iou", "mask_conditioned"])
     def test_camera_motion_receives_bgr_and_masks_receive_rgb(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: RunMode
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: RunMode, enable_cmc: bool
     ) -> None:
-        """A red source reaches camera motion as BGR in both modes, the masks as RGB, and is saved as red."""
+        """A red source reaches camera motion as BGR and the masks as RGB; with no consumer no frame is passed."""
         red_bgr = np.full((256, 256, 3), (0, 0, 255), dtype=np.uint8)
         for frame_number in (1, 2):
             assert cv2.imwrite(str(tmp_path / f"{frame_number:06d}.png"), red_bgr)
@@ -455,6 +458,17 @@ class TestMcByteInspectionFrames:
             return np.eye(2, 3)
 
         monkeypatch.setattr(CMC, "estimate", capture_motion_frame)
+        tracker_frames: list[np.ndarray | None] = []
+        update = McByteTracker.update
+
+        def capture_tracker_frame(
+            tracker: McByteTracker, detections: sv.Detections, frame: np.ndarray | None = None
+        ) -> sv.Detections:
+            """Record the frame given to the tracker and run the real update."""
+            tracker_frames.append(frame)
+            return update(tracker, detections, frame=frame)
+
+        monkeypatch.setattr(McByteTracker, "update", capture_tracker_frame)
 
         record = DetectionRecord(xyxy=np.array([4, 4, 20, 20], dtype=np.float32), confidence=0.9)
         run_mode(
@@ -466,13 +480,17 @@ class TestMcByteInspectionFrames:
             output_root=tmp_path / "out",
             frame_rate=30.0,
             device="cpu",
-            enable_cmc=True,
+            enable_cmc=enable_cmc,
             cmc_method="sparseOptFlow",
             cmc_downscale=1,
             enable_isolated_mask_matching=False,
         )
 
-        np.testing.assert_array_equal(motion_frames, [red_bgr, red_bgr])
+        assert len(motion_frames) == (2 if enable_cmc else 0)
+        for frame in motion_frames:
+            np.testing.assert_array_equal(frame, red_bgr)
+        has_consumer = enable_cmc or mode == "mask_conditioned"
+        assert [frame is not None for frame in tracker_frames] == [has_consumer] * 2
         mask_frames = [call.kwargs["frame"] for call in mask_manager.get_updated_masks.call_args_list]
         assert len(mask_frames) == (2 if mode == "mask_conditioned" else 0)
         for frame in mask_frames:
