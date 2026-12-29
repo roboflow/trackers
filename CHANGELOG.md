@@ -14,6 +14,8 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 
 ## [Unreleased]
 
+- _Fixed:_ **Wide integer box areas round once and exact overlap is faster** — `xyxy_to_xcycsr` multiplies exact integer extents before rounding the area to float64. IoU and IoA compute exact overlaps faster when wide integer boxes are paired with floating-point boxes whose coordinates are whole numbers ([#722](https://github.com/roboflow/trackers/pull/722)).
+
 - _Fixed:_ **Box overlap scores preserve extreme coordinates** — IoU and IoA keep mixed integer and floating coordinates exact when an input has wide integers, including in object arrays beside non-finite rows. GIoU, DIoU and CIoU handle float64 conversion overflow without changing a neighboring value that can still round to a finite result ([#721](https://github.com/roboflow/trackers/pull/721)).
 
 - _Fixed:_ **`trackers inspect mcbyte` gives each compared mode the channel order it expects** — the mode without a mask manager received RGB frames, so its camera motion compensation read swapped channels; it now receives BGR ([#709](https://github.com/roboflow/trackers/pull/709)).
