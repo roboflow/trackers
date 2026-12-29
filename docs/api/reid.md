@@ -52,6 +52,14 @@ plot_appearance_distances(distances, thresholds={0.20: "selected", 0.25: "defaul
 plot_frame_gap_sweep(sweep_frame_gap(embeddings, ids, frame_ids, sequence_ids))
 ```
 
+### ThresholdLines
+
+::: trackers.reid.plots.ThresholdLines
+
+### DEFAULT_FRAME_GAP_BANDS
+
+::: trackers.reid.threshold_selection.DEFAULT_FRAME_GAP_BANDS
+
 ### extract_ground_truth_embeddings
 
 ::: trackers.reid.appearance.extract_ground_truth_embeddings

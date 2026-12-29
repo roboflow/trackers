@@ -140,7 +140,38 @@ Use `--output` to save the full results to a JSON file for later analysis.
 
 ---
 
-## Score Arrays Directly
+## Evaluate from Python
+
+Use the Python functions to score inside a notebook or a CI job. `evaluate_mot_sequence` takes one ground-truth file and one predictions file. `evaluate_mot_sequences` takes two directories, like `--gt_dir` and `--predictions_dir`. Both compute only CLEAR unless you pass `metrics`.
+
+This example writes a two-frame sequence, so you can run it as it is:
+
+```python
+from pathlib import Path
+
+from trackers.eval import evaluate_mot_sequence, evaluate_mot_sequences
+
+Path("gt/seq-01/gt").mkdir(parents=True, exist_ok=True)
+Path("results").mkdir(exist_ok=True)
+Path("gt/seq-01/gt/gt.txt").write_text("1,1,100,200,50,80,1,1,1.0\n2,1,105,198,50,80,1,1,1.0\n")
+Path("results/seq-01.txt").write_text("1,7,100,200,50,80,1,-1,-1,-1\n")
+
+metrics = ["CLEAR", "HOTA", "Identity"]
+
+one = evaluate_mot_sequence("gt/seq-01/gt/gt.txt", "results/seq-01.txt", metrics=metrics)
+print(one.CLEAR.MOTA, one.Identity.IDF1)  # 0.5 0.6666666666666666
+
+benchmark = evaluate_mot_sequences("gt", "results", metrics=metrics)
+print(benchmark.sequences["seq-01"].HOTA.HOTA)  # 0.5
+print(benchmark.aggregate.CLEAR.MOTA)  # 0.5
+print(benchmark.table(columns=["MOTA", "HOTA", "IDF1"]))
+```
+
+The scores are fractions, while the printed table shows them as percentages. `benchmark.save("results.json")` writes the same JSON file as `--output`.
+
+If the ground-truth directory mixes `<seq>.txt` files and `<seq>/gt/gt.txt` folders, so that a nested sequence would be skipped, `evaluate_mot_sequences` and `trackers eval` raise an error. Keep one layout, or pass a `seqmap` that lists sequences of one layout.
+
+### Score arrays directly
 
 `compute_clear_metrics`, `compute_hota_metrics`, and `compute_identity_metrics` score per-frame arrays without MOT files. Each takes three lists with one entry per frame: ground-truth IDs, tracker IDs, and a similarity matrix of shape `(num_gt, num_tracker)`.
 
@@ -157,7 +188,7 @@ result = compute_clear_metrics(gt_ids, tracker_ids, similarity_scores)
 print(result["MOTA"])  # 0.5
 ```
 
-A frame needs its matrix also when one side is empty: `(num_gt, 0)` without tracker detections, `(0, num_tracker)` without ground truth, and `(0, 0)` without either. `np.array([])` has shape `(0,)` and is rejected. All three functions raise `ValueError` when the lists differ in length or a matrix has the wrong shape for its frame.
+A frame needs its matrix also when one side is empty: `(num_gt, 0)` without tracker detections, `(0, num_tracker)` without ground truth, and `(0, 0)` without either. `np.array([])` has shape `(0,)` and is rejected. All three functions raise `ValueError` when the lists differ in length or a matrix has the wrong shape for its frame. `box_iou` and `box_ioa` from `trackers.eval` build similarity matrices from boxes, and the [Evals API](../api/evals.md#metrics-from-arrays) lists all the signatures.
 
 ---
 

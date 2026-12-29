@@ -48,6 +48,9 @@ SORT models each tracked object with an eight-dimensional state vector `[x1, y1,
 | `track_activation_threshold` | Minimum detection confidence to create or continue a track.                                                                 | Higher reduces spurious tracks; lower catches weak detections. 0.5-0.9 typical.                                              |
 | `minimum_consecutive_frames` | Successful updates required to confirm a new track (count does not reset on a miss).                                        | With 1, the first match gives the ID, not the creating frame; 2-3 filters false positives.                                   |
 | `minimum_iou_threshold`      | Minimum IoU to accept a track-detection match.                                                                              | Lower associates through more displacement between frames. 0.1-0.3 typical.                                                  |
+| `frame_rate`                 | Frame rate of the source, used to scale `lost_track_buffer`.                                                                | Set it to the real frame rate of the video. 30.0 by default.                                                                 |
+| `state_estimator_class`      | Kalman state representation, see the [state estimators guide](../guides/state-estimators.md).                               | `XYXYStateEstimator` by default.                                                                                             |
+| `iou`                        | IoU metric used for association, see the [IoU variants guide](../guides/iou.md).                                            | Standard `IoU` when omitted.                                                                                                 |
 
 !!! warning "Frame input is ignored by SORT"
 

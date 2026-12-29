@@ -17,3 +17,29 @@ description: Python API reference for evaluation metrics in Roboflow Trackers â€
 ::: trackers.eval.results.HOTAMetrics
 
 ::: trackers.eval.results.IdentityMetrics
+
+## Metrics from arrays
+
+See [Evaluate from Python](../evaluations/evaluate.md#evaluate-from-python) for examples.
+
+::: trackers.eval.clear.compute_clear_metrics
+
+::: trackers.eval.hota.compute_hota_metrics
+
+::: trackers.eval.identity.compute_identity_metrics
+
+::: trackers.eval.clear.aggregate_clear_metrics
+
+::: trackers.eval.hota.aggregate_hota_metrics
+
+::: trackers.eval.identity.aggregate_identity_metrics
+
+::: trackers.eval.box.box_iou
+
+::: trackers.eval.box.box_ioa
+
+## Class configuration
+
+::: trackers.eval.mot_classes.MOTClassConfig
+
+::: trackers.eval.mot_classes.MOTClassPreset
