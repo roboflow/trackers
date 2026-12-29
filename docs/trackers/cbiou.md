@@ -61,7 +61,7 @@ C-BIoU keeps the [ByteTrack](bytetrack.md)-style association pipeline used in [B
 
 ## Run on video, webcam, or RTSP stream
 
-These examples use `opencv-python` for decoding and display. Replace `<SOURCE_VIDEO_PATH>`, `<WEBCAM_INDEX>`, and `<RTSP_STREAM_URL>` with your inputs. `<WEBCAM_INDEX>` is usually 0 for the default camera.
+These examples use `opencv-python` for decoding and display. Replace `<SOURCE_VIDEO_PATH>` and `<RTSP_STREAM_URL>` with your inputs. The webcam example opens camera `0`; change the number to use another camera.
 
 === "CLI"
 
@@ -100,6 +100,7 @@ These examples use `opencv-python` for decoding and display. Replace `<SOURCE_VI
         frame_rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
         detections = model.predict(frame_rgb)
         detections = tracker.update(detections)
+        detections = detections[detections.tracker_id != -1]
 
         annotated_frame = box_annotator.annotate(frame_bgr, detections)
         annotated_frame = label_annotator.annotate(
@@ -130,7 +131,7 @@ These examples use `opencv-python` for decoding and display. Replace `<SOURCE_VI
     box_annotator = sv.BoxAnnotator()
     label_annotator = sv.LabelAnnotator()
 
-    video_capture = cv2.VideoCapture("<WEBCAM_INDEX>")
+    video_capture = cv2.VideoCapture(0)  # 0 is the default webcam; change the index to use another camera
     if not video_capture.isOpened():
         raise RuntimeError("Failed to open webcam")
 
@@ -142,6 +143,7 @@ These examples use `opencv-python` for decoding and display. Replace `<SOURCE_VI
         frame_rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
         detections = model.predict(frame_rgb)
         detections = tracker.update(detections)
+        detections = detections[detections.tracker_id != -1]
 
         annotated_frame = box_annotator.annotate(frame_bgr, detections)
         annotated_frame = label_annotator.annotate(
@@ -184,6 +186,7 @@ These examples use `opencv-python` for decoding and display. Replace `<SOURCE_VI
         frame_rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
         detections = model.predict(frame_rgb)
         detections = tracker.update(detections)
+        detections = detections[detections.tracker_id != -1]
 
         annotated_frame = box_annotator.annotate(frame_bgr, detections)
         annotated_frame = label_annotator.annotate(

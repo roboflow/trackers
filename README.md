@@ -41,7 +41,7 @@ For more options, see the [install guide](https://trackers.roboflow.com/develop/
 
 ## Quick Start
 
-Add tracking to your existing detection pipeline in a few lines. Every tracker shares the same `update(detections, frame=None)` interface, so switching algorithms later is a one-line change. The example below uses the `inference` package as the detector (`pip install inference` — it is not part of the base `trackers` install) — swap it for any detector that returns `supervision.Detections`.
+Add tracking to your existing detection pipeline in a few lines. Every tracker shares the same `update(detections, frame=None, timestamp=None)` interface, so switching algorithms later is a one-line change. The example below uses the `inference` package as the detector (`pip install inference` — it is not part of the base `trackers` install) — swap it for any detector that returns `supervision.Detections`.
 
 ```python
 import cv2
@@ -97,7 +97,7 @@ Each tracker below is a faithful implementation of its original paper's motion a
 | [BoT-SORT + ReID](https://trackers.roboflow.com/develop/guides/reid/) |         Appearance embeddings fused with motion, for harder association.\*         |    63.9    |      75.5      |      84.3      |      57.0       |
 |              [McByte](https://arxiv.org/abs/2506.01373)               | Mask-conditioned tracking — adds propagated SAM/Cutie masks as a matching cue.\*\* |  **64.1**  |    **76.5**    |    **85.0**    |    **67.2**     |
 
-\*BoT-SORT + ReID is listed with library default parameters and the default encoder `fastreid_mot17_sbs50` (BoT-SORT's own ReID model, trained on MOT17) on all four datasets. At its best tuned configuration on each dataset, it reaches 64.6 (MOT17), 77.8 (SportsMOT), 88.4 (SoccerNet) and 60.8 (DanceTrack) HOTA on the test sets, above BoT-SORT without ReID on all four. See the [ReID guide](https://trackers.roboflow.com/develop/guides/reid/).
+\*BoT-SORT + ReID is listed with library default parameters and the default encoder `fastreid_mot17_sbs50` (BoT-SORT's own ReID model, trained on MOT17) on all four datasets. At its best tuned configuration on each dataset, it reaches 64.6 (MOT17), 77.8 (SportsMOT), 88.4 (SoccerNet) and 60.8 (DanceTrack) HOTA on the test sets, above BoT-SORT without ReID on all four. Those tuned scores use thresholds tuned on a separate split, but the encoder and fusion method are the best test result among the tested ones (on MOT17 the tuning split preferred `botsort` fusion by 0.10 HOTA; the reported score uses `adaptive`). See the [ReID guide](https://trackers.roboflow.com/develop/guides/reid/).
 
 \*\*McByte needs optional heavyweight deps (`torch`, SAM, Cutie) not installed by default. It tops HOTA on all four benchmarks above. See the [McByte docs](https://trackers.roboflow.com/develop/trackers/mcbyte/) for setup.
 
@@ -140,7 +140,8 @@ Need benchmark data to evaluate against? `trackers download` pulls MOT17 and Spo
 ```bash
 trackers download --name mot17 \
     --split val \
-    --asset annotations,detections
+    --asset annotations,detections \
+    --output ./data
 ```
 
 |   Dataset   |                               Description                               |         Splits         |                 Assets                  |     License     |

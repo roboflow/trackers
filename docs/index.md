@@ -14,7 +14,7 @@ description: Get started with Roboflow Trackers — install SORT, ByteTrack, OC-
 
 Roboflow Trackers achieves 64.1 HOTA on MOT17 with McByte, benchmarked across four standard datasets, with ByteTrack and OC-SORT as zero-extra-dependency defaults. Apache 2.0, Python 3.10+.
 
-Current release: v2.7.0 — see the [changelog](changelog.md) for release history.
+See the [changelog](changelog.md) for the current release and the release history.
 
 <video width="100%" style="aspect-ratio: 16/9;" controls muted loop preload="none" poster="assets/track-objects-page-poster.webp" aria-label="Trackers object tracking demo">
   <source src="https://storage.googleapis.com/com-roboflow-marketing/trackers/docs/track-objects-page.mp4" type="video/mp4">
@@ -135,7 +135,7 @@ Clean, modular implementations of leading trackers. All HOTA scores use default 
 
 !!! note
 
-    \*BoT-SORT + ReID is listed with library default parameters and the default encoder `fastreid_mot17_sbs50` (BoT-SORT's own ReID model, trained on MOT17) on all four datasets. At its best tuned configuration on each dataset, it reaches 64.6 (MOT17), 77.8 (SportsMOT), 88.4 (SoccerNet) and 60.8 (DanceTrack) HOTA on the test sets, above BoT-SORT without ReID on all four. See the [ReID guide](guides/reid.md).
+    \*BoT-SORT + ReID is listed with library default parameters and the default encoder `fastreid_mot17_sbs50` (BoT-SORT's own ReID model, trained on MOT17) on all four datasets. At its best tuned configuration on each dataset, it reaches 64.6 (MOT17), 77.8 (SportsMOT), 88.4 (SoccerNet) and 60.8 (DanceTrack) HOTA on the test sets, above BoT-SORT without ReID on all four. Those tuned scores use thresholds tuned on a separate split, but the encoder and fusion method are the best test result among the tested ones (on MOT17 the tuning split preferred `botsort` fusion by 0.10 HOTA; the reported score uses `adaptive`). See the [ReID guide](guides/reid.md).
 
     \*\*McByte needs optional heavyweight deps (`torch`, SAM, Cutie) not installed by default. It tops HOTA on all four benchmarks above. See the [McByte docs](trackers/mcbyte.md) for setup.
 
@@ -150,7 +150,8 @@ Pull benchmark datasets for evaluation with a single command.
 ```bash
 trackers download --name mot17 \
     --split val \
-    --asset annotations,detections
+    --asset annotations,detections \
+    --output ./data
 ```
 
 |   Dataset   |                               Description                               |         Splits         |                 Assets                  |     License     |
