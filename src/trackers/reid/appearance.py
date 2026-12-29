@@ -125,7 +125,7 @@ def extract_ground_truth_embeddings(
         FileNotFoundError: If no sequence under ``dataset_root`` has a
             ``gt/gt.txt``, or a named sequence is missing one.
         ValueError: If no crop survived the filters, or if a ``gt/gt.txt`` is invalid, for example because its last
-            frame number is higher than any real video reaches.
+            frame number is above 50 million.
     """
     if isinstance(model, str):
         model = _load_reid_encoder(model)

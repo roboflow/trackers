@@ -37,9 +37,9 @@ _INTEGER_FIELDS = {1: "id", 7: "class"}
 #: MOT box columns, by index.
 _BOX_FIELDS = {2: "bb_left", 3: "bb_top", 4: "bb_width", 5: "bb_height"}
 
-#: Largest frame count taken from the frame numbers in a file. Evaluation and tracking visit every frame from 1 to
-#: the last one, so a corrupt frame number would exhaust memory or never finish. 50 million frames are 2.4 days of
-#: video at 240 FPS or 9.6 days at 60 FPS, and evaluating that many frames without rows takes about 3 GB of memory.
+#: Largest frame count taken from the frame numbers in a file. Tracking visits every frame from 1 to the last one, so
+#: a corrupt frame number would never finish, and evaluation would score it without a warning. 50 million frames are
+#: 2.4 days of video at 240 FPS or 9.6 days at 60 FPS.
 _MAX_INFERRED_FRAMES = 50_000_000
 
 
@@ -137,6 +137,9 @@ class _MOTSequenceData:
     metrics. IDs are remapped to 0-indexed contiguous values because metrics
     use IDs as array indices for efficient accumulation.
 
+    The per-frame lists hold only the frames with a ground-truth or tracker row, in
+    order. Other frames do not change a metric, except the frame count in `num_frames`.
+
     Attributes:
         gt_ids: Ground truth track IDs per frame, 0-indexed. Each element is
             an array of shape `(num_gt_in_frame,)`. Used by all metrics to
@@ -147,8 +150,8 @@ class _MOTSequenceData:
         similarity_scores: IoU similarity matrices per frame. Each element is
             shape `(num_gt_in_frame, num_tracker_in_frame)`. Used for matching
             GT to predictions and computing MOTP/LocA.
-        num_frames: Total number of frames in the sequence. Used by Count
-            metrics and for validation.
+        num_frames: Total number of frames in the sequence, including those
+            without rows. Reported as `CLR_Frames`.
         num_gt_ids: Count of unique GT track IDs. Used to allocate accumulator
             arrays in HOTA/Identity metrics.
         num_tracker_ids: Count of unique tracker track IDs. Used to allocate
@@ -383,18 +386,18 @@ def load_mot_file(path: str | Path) -> dict[int, _MOTFrameData]:
     return result
 
 
-def _last_frame(frame_data: Mapping[int, _MOTFrameData], source: str | Path) -> int:
-    """Return the last frame number, for callers that visit every frame up to it.
+def _last_frame(frame_data: Mapping[int, object], source: str | Path) -> int:
+    """Return the last frame number, for callers that use it as the frame count.
 
     Args:
-        frame_data: Data from `load_mot_file`, not empty.
+        frame_data: Data keyed by frame number, such as from `load_mot_file`, not empty.
         source: File the data came from, or a description of it, for the error message.
 
     Returns:
         The highest frame number in `frame_data`.
 
     Raises:
-        ValueError: If the frame number is above `_MAX_INFERRED_FRAMES`, which no real video reaches.
+        ValueError: If the frame number is above `_MAX_INFERRED_FRAMES`.
     """
     last_frame = max(frame_data)
     if last_frame > _MAX_INFERRED_FRAMES:
@@ -436,7 +439,7 @@ def _resolve_num_frames(
 def _build_id_mappings(
     ground_truth_data: dict[int, _MOTFrameData],
     tracker_data: dict[int, _MOTFrameData],
-    num_frames: int,
+    frames: Iterable[int],
     class_config: MOTClassConfig,
 ) -> tuple[dict[int, int], dict[int, int]]:
     """Collect valid IDs across all frames and build original-to-0-indexed maps.
@@ -444,7 +447,7 @@ def _build_id_mappings(
     Args:
         ground_truth_data: Ground truth data from `load_mot_file`, keyed by frame.
         tracker_data: Tracker predictions from `load_mot_file`, keyed by frame.
-        num_frames: Total number of frames to scan, starting at frame 1.
+        frames: Frame numbers to scan.
         class_config: Class configuration naming the scored ground-truth classes.
 
     Returns:
@@ -455,7 +458,7 @@ def _build_id_mappings(
     unique_ground_truth_ids: set[int] = set()
     unique_tracker_ids: set[int] = set()
 
-    for frame in range(1, num_frames + 1):
+    for frame in frames:
         if frame in ground_truth_data:
             valid_mask = _valid_ground_truth_mask(ground_truth_data[frame], class_config)
             unique_ground_truth_ids.update(ground_truth_data[frame].ids[valid_mask].tolist())
@@ -644,8 +647,10 @@ def _prepare_mot_sequence(
     resolved_class_config = resolve_mot_class_config(class_config)
     _check_ground_truth_classes(ground_truth_data, resolved_class_config, ground_truth_path)
     num_frames = _resolve_num_frames(ground_truth_data, tracker_data, num_frames, ground_truth_path, tracker_path)
+    # Frames without rows are left out, so the cost depends on the rows and not on the last frame number.
+    frames = sorted(frame for frame in ground_truth_data.keys() | tracker_data.keys() if 1 <= frame <= num_frames)
     ground_truth_id_map, tracker_id_map = _build_id_mappings(
-        ground_truth_data, tracker_data, num_frames, resolved_class_config
+        ground_truth_data, tracker_data, frames, resolved_class_config
     )
 
     per_frame_ground_truth_ids: list[NDArray[np.intp]] = []
@@ -653,17 +658,8 @@ def _prepare_mot_sequence(
     per_frame_similarity: list[NDArray[np.float64]] = []
     total_ground_truth_detections = 0
     total_tracker_detections = 0
-    # Shared by all frames without rows, so that a long gap costs three list entries per frame.
-    no_ids = np.array([], dtype=np.intp)
-    no_similarity = np.empty((0, 0), dtype=np.float64)
 
-    for frame in range(1, num_frames + 1):
-        if frame not in ground_truth_data and frame not in tracker_data:
-            per_frame_ground_truth_ids.append(no_ids)
-            per_frame_tracker_ids.append(no_ids)
-            per_frame_similarity.append(no_similarity)
-            continue
-
+    for frame in frames:
         ground_truth_boxes, ground_truth_ids, all_boxes, distractor_mask = _extract_ground_truth_frame(
             ground_truth_data, frame, resolved_class_config
         )

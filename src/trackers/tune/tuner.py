@@ -604,7 +604,7 @@ def _run_tracker_on_detections(
         seq_name: Sequence name used with ``images_dir``.
 
     Raises:
-        ValueError: If the detection file is invalid, or its last frame number is higher than any real video reaches.
+        ValueError: If the detection file is invalid, or its last frame number is above 50 million.
     """
     det_data = load_mot_file(det_path)
     max_frame = _last_frame(det_data, det_path)

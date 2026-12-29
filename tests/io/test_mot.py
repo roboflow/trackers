@@ -395,7 +395,7 @@ class TestInferredFrameCount:
         assert _resolve_num_frames(ground_truth, {}, None) == last_frame
 
     def test_last_frame_at_the_limit_is_scored(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """The limit itself is allowed, and the frames without rows in between stay in the sequence, empty."""
+        """The limit itself is allowed, and the frames without rows are counted but take no list entries."""
         monkeypatch.setattr("trackers.io.mot._MAX_INFERRED_FRAMES", 5)
         ground_truth = {frame: _frame([1], [[0, 0, 10, 10]], [1.0], [1]) for frame in (1, 5)}
         tracker = {5: _frame([10], [[0, 0, 10, 10]], [1.0], [1])}
@@ -403,9 +403,9 @@ class TestInferredFrameCount:
         sequence = _prepare_mot_sequence(ground_truth, tracker)
 
         assert sequence.num_frames == 5
-        assert [ids.tolist() for ids in sequence.gt_ids] == [[0], [], [], [], [0]]
-        assert [ids.tolist() for ids in sequence.tracker_ids] == [[], [], [], [], [0]]
-        assert [scores.shape for scores in sequence.similarity_scores] == [(1, 0), (0, 0), (0, 0), (0, 0), (1, 1)]
+        assert [ids.tolist() for ids in sequence.gt_ids] == [[0], [0]]
+        assert [ids.tolist() for ids in sequence.tracker_ids] == [[], [0]]
+        assert [scores.shape for scores in sequence.similarity_scores] == [(1, 0), (1, 1)]
         assert {ids.dtype for ids in (*sequence.gt_ids, *sequence.tracker_ids)} == {np.dtype(np.intp)}
 
     def test_explicit_count_is_not_limited(self, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -415,7 +415,7 @@ class TestInferredFrameCount:
 
         sequence = _prepare_mot_sequence(ground_truth, {}, num_frames=8)
 
-        assert sequence.num_frames == len(sequence.gt_ids) == 8
+        assert sequence.num_frames == 8
         assert sequence.num_gt_dets == 2  # frame 20 is past the given count
 
 

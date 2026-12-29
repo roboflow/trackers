@@ -355,6 +355,28 @@ class TestEvaluateEmptyPredictions:
             evaluate_mot_sequence(gt_path, tmp_path / "missing.txt")
 
 
+@pytest.mark.parametrize(
+    ("tracker_frames", "expected"),
+    [
+        pytest.param((1, 9), 9, id="tracker-ends-later"),
+        pytest.param((1, 7), 7, id="ground-truth-ends-last"),
+        pytest.param((), 7, id="no-predictions"),
+    ],
+)
+def test_frame_count_includes_frames_without_rows(
+    tmp_path: Path, tracker_frames: tuple[int, ...], expected: int
+) -> None:
+    """`CLR_Frames` counts every frame up to the last one, also those that neither file has a row for."""
+    row = "{},1,10,10,30,30,1,1,1\n"
+    (tmp_path / "gt.txt").write_text("".join(row.format(frame) for frame in (1, 7)))
+    (tmp_path / "tracker.txt").write_text("".join(row.format(frame) for frame in tracker_frames))
+
+    result = evaluate_mot_sequence(tmp_path / "gt.txt", tmp_path / "tracker.txt", metrics=["CLEAR"])
+
+    assert result.CLEAR is not None
+    assert result.CLEAR.CLR_Frames == expected
+
+
 class TestEvaluateFrameLimit:
     """A corrupt frame number ends in an error instead of an evaluation that never finishes."""
 

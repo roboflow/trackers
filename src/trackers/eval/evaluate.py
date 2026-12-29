@@ -207,6 +207,7 @@ def _evaluate_mot_sequence_resolved(
             seq_data.similarity_scores,
             threshold=threshold,
         )
+        clear_metrics_dict["CLR_Frames"] = seq_data.num_frames  # the lists leave out frames without rows
         clear_metrics = CLEARMetrics.from_dict(clear_metrics_dict)
 
     if "HOTA" in metrics:

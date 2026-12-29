@@ -12,6 +12,7 @@ import logging
 import re
 from pathlib import Path
 from typing import get_args
+from unittest.mock import MagicMock
 
 import cv2
 import numpy as np
@@ -560,6 +561,34 @@ class TestRunSequenceUsesRealFrameRate:
         )
 
         assert captured["frame_rate"] == 25.0
+
+    def test_corrupt_frame_number_raises_before_the_tracker_is_built(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A last frame above the limit is reported with its file before SAM and Cutie are loaded."""
+        monkeypatch.setattr("trackers.io.mot._MAX_INFERRED_FRAMES", 5)
+        detection_file, image_dir = self._make_sequence(tmp_path)
+        detection_file.write_text("1,10,20,30,40,0.9\n6,10,20,30,40,0.9\n")
+        create_tracker = MagicMock()
+        monkeypatch.setattr("trackers.cli.benchmark.mcbyte.create_tracker", create_tracker)
+
+        with pytest.raises(ValueError, match=r"Invalid frame number in .*seq\.txt: 6"):
+            run_sequence(
+                sequence="seq",
+                detection_file=detection_file,
+                image_dir=image_dir,
+                output_file=tmp_path / "out" / "seq.txt",
+                config=DatasetConfig(name="sportsmot", detection_format="xyxy", frame_rate=30.0),
+                device="cpu",
+                enable_isolated_mask_matching=False,
+                enable_cmc=False,
+                cmc_method="sparseOptFlow",
+                cmc_downscale=6,
+                keep_partial_results=False,
+                logger=logging.getLogger("test_mcbyte"),
+            )
+
+        create_tracker.assert_not_called()
 
     def test_without_seqinfo_falls_back_to_dataset_default(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
