@@ -907,10 +907,12 @@ class TestRunTrackerOnDetections:
         from trackers import ByteTrackTracker
         from trackers.tune.tuner import _run_tracker_on_detections
 
-        # Two detections in frame 1, one in frame 3 — frame 2 is intentionally
-        # absent so the code path feeding sv.Detections.empty() is exercised.
+        # Leave frame 2 empty, then repeat the box so ByteTrack can confirm it.
         det_content = (
-            "1,-1,10,20,100,80,0.90,-1,-1,-1\n1,-1,200,150,80,60,0.85,-1,-1,-1\n3,-1,15,25,100,80,0.88,-1,-1,-1\n"
+            "1,-1,10,20,100,80,0.90,-1,-1,-1\n"
+            "1,-1,200,150,80,60,0.85,-1,-1,-1\n"
+            "3,-1,15,25,100,80,0.88,-1,-1,-1\n"
+            "4,-1,15,25,100,80,0.88,-1,-1,-1\n"
         )
         det_path = tmp_path / "seq.txt"
         pred_path = tmp_path / "pred.txt"
@@ -919,14 +921,10 @@ class TestRunTrackerOnDetections:
         tracker = ByteTrackTracker()
         _run_tracker_on_detections(tracker, det_path, pred_path)
 
-        assert pred_path.exists(), "prediction file must be created"
-        lines = [ln for ln in pred_path.read_text().splitlines() if ln.strip()]
-        assert len(lines) > 0, "prediction file must contain at least one tracked box"
-        for line in lines:
-            fields = line.split(",")
-            assert len(fields) >= 7, f"invalid MOT line: {line!r}"
-            frame_idx = int(fields[0])
-            assert 1 <= frame_idx <= 3, f"unexpected frame index: {frame_idx}"
+        [row] = pred_path.read_text().splitlines()
+        fields = row.split(",")
+        assert len(fields) == 10
+        assert fields[:2] == ["4", "0"]
 
     def test_empty_frames_do_not_crash(self, tmp_path: Path) -> None:
         """Frames with no detections are fed as sv.Detections.empty() without error."""
