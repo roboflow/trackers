@@ -19,6 +19,8 @@ Sections
 
 from __future__ import annotations
 
+from contextlib import nullcontext
+
 import numpy as np
 import pytest
 import supervision as sv
@@ -1427,3 +1429,24 @@ class TestEmptyResultKeepsInputFields:
         kept = [] if tracker_id in _DISCARDS_LOW_CONFIDENCE else ["person"] * len(confidence)
         _assert_keeps_fields(result, kept)
         assert all(result.tracker_id == -1)
+
+
+@pytest.mark.parametrize("tracker_id", ["botsort", "cbiou", "mcbyte"])
+@pytest.mark.parametrize(
+    "missed, expected_id", [pytest.param(False, 0, id="active"), pytest.param(True, -1, id="missed")]
+)
+@pytest.mark.parametrize("step", [pytest.param(0.0, id="duplicate"), pytest.param(0.04, id="advancing")])
+def test_low_confidence_match_after_timestamp_step(
+    tracker_id: str, missed: bool, expected_id: int, step: float
+) -> None:
+    """Only a still-active track may match a low-confidence detection whether or not time advances."""
+    tracker = _warmed_up_tracker(tracker_id)
+    timestamp = _WARMUP_TIMESTAMPS[-1]
+    if missed:
+        timestamp = _NEXT_TIMESTAMP
+        tracker.update(sv.Detections.empty(), timestamp=timestamp)
+
+    with pytest.warns(UserWarning, match="duplicate timestamp") if step == 0 else nullcontext():
+        result = tracker.update(_detections_with_fields([0.4]), timestamp=timestamp + step)
+
+    np.testing.assert_array_equal(result.tracker_id, [expected_id])
