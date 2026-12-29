@@ -2944,8 +2944,9 @@ otherwise after the ground-truth file stem.</p>
             <td>
               <div class="doc-md-description">
                 <p>If an unsupported metric family is requested, if <code>class_config</code> is neither a supported
-preset name nor a <code>MOTClassConfig</code>, or if a ground-truth row not marked ignored has a class below 1
-that <code>class_config</code> does not name.</p>
+preset name nor a <code>MOTClassConfig</code>, if a ground-truth row not marked ignored has a class below 1
+that <code>class_config</code> does not name, or if a file is invalid, for example because a box value is not
+finite or a frame number is above 50 million.</p>
               </div>
             </td>
           </tr>
@@ -3208,8 +3209,9 @@ Defaults to "mot17".</p>
             <td>
               <div class="doc-md-description">
                 <p>If no sequences are found, if an unsupported metric family is requested, if <code>class_config</code>
-is neither a supported preset name nor a <code>MOTClassConfig</code>, or if a ground-truth row not marked ignored
-has a class below 1 that <code>class_config</code> does not name.</p>
+is neither a supported preset name nor a <code>MOTClassConfig</code>, if a ground-truth row not marked ignored
+has a class below 1 that <code>class_config</code> does not name, or if a file is invalid, for example because a
+box value is not finite or a frame number is above 50 million.</p>
               </div>
             </td>
           </tr>
