@@ -423,3 +423,20 @@ def test_xywh_preserves_wide_integer_endpoint_addition(
     """Compute 64-bit integer endpoints exactly, also when they exceed the dtype."""
     boxes = np.array([[origin, origin, size, size]], dtype=dtype)
     np.testing.assert_array_equal(overlap(boxes, boxes, box_format="xywh"), [[1.0]])
+
+
+@pytest.mark.parametrize(
+    ("outer", "inner", "box_format"),
+    [
+        pytest.param([2**63 - 2, 0, 2, 2], [2**63 - 2, 0, 1, 1], "xywh", id="xywh-past-int64"),
+        pytest.param([2**53, 0, 2**53 + 2, 2], [2**53, 0, 2**53 + 1, 1], "xyxy", id="xyxy-above-float64"),
+    ],
+)
+def test_unequal_wide_integer_boxes_keep_their_extents(
+    outer: list[int], inner: list[int], box_format: BoxFormat
+) -> None:
+    """Differences of 64-bit integer corners are exact, also next to a distant box."""
+    outers = np.array([outer], dtype=np.int64)
+    inners = np.array([inner, [0, 0, 1, 1]], dtype=np.int64)
+    np.testing.assert_array_equal(box_iou(inners, outers, box_format=box_format), [[0.25], [0.0]])
+    np.testing.assert_array_equal(box_ioa(outers, inners, box_format=box_format), [[0.25, 0.0]])

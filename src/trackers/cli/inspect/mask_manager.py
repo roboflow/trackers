@@ -506,8 +506,9 @@ def read_gt_tracklets(
     ``frame_no,tracklet_id,left,top,width,height,...``.
 
     Raises:
-        ValueError: If a line has fewer than 6 columns or a value that is not a number, or if the box of a selected
-            tracklet is not finite.
+        ValueError: If a line has fewer than 6 columns or a frame number or tracklet ID that is not an integer, or
+            if a selected tracklet has a box value that is not a number or a box that is not finite. Box values of
+            other tracklets and columns after the sixth are not read.
     """
     tracklets_by_frame: dict[int, list[TrackletSnapshot]] = defaultdict(list)
 
