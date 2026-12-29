@@ -3552,6 +3552,9 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 <h2 id="unreleased"><a href="https://github.com/roboflow/trackers/compare/2.7.0...HEAD">Unreleased</a></h2>
 <ul>
 <li>
+<p><em>Fixed:</em> <strong>Box overlap scores preserve extreme coordinates</strong> — IoU and IoA keep mixed integer and floating coordinates exact when an input has wide integers, including in object arrays beside non-finite rows. GIoU, DIoU and CIoU handle float64 conversion overflow without changing a neighboring value that can still round to a finite result (<a href="https://github.com/roboflow/trackers/pull/721">#721</a>).</p>
+</li>
+<li>
 <p><em>Fixed:</em> <strong><code>trackers inspect mcbyte</code> gives each compared mode the channel order it expects</strong> — the mode without a mask manager received RGB frames, so its camera motion compensation read swapped channels; it now receives BGR (<a href="https://github.com/roboflow/trackers/pull/709">#709</a>).</p>
 </li>
 <li>
