@@ -14,6 +14,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from trackers.cli.__main__ import main
 from trackers.cli.track import ReIDModelConfig
 from trackers.cli.tune import TrackerSelection, tune_command
 from trackers.reid.config import ReIDConfig
@@ -100,6 +101,34 @@ class TestTune:
         with patch("trackers.tune.Tuner", return_value=mock_tuner):
             result = tune_command(TrackerSelection(name="bytetrack"), gt_dir, det_dir)
         assert result == 1
+
+
+class TestTuneClassConfig:
+    """``trackers tune --class_config`` accepts the same values as ``trackers eval`` and scores the trials with them."""
+
+    @pytest.mark.parametrize("value", ["mot20", '{"distractor_classes": [6]}'], ids=["preset", "inline-json"])
+    def test_option_reaches_the_score(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], value: str
+    ) -> None:
+        """A tracked class 6 object, a false positive by default, does not lower MOTA when class 6 is a distractor."""
+        pytest.importorskip("optuna")
+        for directory in ("gt", "det"):
+            (tmp_path / directory).mkdir()
+        (tmp_path / "gt" / "seq1.txt").write_text(
+            "1,1,10,20,100,80,1,1\n1,2,500,500,100,80,1,6\n2,1,10,20,100,80,1,1\n2,2,500,500,100,80,1,6\n"
+        )
+        (tmp_path / "det" / "seq1.txt").write_text(
+            "1,-1,10,20,100,80,0.9\n1,-1,500,500,100,80,0.9\n2,-1,10,20,100,80,0.9\n2,-1,500,500,100,80,0.9\n"
+        )
+        options = ["--gt_dir", str(tmp_path / "gt"), "--detections_dir", str(tmp_path / "det")]
+        options += ["--objective", "MOTA", "--n_trials", "1", "--class_config", value]
+        monkeypatch.setattr("sys.argv", ["trackers", "tune", "--tracker", "bytetrack", *options])
+
+        with pytest.warns(UserWarning, match="beta"):
+            exit_code = main()
+
+        assert exit_code == 0
+        assert "Best MOTA: 0.5000" in capsys.readouterr().out
 
 
 class TestTuneReID:

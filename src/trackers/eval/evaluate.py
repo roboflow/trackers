@@ -312,7 +312,8 @@ def evaluate_mot_sequences(
 
     Raises:
         FileNotFoundError: If `gt_dir` or `tracker_dir` does not exist.
-        ValueError: If no sequences are found, if an unsupported metric family is requested, if `class_config`
+        ValueError: If no sequences are found, if `gt_dir` mixes both layouts and no `seqmap` is given,
+            if an unsupported metric family is requested, if `class_config`
             is neither a supported preset name nor a `MOTClassConfig`, if a ground-truth row not marked ignored
             has a class below 1 that `class_config` does not name, or if a file is invalid, for example because a
             box value is not finite or a frame number is above 50 million.
@@ -349,6 +350,7 @@ def evaluate_mot_sequences(
 
     seqmap_stat = None
     if seqmap is None:
+        _reject_mixed_layouts(gt_dir)
         data_format = _detect_format(gt_dir)
         sequences = _discover_sequences(gt_dir, data_format)
     else:
@@ -452,8 +454,8 @@ def _warn_if_mot20_sequences_use_mot17_config(sequence_names: Iterable[str], cla
     subject = f"Sequence {quoted_names} matches" if len(mot20_names) == 1 else f"Sequences {quoted_names} match"
     warnings.warn(
         f"{subject} MOT20 pattern, but MOT17 class configuration is selected. "
-        "To treat non_mot_vehicle (class 6) as a distractor, pass class_config='mot20' in Python or run "
-        "'trackers eval --class_config mot20'; 'trackers tune' does not support class_config yet.",
+        "To treat non_mot_vehicle (class 6) as a distractor, pass class_config='mot20' in Python or "
+        "'--class_config mot20' to 'trackers eval' or 'trackers tune'.",
         UserWarning,
         # 1 = this helper, 2 = the public evaluator, 3 = the user's call site.
         stacklevel=3,
@@ -514,6 +516,25 @@ def _detect_format(
         if all(path.is_file() and not _is_seqmap_file(path, seqmap_stat) for path in alternate_files):
             return alternate
     return data_format
+
+
+def _reject_mixed_layouts(gt_dir: Path) -> None:
+    """Stop before scoring only the flat sequences of a directory that also holds nested ones.
+
+    Args:
+        gt_dir: Ground truth directory (direct parent of sequences).
+
+    Raises:
+        ValueError: If a nested sequence has no flat file of the same name, so it would be skipped.
+    """
+    flat_sequences = _discover_sequences(gt_dir, "flat")
+    skipped_sequences = sorted(set(_discover_sequences(gt_dir, "mot")) - set(flat_sequences))
+    if flat_sequences and skipped_sequences:
+        raise ValueError(
+            f"Ground truth directory {gt_dir} mixes two layouts: '{flat_sequences[0]}.txt' (flat) and "
+            f"'{skipped_sequences[0]}/gt/gt.txt' (MOT). Keep one layout, or pass a seqmap that lists sequences of one "
+            f"layout. If '{flat_sequences[0]}.txt' is itself the sequence map, pass it as seqmap."
+        )
 
 
 def _discover_sequences(

@@ -34,7 +34,7 @@ The tuner needs matching MOT files for ground truth and detections.
 
 By default, the **first trial** evaluates a baseline parameter set before Optuna samples further combinations. That trial counts toward `--n-trials` / `n_trials`. Set `enqueue_defaults=False` on `Tuner` to disable this behavior.
 
-For each `search_space` key, the baseline uses the tracker's default when it lies within the search space.
+For each `search_space` key, the baseline uses the tracker's default when it lies within the search space. If you pass a `search_space` range that excludes the default, that parameter is sampled in the first trial and a warning names it; the other defaults are kept.
 
 Options that are not tuned (or differ from `__init__`) are set with `fixed_params` on `Tuner`. They apply to every trial, including the baseline, override the same key in `search_space` if present, and are returned from `run()` merged into the best parameter dict.
 
@@ -75,6 +75,35 @@ Use `fixed_defaults` to hold named parameters at their tracker constructor defau
         --fixed_params '{"enable_cmc": false}'
     ```
 
+### Frame Rate
+
+Tuning runs every sequence at 30 FPS unless you set `frame_rate` yourself. The tuner does not read the frame rate in `seqinfo.ini`. This matters because trackers count `lost_track_buffer` in frames at 30 FPS and scale it to `frame_rate`: tuned at the wrong rate, the value stands for a different time in seconds. One study uses one rate, so tune footage with different frame rates in separate runs.
+
+=== "Python"
+
+    ```python
+    from trackers.tune import Tuner
+
+    tuner = Tuner(
+        tracker_id="bytetrack",
+        gt_dir="./data/gt",
+        detections_dir="./data/detections",
+        fixed_params={"frame_rate": 25.0},
+    )
+    ```
+
+=== "CLI"
+
+    ```text
+    trackers tune \
+        --tracker bytetrack \
+        --gt_dir ./data/gt \
+        --detections_dir ./data/detections \
+        --fixed_params '{"frame_rate": 25.0}'
+    ```
+
+### File Layout
+
 Images are read from `{images_dir}/{sequence}/img1/` using MOT-style stems: 6-digit (`000001.jpg`, MOT17/SportsMOT) or 8-digit (`00000001.jpg`, DanceTrack), plus common extensions (`.jpg`, `.png`, …).
 
 ```text
@@ -103,7 +132,35 @@ Ground-truth lines carry a class and visibility in place of the 3D position, and
 <frame>,<id>,<bb_left>,<bb_top>,<bb_width>,<bb_height>,<conf>,<class>,<visibility>
 ```
 
-Do not copy the `-1` placeholders from the detection layout into ground truth. Tuning scores with the `mot17` class configuration and has no class override, so it rejects any considered ground-truth row whose class is below `1` (a row with `conf=0` is not considered). Use class `1` for the objects to score. `trackers eval --class_config` can score other classes, but it is available only for evaluation. For more details on the format and evaluation workflow, see the [evaluation guide](../evaluations/evaluate.md).
+Do not copy the `-1` placeholders from the detection layout into ground truth. Tuning rejects any considered ground-truth row whose class is below `1` and not named in the class configuration (a row with `conf=0` is not considered). For more details on the format and evaluation workflow, see the [evaluation guide](../evaluations/evaluate.md).
+
+### Class Configuration
+
+By default, trials are scored with the `mot17` class rules: only class `1` counts as ground truth. Set `class_config` to use the `mot20` preset or your own classes. It accepts the same values as `trackers eval --class_config`, so use the same setting for tuning and for the final evaluation.
+
+=== "Python"
+
+    ```python
+    from trackers.eval import MOTClassConfig
+    from trackers.tune import Tuner
+
+    tuner = Tuner(
+        tracker_id="bytetrack",
+        gt_dir="./data/gt",
+        detections_dir="./data/detections",
+        class_config=MOTClassConfig(scored_classes=(1, 3)),  # or "mot20"
+    )
+    ```
+
+=== "CLI"
+
+    ```text
+    trackers tune \
+        --tracker bytetrack \
+        --gt_dir ./data/gt \
+        --detections_dir ./data/detections \
+        --class_config '{"scored_classes": [1, 3]}'
+    ```
 
 ---
 
@@ -149,7 +206,7 @@ Do not copy the `-1` placeholders from the detection layout into ground truth. T
 
 ## Tune a Sequence Subset
 
-Use a seqmap file when you want to tune on a specific subset of sequences. Blank lines, lines starting with `#` (indented or not) and a `name` header line are skipped.
+Use a seqmap file when you want to tune on a specific subset of sequences. Blank lines, lines starting with `#` (indented or not) and a `name` header line are skipped. Every other line must be a plain sequence name: a path, such as `../MOT17-02-FRCNN` or `train/MOT17-02-FRCNN`, is an error.
 
 ```text
 # seqmap.txt
@@ -342,6 +399,11 @@ All arguments accepted by `trackers tune`.
       <td><code>--threshold</code></td>
       <td>IoU threshold used during evaluation matching for <code>CLEAR</code> and <code>Identity</code>. Higher values make scoring stricter, lower values make it more permissive.</td>
       <td><code>0.5</code></td>
+    </tr>
+    <tr>
+      <td><code>--class_config</code></td>
+      <td>MOT ground-truth class handling, with the same values as <code>trackers eval --class_config</code>. Presets: <code>mot17</code> and <code>mot20</code> (lowercase only). Also accepts an inline JSON object, e.g. <code>--class_config '{"scored_classes": [1, 3]}'</code>.</td>
+      <td><code>mot17</code></td>
     </tr>
     <tr>
       <td><code>--seqmap</code></td>

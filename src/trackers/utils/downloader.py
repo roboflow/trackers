@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import secrets
 import shutil
 import stat
 import tempfile
@@ -151,6 +152,44 @@ def _open_directory_path(root_fd: int, directory_parts: tuple[str, ...]) -> int:
         raise
 
 
+def _write_zip_member(
+    zip_file: zipfile.ZipFile, zip_info: zipfile.ZipInfo, target: Path, dir_fd: int | None = None
+) -> None:
+    """Write a member to a temporary file beside `target`, then move it into place.
+
+    An interrupted or failed copy leaves an existing `target` as it was. An existing file keeps its mode, and a target
+    that cannot be opened for writing is refused, including a symlink where the platform has `O_NOFOLLOW`.
+
+    Args:
+        zip_file: Open archive.
+        zip_info: File member to write.
+        target: Destination, relative to `dir_fd` when that is given.
+        dir_fd: Open directory that anchors `target`.
+    """
+    # Without O_BINARY, Windows would translate line endings in the extracted bytes.
+    flags = os.O_WRONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+    existing_mode: int | None = None
+    with suppress(FileNotFoundError):
+        existing_fd = os.open(target, flags, dir_fd=dir_fd)
+        existing_mode = stat.S_IMODE(os.fstat(existing_fd).st_mode)
+        os.close(existing_fd)
+
+    # The name does not contain the member's own, which may already be as long as the filesystem allows.
+    temp_path = target.with_name(f".trackers-{secrets.token_hex(8)}")
+    temp_fd = os.open(temp_path, flags | os.O_CREAT | os.O_EXCL, 0o666, dir_fd=dir_fd)
+    try:
+        with os.fdopen(temp_fd, "wb") as staged, zip_file.open(zip_info, "r") as source:
+            # Windows has only the read-only flag, and a read-only target was refused above.
+            if existing_mode is not None and os.name != "nt":
+                os.chmod(temp_fd, existing_mode)
+            shutil.copyfileobj(source, staged, length=_CHUNK_SIZE_BYTES)
+        os.replace(temp_path, target, src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
+    except BaseException:
+        with suppress(OSError):
+            os.unlink(temp_path, dir_fd=dir_fd)
+        raise
+
+
 def _extract_zip_member(zip_file: zipfile.ZipFile, zip_info: zipfile.ZipInfo, root_fd: int) -> None:
     """Extract a single ZIP member relative to `root_fd`."""
     member_parts = _safe_zip_member_parts(zip_info.filename)
@@ -162,14 +201,7 @@ def _extract_zip_member(zip_file: zipfile.ZipFile, zip_info: zipfile.ZipInfo, ro
 
     parent_fd = _open_directory_path(root_fd, member_parts[:-1])
     try:
-        file_fd = os.open(
-            member_parts[-1],
-            os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0),
-            0o666,
-            dir_fd=parent_fd,
-        )
-        with os.fdopen(file_fd, "wb") as target, zip_file.open(zip_info, "r") as source:
-            shutil.copyfileobj(source, target, length=_CHUNK_SIZE_BYTES)
+        _write_zip_member(zip_file, zip_info, Path(member_parts[-1]), dir_fd=parent_fd)
     finally:
         os.close(parent_fd)
 
@@ -192,8 +224,7 @@ def _extract_zip_member_by_path(
         return
 
     member_path.parent.mkdir(parents=True, exist_ok=True)
-    with zip_file.open(zip_info, "r") as source, open(member_path, "wb") as target:
-        shutil.copyfileobj(source, target, length=_CHUNK_SIZE_BYTES)
+    _write_zip_member(zip_file, zip_info, member_path)
 
 
 def _extract_zip(zip_path: Path, output_dir: Path) -> None:
@@ -203,6 +234,9 @@ def _extract_zip(zip_path: Path, output_dir: Path) -> None:
     written, so a path swap after validation cannot redirect writes outside
     `output_dir`. On Windows, the fallback keeps the member validation but uses
     resolved absolute paths because dir-fd containment is unavailable.
+
+    Each file is replaced only after its new content is complete, so an
+    interrupted extraction leaves existing files as they were.
 
     Raises:
         ValueError: If any member would extract outside `output_dir`.
