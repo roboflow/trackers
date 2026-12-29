@@ -65,7 +65,7 @@ src/trackers/
 │   ├── mcbyte/    # McByte
 │   └── masks/     # Shared mask-pipeline utilities (SAM/Cutie) used by McByte
 ├── motion/        # MotionEstimator, homography compensation
-├── reid/          # Re-ID encoder, feature bank, appearance fusion (needs the `reid` extra)
+├── reid/          # Re-ID encoder, feature bank, appearance fusion (named models need the `reid` extra)
 ├── tune/          # Tuner — Optuna hyperparameter search (needs the `tune` extra)
 ├── utils/         # Kalman filter, coordinate converters (xcycsr ↔ xyxy)
 ├── annotators/    # MotionAwareTraceAnnotator
