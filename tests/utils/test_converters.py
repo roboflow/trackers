@@ -47,7 +47,7 @@ class TestXYWHConversion:
             pytest.param([-30000, 0, 30000, 10], np.int16, [0, 5, 60000, 10], id="int16-width-overflows"),
             pytest.param([30000, 0, 32000, 10], np.float16, [31000, 5, 2000, 10], id="float16-center-rounds"),
             pytest.param([2**53 + 1, 0, 2**53 + 3, 2], np.int64, [2**53 + 2, 1, 2, 2], id="int64-corners-round"),
-            pytest.param([2**63, 0, 2**64 - 2048, 2], np.uint64, [3 * 2**62 - 1024, 1, 2**63 - 2048, 2], id="uint64"),
+            pytest.param([2**63 + 1, 0, 2**63 + 3, 2], np.uint64, [2**63 + 2, 1, 2, 2], id="uint64-corners-round"),
         ],
     )
     @pytest.mark.parametrize("batched", [False, True])

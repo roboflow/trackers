@@ -78,8 +78,9 @@ class BaseIoU(ABC):
             but distant pair. Callers should reject malformed boxes rather than
             rely on any of this.
 
-            Areas and squared distances are float64 values, so a pair that spans
-            about 1e154 px or more overflows them and its score is not meaningful.
+            A score is not meaningful once an area, a union or a squared distance
+            overflows float64, as for squares about 1e154 px wide. The built-in
+            metrics avoid the lower float32 limit for float32 boxes.
         """
         if not np.isfinite(boxes_1).all():
             raise ValueError("boxes_1 contains non-finite values (NaN or inf)")

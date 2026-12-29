@@ -103,7 +103,7 @@ def xyxy_to_xcycsr(xyxy: np.ndarray) -> np.ndarray:
     Returns:
         Bounding boxes `[x_center, y_center, scale, aspect_ratio]` with same
             shape as input, where `scale` is area (`width * height`) and
-            `aspect_ratio` is `width / (height + 1e-6)`, which stays finite for a box without height.
+            `aspect_ratio` is `width / (height + 1e-6)`, so a box without height does not divide by zero.
 
     Examples:
         >>> import numpy as np

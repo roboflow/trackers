@@ -511,6 +511,14 @@ def test_narrow_integers_in_object_xywh_boxes_do_not_wrap(function: Callable[...
     assert function(objects, objects, box_format="xywh")[0, 0] == 1.0
 
 
+@pytest.mark.parametrize("function", [box_iou, box_ioa])
+def test_fractions_in_object_xywh_boxes_stay_exact(function: Callable[..., np.ndarray]) -> None:
+    """A half-pixel width is added to a left edge that float64 cannot hold before the corner is rounded."""
+    boxes = np.array([[Fraction(2**54 + 1, 4), 0, Fraction(1, 2), 1]], dtype=object)
+
+    assert function(boxes, boxes, box_format="xywh")[0, 0] == 1.0
+
+
 @pytest.mark.parametrize("value", [np.nan, np.inf])
 def test_non_finite_box_leaves_other_pairs_exact(value: float) -> None:
     """A box without an exact value does not move the other pairs of its batch to float64."""

@@ -29,10 +29,13 @@ def _xywh_to_xyxy(boxes: np.ndarray) -> np.ndarray:
     Returns:
         Array of shape `(N, 4)` in xyxy format `(x0, y0, x1, y1)`.
     """
-    # Widen narrow coordinates before addition; 64-bit inputs keep their type. An object array can hold narrow NumPy
-    # integers, and its wide integers never come here.
-    dtype = np.float64 if boxes.dtype.itemsize < 8 or boxes.dtype.kind == "O" else boxes.dtype
-    boxes = boxes.astype(dtype, copy=True)
+    # Widen narrow coordinates before addition; 64-bit inputs keep their type.
+    if boxes.dtype.kind == "O":
+        # An object array can hold narrow NumPy numbers beside exact ones such as fractions, which must stay exact.
+        values = [value.item() if isinstance(value, np.generic) else value for value in boxes.flat]
+        boxes = np.fromiter(values, dtype=object, count=boxes.size).reshape(boxes.shape)
+    else:
+        boxes = boxes.astype(np.float64 if boxes.dtype.itemsize < 8 else boxes.dtype, copy=True)
     boxes[:, 2] = boxes[:, 0] + boxes[:, 2]
     boxes[:, 3] = boxes[:, 1] + boxes[:, 3]
     return boxes
@@ -100,9 +103,9 @@ def box_iou(
             arrays disagree on column count or have fewer than 4 columns.
 
     Note:
-        Floating-point boxes are measured in float64. A box that is about 1e154 px wide or more overflows its area,
-        and an `"xywh"` box that is narrower than the float64 spacing at its position (0.5 px at `2**52`) has no
-        width left. Neither overlaps itself.
+        Floating-point boxes are measured in float64. The result is not meaningful once an area or the union of two
+        boxes overflows, as for squares about 1e154 px wide. An `"xywh"` box loses its width when that is less than
+        half the float64 spacing at its position, which is 1 px at `2**52`, and then does not overlap itself.
 
     Examples:
         >>> import numpy as np
@@ -152,9 +155,9 @@ def box_ioa(
             arrays disagree on column count or have fewer than 4 columns.
 
     Note:
-        Floating-point boxes are measured in float64. A box that is about 1e154 px wide or more overflows its area,
-        and an `"xywh"` box that is narrower than the float64 spacing at its position (0.5 px at `2**52`) has no
-        width left. Neither overlaps itself.
+        Floating-point boxes are measured in float64. The result is not meaningful once an area or the union of two
+        boxes overflows, as for squares about 1e154 px wide. An `"xywh"` box loses its width when that is less than
+        half the float64 spacing at its position, which is 1 px at `2**52`, and then does not overlap itself.
 
     Examples:
         >>> import numpy as np
