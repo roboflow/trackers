@@ -60,6 +60,14 @@ from trackers.eval.clear import compute_clear_metrics
             {"CLR_TP": 3, "CLR_FN": 0, "CLR_FP": 0, "IDSW": 1, "MT": 1},
         ),
         pytest.param(
+            [np.array([0])],
+            [np.array([0, 1])],
+            [np.array([[0.6, 0.9]])],
+            0.5,
+            {"IDSW": 0, "MOTP": 0.9},
+            id="tracker-id-zero-has-no-priority-on-first-match",
+        ),
+        pytest.param(
             [np.array([0]), np.array([0])],
             [np.array([2**53], dtype=np.int64), np.array([2**53 + 1], dtype=np.int64)],
             [np.ones((1, 1)), np.ones((1, 1))],
@@ -332,6 +340,20 @@ def test_compute_clear_metrics(
             assert result[key] == pytest.approx(value), f"Mismatch for {key}: {result[key]} != {value}"
         else:
             assert result[key] == value, f"Mismatch for {key}: {result[key]} != {value}"
+
+
+def test_clear_metrics_are_invariant_under_tracker_id_relabeling() -> None:
+    """Relabeling tracks across the float64 precision boundary must preserve every CLEAR metric."""
+    rng = np.random.default_rng(1234)
+    gt_ids = [np.arange(4) for _ in range(8)]
+    tracker_ids = [rng.choice(6, size=4, replace=False) for _ in gt_ids]
+    scores = [rng.random((4, 4)) for _ in gt_ids]
+
+    baseline = compute_clear_metrics(gt_ids, tracker_ids, scores)
+    large_ids = [ids + 2**53 for ids in tracker_ids]
+    relabeled = compute_clear_metrics(gt_ids, large_ids, scores)
+
+    assert relabeled == baseline
 
 
 def test_gt_contiguous_fast_path_matches_relabeled_fallback() -> None:
