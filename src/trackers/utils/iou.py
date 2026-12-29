@@ -6,7 +6,6 @@
 
 from __future__ import annotations
 
-import sys
 from abc import ABC, abstractmethod
 from fractions import Fraction
 
@@ -228,6 +227,8 @@ def _promote_boxes(boxes: np.ndarray) -> np.ndarray:
 def _needs_exact_coordinates(boxes: np.ndarray) -> bool:
     """Check whether integer coordinates or twice their centers may round in float64."""
     limit = 2**52
+    if boxes.dtype.kind == "O":
+        return any(isinstance(value, (int, np.integer)) and abs(int(value)) > limit for value in boxes.flat)
     return (
         boxes.dtype.kind in "iu"
         and boxes.dtype.itemsize >= 8
@@ -246,20 +247,27 @@ def _exact_coordinates(boxes: np.ndarray) -> np.ndarray:
 
 
 def _exact_value(value: object) -> object:
-    """Turn a finite float into a fraction; NaN, inf and every other value stay as they are."""
+    """Keep NumPy integers and finite floating coordinates exact in object arithmetic."""
+    if isinstance(value, np.integer):
+        return int(value)
     if isinstance(value, (float, np.floating)) and np.isfinite(value):
         return Fraction(*value.as_integer_ratio())
     return value
 
 
 def _round_to_float64(values: np.ndarray) -> np.ndarray:
-    """Round exact values to float64; one beyond its range becomes infinite instead of raising."""
+    """Round each exact value to float64 and use signed infinity on conversion overflow."""
     try:
         return values.astype(np.float64)
     except OverflowError:
-        too_large = np.abs(values) > sys.float_info.max
-        infinite = np.where(values > 0, np.inf, -np.inf)
-        return np.where(too_large, infinite, values).astype(np.float64)
+        # A value slightly above the largest float can still round to it. Only saturate values whose cast raises.
+        rounded = np.empty(values.shape, dtype=np.float64)
+        for index, value in enumerate(values.flat):
+            try:
+                rounded.flat[index] = float(value)
+            except OverflowError:
+                rounded.flat[index] = np.inf if value > 0 else -np.inf
+        return rounded
 
 
 def _float32_safe(boxes: np.ndarray) -> np.ndarray:

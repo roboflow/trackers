@@ -874,3 +874,18 @@ def test_float_max_beside_wide_integers_does_not_raise(metric: type[BaseIoU], sw
         score = metric().compute(boxes1, boxes2)[0, 0]
 
     assert np.isnan(score) or -1 <= score <= 1
+
+
+@pytest.mark.parametrize("swapped", [False, True])
+def test_giou_preserves_finite_rounding_beside_overflow(swapped: bool) -> None:
+    """Keep the enclosing width rounded to finite float64 max beside a true overflow."""
+    largest = np.finfo(np.float64).max
+    edge = 2**53 + 1
+    integers = np.array([[-edge, 0, edge, 1]], dtype=np.int64)
+    floats = np.array([[0, 0, largest, 0.25], [-largest, 0, largest, 0.25]])
+    boxes1, boxes2 = (floats, integers) if swapped else (integers, floats)
+
+    with np.errstate(over="ignore", invalid="ignore"):
+        scores = GIoU().compute(boxes1, boxes2)
+
+    assert scores[0, 0] == -0.75

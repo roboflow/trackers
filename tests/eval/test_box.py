@@ -495,6 +495,7 @@ def test_non_finite_box_leaves_other_pairs_exact(value: float) -> None:
     assert scores[0, 0] == 20 / (40 + 32768 - 20)
 
 
+@pytest.mark.parametrize("integer_dtype", [pytest.param(np.int64, id="int64"), pytest.param(object, id="object")])
 @pytest.mark.parametrize(
     "function, swapped, expected",
     [
@@ -504,11 +505,41 @@ def test_non_finite_box_leaves_other_pairs_exact(value: float) -> None:
         pytest.param(box_ioa, True, 0.5, id="ioa-swapped"),
     ],
 )
-def test_object_array_floats_stay_exact(function: Callable[..., np.ndarray], swapped: bool, expected: float) -> None:
+def test_object_array_floats_stay_exact(
+    function: Callable[..., np.ndarray], swapped: bool, expected: float, integer_dtype: type[object]
+) -> None:
     """Floats held in an object array are compared exactly with integer corners above `2**53`."""
     edge = 2**53
-    integers = np.array([[edge + 1, 0, edge + 2, 1]], dtype=np.int64)
+    integers = np.array([[edge + 1, 0, edge + 2, 1]], dtype=integer_dtype)
     floats = np.array([[edge, 0, edge + 2, 1]], dtype=np.float64).astype(object)
     boxes1, boxes2 = (floats, integers) if swapped else (integers, floats)
 
     assert function(boxes1, boxes2)[0, 0] == expected
+
+
+@pytest.mark.parametrize(
+    "edge, integer_dtype",
+    [pytest.param(2**53, np.int64, id="int64"), pytest.param(10**400, object, id="beyond-float64")],
+)
+@pytest.mark.parametrize(
+    "function, swapped, expected",
+    [
+        pytest.param(box_iou, False, 0.5, id="iou"),
+        pytest.param(box_iou, True, 0.5, id="iou-swapped"),
+        pytest.param(box_ioa, False, 1.0, id="ioa"),
+        pytest.param(box_ioa, True, 0.5, id="ioa-swapped"),
+    ],
+)
+def test_non_finite_object_box_leaves_other_pairs_exact(
+    function: Callable[..., np.ndarray], swapped: bool, expected: float, edge: int, integer_dtype: type[object]
+) -> None:
+    """Keep the finite overlap exact even beside an object box with infinite height."""
+    largest = np.finfo(np.float64).max
+    integers = np.array([[edge + 1, 0, edge + 2, 1]], dtype=integer_dtype)
+    batch = np.array([[edge, 0.0, edge + 2, 1.0], [-largest, 0, largest, np.inf]], dtype=object)
+    boxes1, boxes2 = (batch, integers) if swapped else (integers, batch)
+
+    with np.errstate(over="ignore", invalid="ignore"):
+        scores = function(boxes1, boxes2)
+
+    assert scores[0, 0] == expected
