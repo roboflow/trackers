@@ -42,7 +42,6 @@ from trackers.cli.track import (
     _resolve_track_id_filter,
     _resolve_tracker_kwargs,
     _tracker_options_as_dict,
-    _uses_frames,
     track_command,
 )
 from trackers.core.base import BaseTracker
@@ -890,7 +889,7 @@ class _FakeCapture:
     readable_frames: ClassVar[int] = 5
     frame_count: ClassVar[float] = 0.0
     opened: ClassVar[bool] = True
-    error_at_end: ClassVar[type[BaseException] | None] = None
+    error_at_end: ClassVar[BaseException | type[BaseException] | None] = None
 
     def __init__(self, source: str | int) -> None:
         self._reads = 0
@@ -927,13 +926,17 @@ class _FakeDetectionModel:
         return [Mock(to_supervision=Mock(return_value=detections))]
 
 
-def _write_mot_file(path: Path, confidences: Sequence[float] = (0.9,), frame_count: int = 5) -> Path:
-    """Write one well separated class-0 box per confidence on every frame."""
+def _write_mot_file(
+    path: Path, confidences: Sequence[float] = (0.9,), frame_count: int = 5, class_ids: Sequence[int] | None = None
+) -> Path:
+    """Write one well separated box per confidence on every frame, of class 0 unless ``class_ids`` says otherwise."""
+    if class_ids is None:
+        class_ids = [0] * len(confidences)
     path.write_text(
         "".join(
-            f"{frame},-1,{40 * column + 1},1,8,8,{confidence},0,-1,-1\n"
+            f"{frame},-1,{40 * column + 1},1,8,8,{confidence},{class_id},-1,-1\n"
             for frame in range(1, frame_count + 1)
-            for column, confidence in enumerate(confidences)
+            for column, (confidence, class_id) in enumerate(zip(confidences, class_ids, strict=True))
         ),
         encoding="utf-8",
     )
@@ -1009,11 +1012,12 @@ class TestTrackCommandFiltersThatMatchNothing:
     def test_partly_valid_filter_warns_and_continues(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str], filters: FilterOptions
     ) -> None:
-        """One valid entry is enough to run; the invalid one is only reported."""
+        """The invalid entry is only reported; the valid one still excludes the second box, of class 1 and track 1."""
         results = tmp_path / "results.txt"
+        mot_file = _write_mot_file(tmp_path / "det.txt", confidences=(0.9, 0.8), class_ids=(0, 1))
 
         exit_code = track_command(
-            detection=DetectionOptions(mot_file=_write_mot_file(tmp_path / "det.txt")),
+            detection=DetectionOptions(mot_file=mot_file),
             filters=filters,
             output=OutputOptions(mot_results=results),
         )
@@ -1112,6 +1116,107 @@ class TestTrackCommandLostSource:
 
         assert exit_code == 0
         assert "lost" not in capsys.readouterr().err
+
+    @pytest.mark.parametrize(
+        ("source", "reported_frames", "stop_with", "warns"),
+        [
+            pytest.param("https://host/clip.mp4", 12.0, None, True, id="network-short"),
+            pytest.param("https://host/clip.mp4", 5.0, None, False, id="network-complete"),
+            pytest.param("https://host/clip.mp4", 3.0, None, False, id="network-longer-than-reported"),
+            pytest.param("https://host/clip.mp4", 12.0, "ctrl-c", False, id="network-ctrl-c"),
+            pytest.param("https://host/clip.mp4", 12.0, "quit-key", False, id="network-quit-key"),
+            pytest.param("clip.mp4", 12.0, None, False, id="local-short"),
+        ],
+    )
+    def test_network_recording_that_ends_early_warns(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+        source: str,
+        reported_frames: float,
+        stop_with: str | None,
+        warns: bool,
+    ) -> None:
+        """Five frames arrive.
+
+        Fewer than reported is worth a warning, not an error, as reports can be approximate.
+        """
+        monkeypatch.setattr(_FakeCapture, "frame_count", reported_frames)
+        monkeypatch.setattr(_FakeCapture, "error_at_end", KeyboardInterrupt if stop_with == "ctrl-c" else None)
+        monkeypatch.setattr(cv2, "VideoCapture", _FakeCapture)
+        monkeypatch.setattr("trackers.cli.track._DisplayWindow", lambda: _fake_window(quit_requested=True))
+
+        exit_code = track_command(
+            source=source,
+            detection=DetectionOptions(mot_file=_write_mot_file(tmp_path / "det.txt")),
+            output=OutputOptions(mot_results=tmp_path / "results.txt"),
+            display=stop_with == "quit-key",
+        )
+
+        warnings = [line for line in capsys.readouterr().err.splitlines() if line.startswith("Warning: ")]
+        assert exit_code == 0
+        assert len(warnings) == warns
+        assert all("ended after 5 of 12 reported frames" in warning for warning in warnings)
+
+    @pytest.mark.parametrize(
+        ("failure", "message", "rows"),
+        [
+            pytest.param("stream-read-error", "Error: Failed while reading from capture source", 5, id="stream"),
+            pytest.param("vanished-file", "Error: Cannot open video/capture source: 'clip.mp4'", 0, id="vanished-file"),
+            pytest.param("corrupt-image", "Error: Failed to read image: ", 2, id="corrupt-image"),
+        ],
+    )
+    def test_failure_while_reading_frames_exits_with_error(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+        failure: str,
+        message: str,
+        rows: int,
+    ) -> None:
+        """The run exits 1 with one error instead of a traceback, and keeps the rows written before it."""
+        source = {"stream-read-error": "rtsp://camera/stream", "vanished-file": "clip.mp4"}.get(failure)
+        if failure == "stream-read-error":
+            monkeypatch.setattr(_FakeCapture, "error_at_end", cv2.error("decoder failed"))
+            monkeypatch.setattr(cv2, "VideoCapture", _FakeCapture)
+        elif failure == "vanished-file":
+            opened_once = Mock(side_effect=[_FakeCapture("clip.mp4"), Mock(isOpened=Mock(return_value=False))])
+            monkeypatch.setattr(cv2, "VideoCapture", opened_once)
+        else:
+            folder = _write_image_folder(tmp_path / "frames")
+            (folder / "3.png").write_bytes(b"not an image")
+            source = str(folder)
+        results = tmp_path / "results.txt"
+
+        exit_code = track_command(
+            source=source,
+            detection=DetectionOptions(mot_file=_write_mot_file(tmp_path / "det.txt")),
+            output=OutputOptions(mot_results=results),
+        )
+
+        captured = capsys.readouterr()
+        assert exit_code == 1
+        assert captured.err.startswith(message)
+        assert captured.err.count("Error: ") == 1
+        assert ("decoder failed" in captured.err) is (failure == "stream-read-error")
+        assert "(source lost)" in captured.out
+        assert len(results.read_text(encoding="utf-8").splitlines()) == rows
+
+    @pytest.mark.parametrize("error", [ValueError("bug"), RuntimeError("bug"), OSError("bug"), cv2.error("bug")])
+    @pytest.mark.parametrize("failing", ["tracker", "model"])
+    def test_tracker_and_model_errors_are_not_reported_as_source_errors(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failing: str, error: Exception
+    ) -> None:
+        """Error types that frame reading can raise still propagate when they come from elsewhere."""
+        model = Mock(side_effect=error) if failing == "model" else _FakeDetectionModel()
+        monkeypatch.setattr("trackers.cli.track._init_model", lambda *args, **kwargs: model)
+        if failing == "tracker":
+            monkeypatch.setattr(ByteTrackTracker, "update", Mock(side_effect=error))
+
+        with pytest.raises(type(error), match="bug"):
+            track_command(source=str(_write_image_folder(tmp_path / "frames")))
 
 
 class TestTrackCommandWithoutOutput:
@@ -1236,6 +1341,125 @@ class TestTrackCommandSourceAndOutputMistakes:
         assert capsys.readouterr().err.startswith(f"Error: Output file '{existing}' already exists")
         assert existing.read_text(encoding="utf-8") == "keep me"
 
+    def test_image_folder_with_a_numeric_name_is_not_a_webcam(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """An existing folder named ``0`` is read, and no camera is opened."""
+        _write_image_folder(tmp_path / "0")
+        monkeypatch.chdir(tmp_path)
+        open_capture = Mock(side_effect=_FakeCapture)
+        monkeypatch.setattr(cv2, "VideoCapture", open_capture)
+
+        exit_code = track_command(
+            source="0",
+            detection=DetectionOptions(mot_file=_write_mot_file(tmp_path / "det.txt")),
+            output=OutputOptions(mot_results=tmp_path / "results.txt"),
+        )
+
+        assert exit_code == 0
+        open_capture.assert_not_called()
+
+    @pytest.mark.parametrize("overwrite", [True, False], ids=["overwrite", "no-overwrite"])
+    @pytest.mark.parametrize(
+        ("source", "video", "mot_results", "options"),
+        [
+            pytest.param("clip.mp4", "clip.mp4", None, "--output.video and --source", id="video-source"),
+            pytest.param("clip.mp4", "clip", None, "--output.video and --source", id="video-source-suffix-added"),
+            pytest.param(
+                "clip.mp4", "new/../clip.mp4", None, "--output.video and --source", id="video-source-spelling"
+            ),
+            pytest.param("clip.mp4", "symlink.mp4", None, "--output.video and --source", id="video-source-symlink"),
+            pytest.param("clip.mp4", "hardlink.mp4", None, "--output.video and --source", id="video-source-hard-link"),
+            pytest.param("file:clip.mp4", "clip.mp4", None, "--output.video and --source", id="video-source-file-url"),
+            pytest.param("folder/output.mp4", "folder", None, "--output.video and --source", id="video-folder-source"),
+            pytest.param("clip.mp4", None, "clip.mp4", "--output.mot_results and --source", id="results-source"),
+            pytest.param("frames", None, "frames", "--output.mot_results and --source", id="results-source-folder"),
+            pytest.param(None, None, "det.txt", "--output.mot_results and --detection.mot_file", id="results-mot-file"),
+            pytest.param("clip.mp4", "det.txt", None, "--output.video and --detection.mot_file", id="video-mot-file"),
+            pytest.param("clip.mp4", "new/a", "new/a.mp4", "--output.mot_results and --output.video", id="outputs"),
+        ],
+    )
+    def test_output_that_is_also_an_input_or_the_other_output_is_rejected(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+        source: str | None,
+        video: str | None,
+        mot_results: str | None,
+        options: str,
+        overwrite: bool,
+    ) -> None:
+        """The command names both options, exits 1, and neither changes nor creates a file or folder."""
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.setattr(cv2, "VideoCapture", _FakeCapture)
+        _write_image_folder(tmp_path / "frames", frame_count=1)
+        (tmp_path / "folder").mkdir()
+        (tmp_path / "folder" / "output.mp4").write_bytes(b"other input")
+        clip = tmp_path / "clip.mp4"
+        clip.write_bytes(b"input")
+        try:
+            if video == "symlink.mp4":
+                (tmp_path / video).symlink_to(clip)
+            elif video == "hardlink.mp4":
+                (tmp_path / video).hardlink_to(clip)
+        except OSError as exc:
+            pytest.skip(f"Links are unavailable: {exc}")
+        mot_file = _write_mot_file(Path("det.txt"))
+
+        def contents() -> dict[Path, bytes | None]:
+            return {path: path.read_bytes() if path.is_file() else None for path in tmp_path.rglob("*")}
+
+        before = contents()
+
+        exit_code = track_command(
+            source=source,
+            detection=DetectionOptions(mot_file=mot_file),
+            output=OutputOptions(
+                video=Path(video) if video else None,
+                mot_results=Path(mot_results) if mot_results else None,
+                overwrite=overwrite,
+            ),
+        )
+
+        assert exit_code == 1
+        assert capsys.readouterr().err.startswith(f"Error: {options} are the same file: ")
+        assert contents() == before
+
+    @pytest.mark.parametrize(
+        ("source", "video", "mot_results", "written"),
+        [
+            pytest.param("frames", "frames", None, ["frames/output.mp4"], id="video-inside-the-source-folder"),
+            pytest.param("0", None, "0", ["0"], id="results-named-like-the-webcam"),
+            pytest.param("frames", "out", "out.txt", ["out.mp4", "out.txt"], id="outputs-that-differ-in-suffix"),
+        ],
+    )
+    def test_similar_but_separate_paths_are_accepted(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+        source: str,
+        video: str | None,
+        mot_results: str | None,
+        written: list[str],
+    ) -> None:
+        """Paths that only look alike do not stop the run."""
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.setattr(cv2, "VideoCapture", _FakeCapture)
+        _write_image_folder(tmp_path / "frames")
+
+        track_command(
+            source=source,
+            detection=DetectionOptions(mot_file=_write_mot_file(tmp_path / "det.txt")),
+            output=OutputOptions(
+                video=Path(video) if video else None, mot_results=Path(mot_results) if mot_results else None
+            ),
+        )
+
+        assert "same file" not in capsys.readouterr().err
+        assert all((tmp_path / name).stat().st_size > 0 for name in written)
+
 
 class TestTrackCommandConfidenceThreshold:
     """The threshold always applies to a model, and to MOT rows only when the user sets it."""
@@ -1351,11 +1575,33 @@ class TestTrackCommandPassesFramesOnlyWhenUsed:
 
         assert (update.call_args.args[1] is not None) is gets_frame
 
-    def test_tracker_from_outside_the_package_gets_the_frame(self) -> None:
-        """A user-registered tracker may read frames in ways this package does not know about."""
+    def test_tracker_from_outside_the_package_gets_the_frame(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A user-registered tracker may read frames in ways this package does not know, so it gets them unchanged."""
+        monkeypatch.setattr(BaseTracker, "_registry", dict(BaseTracker._registry))
+        received: list[np.ndarray | None] = []
 
         class ExternalTracker(ByteTrackTracker):
-            tracker_id = None  # type: ignore[assignment]
+            tracker_id = "external_test"
 
-        assert _uses_frames(ExternalTracker())
-        assert not _uses_frames(ByteTrackTracker())
+            def update(
+                self, detections: sv.Detections, frame: np.ndarray | None = None, timestamp: float | None = None
+            ) -> sv.Detections:
+                received.append(frame)
+                return super().update(detections, timestamp=timestamp)
+
+        image = np.full((32, 32, 3), (10, 20, 30), dtype=np.uint8)
+        (tmp_path / "frames").mkdir()
+        assert _write_image(tmp_path / "frames" / "1.png", image)
+
+        exit_code = track_command(
+            source=str(tmp_path / "frames"),
+            detection=DetectionOptions(mot_file=_write_mot_file(tmp_path / "det.txt")),
+            tracker=TrackerOptions(name="external_test"),
+            output=OutputOptions(mot_results=tmp_path / "results.txt"),
+        )
+
+        assert exit_code == 0
+        assert len(received) == 1
+        np.testing.assert_array_equal(received[0], image)
