@@ -732,6 +732,7 @@ class TestTrackCommandInvalidMotFile:
             pytest.param("nan-id.txt", "Error: Invalid id in", id="nan-id"),
             pytest.param("large-class.txt", "Error: Invalid class in", id="out-of-range-class"),
             pytest.param("missing.txt", "Error: MOT file not found", id="missing-file"),
+            pytest.param("folder", "Error: ", id="directory"),
         ],
     )
     def test_reports_error_and_returns_one(
@@ -740,6 +741,7 @@ class TestTrackCommandInvalidMotFile:
         """The command prints the loader's message to stderr and returns the validation exit code."""
         (tmp_path / "nan-id.txt").write_text("1,nan,1,1,2,2,0.9,-1,-1,-1\n", encoding="utf-8")
         (tmp_path / "large-class.txt").write_text("1,1,1,1,2,2,0.9,1e30,-1,-1\n", encoding="utf-8")
+        (tmp_path / "folder").mkdir()
 
         exit_code = track_command(
             detection=DetectionOptions(mot_file=tmp_path / filename),

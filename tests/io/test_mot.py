@@ -480,13 +480,13 @@ class TestLoadMotFile:
             ),
             pytest.param(
                 ["1,3,10,20,30,40,1,inf,1", "1,nan,10,20,30,40,1,1,1"],
-                "Invalid id in .*frame 1: nan",
-                id="id-checked-before-class-in-a-frame",
+                "Invalid class in .*frame 1: inf",
+                id="file-order-within-a-frame",
             ),
             pytest.param(
                 ["2,3,10,20,30,40,1,1,1", "1,nan,10,20,30,40,1,1,1", "2,inf,10,20,30,40,1,1,1"],
-                "Invalid id in .*frame 2: inf",
-                id="file-order-not-frame-number-order",
+                "Invalid id in .*frame 1: nan",
+                id="file-order-across-interleaved-frames",
             ),
             pytest.param(
                 ["1,nan,10,20,30,40,1,1,1", "1,3,10,20,30,40,1,1,1", "2,4,10,20,30,40,1,1,1"],
@@ -513,10 +513,25 @@ class TestLoadMotFile:
                 "Invalid class in .*frame 1: inf",
                 id="bad-class-before-short-row",
             ),
+            pytest.param(
+                ["1,nan,10,20,30,40,1,1,1", "1,2,x,20,30,40,1,1,1"],
+                "Invalid id in .*frame 1: nan",
+                id="bad-id-before-bad-text-in-one-frame",
+            ),
+            pytest.param(
+                ["1,nan,10,20,30,40,1,1,1", "1,2," + "1" * 131073 + ",20,30,40,1,1,1"],
+                "Invalid id in .*frame 1: nan",
+                id="bad-id-before-oversized-field",
+            ),
+            pytest.param(
+                ["1,3,10,20,30,40,1,1,1", "1,2," + "1" * 131073 + ",20,30,40,1,1,1"],
+                "Invalid MOT format in .*field larger than field limit",
+                id="oversized-field",
+            ),
         ],
     )
     def test_first_invalid_frame_is_reported(self, tmp_path: Path, rows: list[str], message: str) -> None:
-        """The first frame with a problem is the one reported, whichever kind of problem it has."""
+        """The first invalid row in file order is the one reported, whichever kind of problem it has."""
         mot_file = tmp_path / "gt.txt"
         mot_file.write_text("\n".join(rows) + "\n", encoding="utf-8")
 

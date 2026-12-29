@@ -367,6 +367,23 @@ class TestSignedIoUMixedPrecision:
 
         np.testing.assert_array_equal(batched[-len(boxes) :, 1:], metric.compute(boxes, boxes))
 
+    @pytest.mark.parametrize("huge_corner", [pytest.param(None, id="alone"), pytest.param(2.0**63, id="beside-huge")])
+    def test_tiny_float32_box_matches_itself(self, metric: BaseIoU, huge_corner: float | None) -> None:
+        """A box whose area is zero in float32 still scores 1 against itself, alone or in a mixed batch."""
+        side = 2.0**-80
+        boxes = np.array([[0, 0, side, side]], dtype=np.float32)
+        others = boxes if huge_corner is None else np.array([[0, 0, side, side], [0, 0, huge_corner, 1]], np.float32)
+
+        assert metric.compute(boxes, others)[0, 0] == 1.0
+
+    def test_float16_beside_huge_float32_box_does_not_overflow(self, metric: BaseIoU) -> None:
+        """Classifying float16 boxes must not cast the float32 limit to float16."""
+        small = np.array([[0, 0, 1, 1]], dtype=np.float16)
+        huge = np.array([[0, 0, 2.0**63, 1]], dtype=np.float32)
+
+        with np.errstate(over="raise"):
+            assert np.isfinite(metric.compute(small, huge)).all()
+
 
 @pytest.mark.parametrize(
     "start_dtype, end_dtype, limit",

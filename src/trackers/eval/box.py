@@ -37,15 +37,11 @@ def _xywh_to_xyxy(boxes: np.ndarray) -> np.ndarray:
     return boxes
 
 
-def _needs_exact_corners(boxes1: np.ndarray, boxes2: np.ndarray) -> bool:
-    """Check whether float64 may round an integer corner in either set of boxes.
-
-    Boxes with NaN or inf have no exact value, so they are always compared in float64.
-    """
-    coordinates = (boxes1[:, :4], boxes2[:, :4])
-    return any(_needs_exact_coordinates(boxes) for boxes in coordinates) and all(
-        boxes.dtype.kind != "f" or bool(np.isfinite(boxes).all()) for boxes in coordinates
-    )
+def _finite_rows(boxes: np.ndarray) -> np.ndarray:
+    """Return which boxes hold finite coordinates only; NaN and inf have no exact value."""
+    if boxes.dtype.kind != "f":
+        return np.ones(len(boxes), dtype=bool)
+    return np.isfinite(boxes[:, :4]).all(axis=1)
 
 
 def _to_corners(boxes: np.ndarray, box_format: BoxFormat, *, exact: bool) -> np.ndarray:
@@ -201,10 +197,40 @@ def _calculate_box_ious(
 
     if box_format not in ("xyxy", "xywh"):
         raise ValueError(f"box_format must be 'xyxy' or 'xywh', got '{box_format}'")
-    exact = _needs_exact_corners(boxes1, boxes2)
-    boxes1 = _to_corners(boxes1, box_format, exact=exact)
-    boxes2 = _to_corners(boxes2, box_format, exact=exact)
+    needs_exact = any(_needs_exact_coordinates(boxes[:, :4]) for boxes in (boxes1, boxes2))
+    finite1, finite2 = _finite_rows(boxes1), _finite_rows(boxes2)
+    if needs_exact and not (finite1.all() and finite2.all()):
+        # Only the pairs of a NaN or inf box are left in float64; every other pair keeps its exact score.
+        overlaps = _float64_overlaps(boxes1, boxes2, do_ioa, box_format)
+        if finite1.any() and finite2.any():
+            finite_pairs = np.ix_(finite1, finite2)
+            overlaps[finite_pairs] = _calculate_box_ious(
+                boxes1[finite1], boxes2[finite2], box_format=box_format, do_ioa=do_ioa
+            )
+        return overlaps
+    boxes1 = _to_corners(boxes1, box_format, exact=needs_exact)
+    boxes2 = _to_corners(boxes2, box_format, exact=needs_exact)
+    return _corner_overlaps(boxes1, boxes2, do_ioa)
 
+
+def _float64_overlaps(boxes1: np.ndarray, boxes2: np.ndarray, do_ioa: bool, box_format: BoxFormat) -> np.ndarray:
+    """Compute the IoU or IoA matrix with every corner in float64."""
+    corners1 = _to_corners(boxes1, box_format, exact=False)
+    corners2 = _to_corners(boxes2, box_format, exact=False)
+    return _corner_overlaps(corners1, corners2, do_ioa)
+
+
+def _corner_overlaps(boxes1: np.ndarray, boxes2: np.ndarray, do_ioa: bool) -> np.ndarray:
+    """Compute the IoU or IoA matrix of xyxy corners as `_to_corners` returns them.
+
+    Args:
+        boxes1: Array of shape `(N, 4)` or wider in xyxy format.
+        boxes2: Array of shape `(M, 4)` or wider in xyxy format, exact if `boxes1` is.
+        do_ioa: Whether to divide by the area of `boxes1` instead of the union.
+
+    Returns:
+        float64 IoU or IoA matrix of shape `(N, M)`.
+    """
     # Exact corners stay exact up to the final ratio, which is the only value rounded to float64.
     # xyxy layout: columns 0, 1, 2, 3 = x0, y0, x1, y1
     # Calculate intersection dimensions by broadcasting each coordinate plane

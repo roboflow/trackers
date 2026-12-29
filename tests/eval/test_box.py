@@ -481,13 +481,15 @@ def test_wide_integer_and_float_boxes_match_rational_arithmetic(
     np.testing.assert_array_equal(result, _naive_matrix(corners1, corners2, reference).astype(np.float64))
 
 
-@pytest.mark.parametrize("right", [np.nan, np.inf])
-def test_non_finite_box_scores_same_beside_wide_integers(right: float) -> None:
-    """A box without an exact value is scored in float64, as beside integers that float64 holds."""
-    non_finite = np.array([[0, 0, right, 1]], dtype=np.float64)
-
-    def score(corner: int) -> np.ndarray:
-        return box_ioa(np.array([[0, 0, corner, 1]], dtype=np.int64), non_finite)
+@pytest.mark.parametrize("value", [np.nan, np.inf])
+def test_non_finite_box_leaves_other_pairs_exact(value: float) -> None:
+    """A box without an exact value does not move the other pairs of its batch to float64."""
+    wide = np.array([[2**63 - 10, 0, 20, 2]], dtype=np.int64)
+    # float64 cannot add the width of `wide`, and int64 overflows on it.
+    finite = [2.0**63, 0, 16384, 2]
+    batch = np.array([finite, [value, 0, 1, 1]], dtype=np.float64)
 
     with np.errstate(invalid="ignore"):
-        np.testing.assert_array_equal(score(2**60), score(2**50))
+        scores = box_iou(wide, batch, box_format="xywh")
+
+    assert scores[0, 0] == 20 / (40 + 32768 - 20)

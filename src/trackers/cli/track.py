@@ -442,7 +442,7 @@ def track_command(
         model_obj: AnyModel | None = None
         try:
             detections_data: dict | None = load_mot_file(detection.mot_file)
-        except (FileNotFoundError, ValueError) as e:
+        except (OSError, ValueError) as e:
             print(f"Error: {e}", file=sys.stderr)
             return 1
         class_names: list[str] = []

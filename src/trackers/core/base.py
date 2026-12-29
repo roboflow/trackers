@@ -637,7 +637,8 @@ class BaseTracker(ABC):
         timestamps one skipped frame expires the track also at high frame rates. The slack covers the float rounding of
         the timestamps, so a gap of exactly 1.5 periods keeps the track. Just above 500 FPS the limit stays one float
         step of the timestamp (0.24 us for Unix time) below 3 ms, so that a skipped frame which reads 3 ms expires the
-        track. Where 1.5 periods are within a few float steps of 3 ms, a gap of 1.5 periods can then expire it too.
+        track. Where 1.5 periods are within a few float steps of 3 ms, a gap of 1.5 periods can then expire it too. The
+        same happens above about a million FPS on a Unix clock, where a period is only a few float steps long.
 
         With timestamps rounded to whole milliseconds, this holds up to about 666 FPS, with exceptions near 500 FPS:
         frame times that start on a half millisecond can read 3 ms for one frame and for two, and just above 500 FPS on
@@ -652,9 +653,10 @@ class BaseTracker(ABC):
         nominal_period = 1.0 / self._frame_rate
         relax_active_tracks = budget < nominal_period and not timing.skip_predict
         # Two timestamps, their difference and the period are each rounded, so a gap of 1.5 periods can read almost
-        # four float steps longer than that. A gap of two periods can read one step shorter; stay below it.
+        # four float steps longer than that. A gap of two periods can read one step shorter, and the limit includes its
+        # own value, so stay two steps below two periods.
         timestamp_resolution = math.ulp(self._last_timestamp or 0.0)
-        rounding_slack = min(4.0 * timestamp_resolution, max(0.5 * nominal_period - timestamp_resolution, 0.0))
+        rounding_slack = min(4.0 * timestamp_resolution, max(0.5 * nominal_period - 2.0 * timestamp_resolution, 0.0))
         one_and_a_half_periods = 1.5 * nominal_period + rounding_slack
         # Above about 500 FPS the slack alone is longer than half a period. The floor of 1.5 periods keeps the
         # limit above one period when a period is shorter than the float tolerance.

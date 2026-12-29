@@ -528,6 +528,27 @@ def test_skipped_update_expires_track_with_zero_budget(
 
 
 @pytest.mark.parametrize(
+    "tracker_cls, tracklet_cls, extra_kwargs",
+    TIMESTAMP_AWARE_TRACKERS,
+)
+def test_two_frame_gap_rounded_short_expires_track(
+    tracker_cls: type, tracklet_cls: type[BaseTracklet], extra_kwargs: dict[str, Any]
+) -> None:
+    """A skipped frame whose two periods round one float step short still expires the track."""
+    # One period is 8.5 float steps of a Unix timestamp, and frames 3 and 5 read 16 steps apart, not 17.
+    frame_rate = 2**23 / 17
+    tracker = _make_timestamp_aware_tracker(
+        tracker_cls, tracklet_cls, extra_kwargs, frame_rate=frame_rate, lost_track_buffer=0
+    )
+    for frame in range(4):
+        tracker.update(_DET, timestamp=1_700_000_000.0 + frame / frame_rate)
+
+    result = tracker.update(_DET, timestamp=1_700_000_000.0 + 5 / frame_rate)
+
+    assert 0 not in result.tracker_id
+
+
+@pytest.mark.parametrize(
     "frame_rate, start_time",
     [
         pytest.param(500.01, 0.0, id="500.01fps"),

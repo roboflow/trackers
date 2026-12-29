@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import csv
 import functools
 import math
@@ -193,7 +194,7 @@ def _check_ids_and_classes(frames: Iterable[int], arrays: list[NDArray[np.float6
                 raise ValueError(
                     f"Invalid {field} in {path}, frame {frame}: {bad_values[0]}, "
                     "expected a finite number within the integer range"
-                ) from None  # hides a conversion error in a later frame
+                ) from None  # hides the error that made the loader look for this row
 
 
 def _group_rows_by_frame(rows: Iterable[list[str]], frame_data: dict[int, list[list[str]]], path: Path) -> None:
@@ -229,6 +230,52 @@ def _group_rows_by_frame(rows: Iterable[list[str]], frame_data: dict[int, list[l
         if frame not in frame_data:
             frame_data[frame] = []
         frame_data[frame].append(row)
+
+
+def _parse_frames(frame_data: dict[int, list[list[str]]], path: Path) -> list[NDArray[np.float64]]:
+    """Convert the rows of each frame to numbers and check their ids and classes.
+
+    Args:
+        frame_data: Text rows of each frame. Each list is emptied once its rows are converted.
+        path: Path to the MOT file, for the error message.
+
+    Returns:
+        One array per frame, in the order of `frame_data`.
+
+    Raises:
+        ValueError: If a value is not a number, or an id or class cannot be cast to an integer.
+    """
+    arrays: list[NDArray[np.float64]] = []
+    for frame, rows in frame_data.items():
+        try:
+            arrays.append(np.array(rows, dtype=np.float64))
+        except ValueError as e:
+            raise ValueError(f"Cannot convert data to float in {path}, frame {frame}") from e
+        rows.clear()  # the text is no longer needed
+
+    _check_ids_and_classes(frame_data, arrays, path)
+    return arrays
+
+
+def _raise_first_invalid_row(rows: Iterable[list[str]], path: Path) -> None:
+    """Parse one row at a time, so that the error of the first invalid row in file order is raised.
+
+    Only a file that already failed to load comes here: the loader converts and checks rows frame by frame, which
+    can meet a later row first.
+
+    Args:
+        rows: Text fields of each line, in file order.
+        path: Path to the MOT file, for the error message.
+
+    Raises:
+        ValueError: The error of the first row that is invalid on its own. Returns if no row is.
+    """
+    # The CSV reader cannot go on after its own error, and the caller reports that one.
+    with contextlib.suppress(csv.Error):
+        for row in rows:
+            frame_data: dict[int, list[list[str]]] = {}
+            _group_rows_by_frame([row], frame_data, path)
+            _parse_frames(frame_data, path)
 
 
 def load_mot_file(path: str | Path) -> dict[int, _MOTFrameData]:
@@ -287,29 +334,17 @@ def load_mot_file(path: str | Path) -> dict[int, _MOTFrameData]:
             dialect = csv.excel
             dialect.skipinitialspace = True
 
-        row_error: ValueError | None = None
         try:
             _group_rows_by_frame(csv.reader(f, dialect), frame_data, path)
-        except ValueError as e:
-            # Raised below, once the rows above it are checked: an invalid id or class there is reported first.
-            row_error = e
-
-    if not frame_data and row_error is None:
-        raise ValueError(f"No valid data found in MOT file: {path}")
-
-    arrays: list[NDArray[np.float64]] = []
-    for frame, rows in frame_data.items():
-        try:
-            arrays.append(np.array(rows, dtype=np.float64))
-        except ValueError as e:
-            # An invalid id or class in an earlier frame is reported first.
-            _check_ids_and_classes(frame_data, arrays, path)
-            raise ValueError(f"Cannot convert data to float in {path}, frame {frame}") from e
-        rows.clear()  # the text is no longer needed
-
-    _check_ids_and_classes(frame_data, arrays, path)
-    if row_error is not None:
-        raise row_error
+            if not frame_data:
+                raise ValueError(f"No valid data found in MOT file: {path}")
+            arrays = _parse_frames(frame_data, path)
+        except (ValueError, csv.Error) as e:
+            f.seek(0)
+            _raise_first_invalid_row(csv.reader(f, dialect), path)
+            if isinstance(e, csv.Error):
+                raise ValueError(f"Invalid MOT format in {path}: {e}") from e
+            raise
 
     result: dict[int, _MOTFrameData] = {}
     for frame, data in zip(frame_data, arrays):
