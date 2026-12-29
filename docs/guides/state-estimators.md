@@ -258,11 +258,13 @@ All trackers accept a `state_estimator_class` parameter. Import the class you wa
 
 Everything else stays the same — detection, association, and visualization work identically regardless of which estimator you choose.
 
+With `XYXY` or `XCYCWH`, the predicted edges of a shrinking lost box can cross or coincide. `tracked_objects` then returns that axis near its predicted centre with a span of about 0.001 px; the filter state and `update()` output are unchanged.
+
 ---
 
 ## Full Example
 
-Run ByteTrack with both estimators on the same video and compare the results side by side.
+Run ByteTrack with both estimators on the same video and compare the results side by side. This example uses the `inference` package for detection; install it separately with `pip install inference` (it is not part of the base `trackers` install or any of its extras).
 
 ```python
 import cv2

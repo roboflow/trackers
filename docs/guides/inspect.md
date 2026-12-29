@@ -28,11 +28,13 @@ The first three live in `trackers.core.masks` and are tracker-agnostic: nothing 
 
 !!! warning "Requires the mask extra"
 
-    Every `inspect` command builds SAM and Cutie, so install them first:
+    Every `inspect` command needs the mask extra, so install it first:
 
     ```bash
     pip install "trackers[mask]"
     ```
+
+    `inspect sam` builds only SAM. `inspect mcbyte --modes=[locked_iou]` builds neither SAM nor Cutie, but still needs the extra.
 
     Without the extra the command exits with an install hint rather than a traceback.
 
@@ -80,7 +82,7 @@ This one calls `MaskManager.get_updated_masks()` directly, so it exercises the r
 
 ### Manual mode
 
-Tracklets come from boxes you write, with lifecycle events you schedule.
+Tracklets come from boxes you write, with lifecycle events you schedule. Unlike in `inspect cutie`, a removal takes effect one frame later: the named frame still shows the mask and the next frame drops it, so a removal on the last selected frame has no visible effect.
 
 ```bash
 trackers inspect mask-manager --mode manual \
@@ -146,5 +148,6 @@ Every `inspect` command follows the same rules as the rest of the CLI:
 - `--config run.yaml` supplies the same keys from a file.
 - Boolean options have a negative half, such as `--cmc.no_enable`.
 - List options take bracket syntax (`--modes=[locked_iou]`) and append with `+`.
+- `sam`, `cutie` and `mask-manager` reject box coordinates that are `nan` or `inf`.
 
-Outputs go to `outputs/inspect/<component>/` under the current working directory, one timestamped directory per run. `mask-manager` groups its runs by mode first, so they land in `outputs/inspect/mask-manager/<mode>/`, and a manual run is never mixed in with a ground-truth one. The resolved path is printed when the run finishes.
+Outputs go to `outputs/inspect/<component>/` under the current working directory. `sam` writes one file, `outputs/inspect/sam/sam_masks.jpg`, and overwrites it on each run unless you pass `--output_path`. The other commands make one timestamped directory per run. `mask-manager` groups its runs by mode first, so they land in `outputs/inspect/mask-manager/<mode>/`, and a manual run is never mixed in with a ground-truth one. The resolved path is printed when the run finishes.
