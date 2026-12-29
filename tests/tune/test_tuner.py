@@ -9,6 +9,7 @@ from __future__ import annotations
 import errno
 import locale
 import re
+import warnings
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -19,6 +20,7 @@ import supervision as sv
 
 import trackers.tune.tuner as tuner_module
 from trackers import BoTSORTTracker, ByteTrackTracker
+from trackers.eval.mot_classes import MOTClassConfig, MOTClassPreset
 from trackers.eval.results import (
     BenchmarkResult,
     CLEARMetrics,
@@ -335,6 +337,24 @@ class TestTunerInit:
 
         assert tuner._sequences == ["seq1", "seq2"]
 
+    @pytest.mark.parametrize(
+        "template",
+        ["{det_dir}/seq1", "../det/seq1", "..", "nested/seq1", "nested\\seq1", "C:\\det\\seq1", "C:seq1"],
+        ids=["absolute", "parent", "parent-only", "nested", "windows-nested", "windows-absolute", "windows-drive"],
+    )
+    def test_seqmap_path_cannot_overwrite_detections(self, tmp_path: Path, template: str) -> None:
+        """A sequence map entry that is a path is rejected, and the detection file keeps its content."""
+        gt_dir, det_dir = _setup_dirs(tmp_path)
+        detection_file = det_dir / "seq1.txt"
+        original = detection_file.read_bytes()
+        seqmap = tmp_path / "seqmap.txt"
+        seqmap.write_text(template.format(det_dir=det_dir.as_posix()) + "\n")
+
+        with pytest.raises(ValueError, match=r"seqmap\.txt"):
+            Tuner("bytetrack", gt_dir, det_dir, seqmap=seqmap, n_trials=1, seed=0).run()
+
+        assert detection_file.read_bytes() == original
+
     def test_missing_seqmap_preserves_os_error_details(self, tmp_path: Path) -> None:
         """A missing sequence map reports the OS error number and requested filename."""
         gt_dir, det_dir = _setup_dirs(tmp_path)
@@ -381,6 +401,35 @@ class TestTunerInit:
         gt_dir, det_dir = _setup_dirs(tmp_path)
         tuner = Tuner("bytetrack", gt_dir, det_dir, objective="mota")
         assert tuner._objective_metric == "MOTA"
+
+
+class TestTunerClassConfig:
+    """`class_config` selects the ground-truth class rules that score every trial."""
+
+    @pytest.mark.parametrize(
+        ("class_config", "expected_mota"),
+        [
+            pytest.param("mot17", 0.0, id="mot17"),
+            pytest.param("mot20", 0.5, id="mot20"),
+            pytest.param(MOTClassConfig(distractor_classes=(6,)), 0.5, id="custom"),
+        ],
+    )
+    def test_distractor_classes_change_the_objective(
+        self, tmp_path: Path, class_config: MOTClassPreset | MOTClassConfig, expected_mota: float
+    ) -> None:
+        """A tracked class 6 object is a false positive for `mot17` and is ignored where class 6 is a distractor."""
+        gt_dir, det_dir = _setup_dirs(tmp_path)
+        boxes = ("10,20,100,80", "500,500,100,80")
+        (gt_dir / "seq1.txt").write_text(
+            "".join(f"{frame},1,{boxes[0]},1,1\n{frame},2,{boxes[1]},1,6\n" for frame in (1, 2))
+        )
+        (det_dir / "seq1.txt").write_text("".join(f"{frame},-1,{box},0.9,1\n" for frame in (1, 2) for box in boxes))
+
+        tuner = Tuner("bytetrack", gt_dir, det_dir, n_trials=1, seed=0, class_config=class_config)
+        tuner.run()
+
+        assert tuner.study is not None
+        assert tuner.study.best_value == pytest.approx(expected_mota)
 
 
 class TestTunerGroundTruthLayout:
@@ -620,6 +669,59 @@ class TestTunerRun:
         assert "frame_rate" not in enqueued  # not in search_space
         assert "lost_track_buffer" not in enqueued  # fixed → excluded from sampling
         assert enqueued["track_activation_threshold"] == 0.7
+
+    @pytest.mark.parametrize(
+        ("name", "spec", "allowed"),
+        [
+            pytest.param("lost_track_buffer", {"type": "randint", "range": [100, 200]}, (100, 200), id="randint"),
+            pytest.param(
+                "track_activation_threshold", {"type": "uniform", "range": [0.1, 0.2]}, (0.1, 0.2), id="uniform"
+            ),
+            pytest.param("lost_track_buffer", {"type": "choice", "options": [100, 200]}, (100, 200), id="choice"),
+            pytest.param("track_activation_threshold", {"type": "randint", "range": [0, 1]}, (0, 1), id="fraction"),
+        ],
+    )
+    def test_default_outside_custom_range_is_not_tried(
+        self, tmp_path: Path, name: str, spec: dict, allowed: tuple[float, float]
+    ) -> None:
+        """A default the requested range excludes is sampled instead, with a warning, and other defaults are kept."""
+        assert ByteTrackTracker.search_space is not None
+        defaults = _default_trial_params(ByteTrackTracker, ByteTrackTracker.search_space)
+        gt_dir, det_dir = _setup_dirs(tmp_path)
+        tuner = Tuner("bytetrack", gt_dir, det_dir, n_trials=1, seed=0, search_space={name: spec})
+
+        with pytest.warns(UserWarning, match=rf"default {defaults[name]} of '{name}'") as caught:
+            best_params = tuner.run()
+
+        assert not [str(warning.message) for warning in caught if "Fixed parameter" in str(warning.message)]
+        assert allowed[0] <= best_params[name] <= allowed[1]
+        assert {key: value for key, value in best_params.items() if key != name} == {
+            key: value for key, value in defaults.items() if key != name
+        }
+
+    @pytest.mark.parametrize(
+        ("low", "fixed_params"),
+        [pytest.param(30, None, id="default-on-the-edge"), pytest.param(100, {"lost_track_buffer": 30}, id="fixed")],
+    )
+    def test_usable_or_fixed_default_does_not_warn(self, tmp_path: Path, low: int, fixed_params: dict | None) -> None:
+        """A default equal to the range limit is tried, and a fixed parameter is not checked against its range."""
+        gt_dir, det_dir = _setup_dirs(tmp_path)
+        tuner = Tuner(
+            "bytetrack",
+            gt_dir,
+            det_dir,
+            n_trials=1,
+            seed=0,
+            fixed_params=fixed_params,
+            search_space={"lost_track_buffer": {"type": "randint", "range": [low, 200]}},
+        )
+
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            best_params = tuner.run()
+
+        assert not [str(warning.message) for warning in caught if "lost_track_buffer" in str(warning.message)]
+        assert best_params["lost_track_buffer"] == 30
 
     def test_run_without_enqueue_defaults_skips_default_trial(self, tmp_path: Path) -> None:
         gt_dir, det_dir = _setup_dirs(tmp_path)

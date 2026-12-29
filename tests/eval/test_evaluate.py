@@ -481,6 +481,7 @@ class TestEvaluateMOTSequencesDiscovery:
             pytest.param("{seq}/gt/gt.txt", "sequence1", "sequence1.txt", id="map-name-matches-sequence"),
             pytest.param("{seq}.txt", "sequence1", "seqmap.txt", id="flat"),
             pytest.param("{seq}.txt", ".sequence1", "seqmap.txt", id="explicit-hidden-flat"),
+            pytest.param("{seq}.txt", "sequence..1", "seqmap.txt", id="dots-inside-name"),
         ],
     )
     def test_seqmap_inside_ground_truth_directory(
@@ -602,6 +603,65 @@ class TestEvaluateMOTSequencesDiscovery:
         with pytest.raises(FileNotFoundError, match=r"Ground truth file not found: .*sequence2\.txt"):
             evaluate_mot_sequences(gt_dir, tracker_dir, seqmap=seqmap)
 
+    @pytest.mark.parametrize("template", ["{seq}/gt/gt.txt", "{seq}.txt"], ids=["mot-layout", "flat-layout"])
+    def test_seqmap_accepts_nested_names(self, tmp_path: Path, template: str) -> None:
+        """A seqmap entry with a folder still selects that sequence below `gt_dir` and `tracker_dir`."""
+        name = "train/sequence1"
+        gt_file = tmp_path / "gt" / template.format(seq=name)
+        tracker_file = tmp_path / "trackers" / f"{name}.txt"
+        for file in (gt_file, tracker_file):
+            file.parent.mkdir(parents=True)
+            file.write_text("1,1,10,10,20,20,1,1\n")
+        seqmap = tmp_path / "seqmap.txt"
+        seqmap.write_text(f"{name}\n")
+
+        result = evaluate_mot_sequences(tmp_path / "gt", tmp_path / "trackers", seqmap=seqmap)
+
+        assert list(result.sequences) == [name]
+
+    def test_sequence_present_in_both_layouts_uses_the_flat_file(self, tmp_path: Path) -> None:
+        """A nested copy of a flat sequence hides nothing, so the flat file is scored as before."""
+        gt_dir, tracker_dir = self._write_mixed_layouts(tmp_path)
+        (gt_dir / "sequence2.txt").write_text("1,1,10,10,20,20,1,1\n")
+
+        result = evaluate_mot_sequences(gt_dir, tracker_dir)
+
+        assert sorted(result.sequences) == ["sequence1", "sequence2"]
+
+    def test_mixed_layouts_raise_instead_of_skipping_sequences(self, tmp_path: Path) -> None:
+        """A `gt_dir` with a flat and a nested sequence is an error that names both, not a score for one of them."""
+        gt_dir, tracker_dir = self._write_mixed_layouts(tmp_path)
+
+        with pytest.raises(ValueError, match=r"sequence1\.txt.*sequence2/gt/gt\.txt"):
+            evaluate_mot_sequences(gt_dir, tracker_dir)
+
+    @pytest.mark.parametrize("sequence", ["sequence1", "sequence2"])
+    def test_seqmap_selects_one_of_two_mixed_layouts(self, tmp_path: Path, sequence: str) -> None:
+        """A `seqmap` whose sequences share one layout still scores them when `gt_dir` also holds the other."""
+        gt_dir, tracker_dir = self._write_mixed_layouts(tmp_path)
+        seqmap = gt_dir / "seqmap.txt"
+        seqmap.write_text(f"{sequence}\n")
+
+        result = evaluate_mot_sequences(gt_dir, tracker_dir, seqmap=seqmap)
+
+        assert list(result.sequences) == [sequence]
+        assert result.aggregate.CLEAR is not None
+        assert result.aggregate.CLEAR.MOTA == pytest.approx(1.0)
+
+    @staticmethod
+    def _write_mixed_layouts(tmp_path: Path) -> tuple[Path, Path]:
+        """Write `sequence1.txt` beside `sequence2/gt/gt.txt`, with perfect predictions for both."""
+        gt_dir = tmp_path / "gt"
+        tracker_dir = tmp_path / "trackers"
+        tracker_dir.mkdir()
+        nested_file = gt_dir / "sequence2" / "gt" / "gt.txt"
+        nested_file.parent.mkdir(parents=True)
+        for gt_file in (gt_dir / "sequence1.txt", nested_file):
+            gt_file.write_text("1,1,10,10,20,20,1,1\n")
+        for sequence in ("sequence1", "sequence2"):
+            (tracker_dir / f"{sequence}.txt").write_text("1,1,10,10,20,20,0.9,1\n")
+        return gt_dir, tracker_dir
+
     def test_seqmap_is_not_used_as_ground_truth(self, tmp_path: Path) -> None:
         """A map matching a selected sequence name does not supply that sequence's GT."""
         gt_dir = tmp_path / "gt"
@@ -642,6 +702,7 @@ class TestEvaluateMOTSequencesDiscovery:
         [
             pytest.param("sequence1.txt", ".hidden.txt", ".hidden", id="flat-layout"),
             pytest.param("sequence1/gt/gt.txt", ".sequence1-backup/gt/gt.txt", ".sequence1-backup", id="mot-layout"),
+            pytest.param("sequence1.txt", ".sequence2/gt/gt.txt", ".sequence2", id="hidden-mot-beside-flat"),
         ],
     )
     def test_hidden_entries_are_not_treated_as_sequences(
