@@ -108,10 +108,11 @@ jobs:
               xyxy=np.array([[100, 80, 200, 300]], dtype=np.float32),
               confidence=np.array([0.9], dtype=np.float32),
           )
-          for _ in range(2):
+          # A mask is first requested one update after the track was visible for this many frames.
+          for _ in range(tracker.minimum_mask_creation_frames + 1):
               tracker.update(detections=detections, frame=frame)
-          # The second update segments the box with SAM and propagates the mask with Cutie. Without
-          # a mask the tracker falls back to plain IoU, which must not pass as a working pipeline.
+          # The last update segments the box with SAM and propagates the mask with Cutie. Without a
+          # mask the tracker falls back to plain IoU, which must not pass as a working pipeline.
           output = tracker._last_mask_output
           if output is None or output.masks is None or not output.masks.any():
               raise SystemExit("SAM and Cutie returned no mask")
