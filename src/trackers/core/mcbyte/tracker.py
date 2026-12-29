@@ -287,6 +287,14 @@ class McByteTracker(BaseTracker):
             entirely, including Cutie's initial mask set: when every confirmed
             tracklet is still inside its defer window the first masks are
             produced only once at least one tracklet reaches the threshold.
+
+    Raises:
+        TypeError: If ``state_estimator_class`` cannot build a state estimator, or
+            ``iou`` is not an IoU metric instance.
+
+    Warns:
+        UserWarning: If a confidence threshold is outside 0 to 1, an IoU threshold is
+            above 1, or ``minimum_consecutive_frames`` is below 1. The value is still used.
     """
 
     tracker_id = "mcbyte"
@@ -351,6 +359,7 @@ class McByteTracker(BaseTracker):
         self.tracks: list[McByteTracklet] = []
         self.state_estimator_class = state_estimator_class
         self.iou = iou if iou is not None else IoU()
+        self._validate_settings()
         self.frame_id: int = 0
         self._reset_id_allocator()
 
@@ -442,9 +451,14 @@ class McByteTracker(BaseTracker):
                 (backwards order); the whole update is skipped and all output
                 IDs are ``-1``. If ``timestamp`` equals the previous call
                 (duplicate); predict is skipped but association still runs on
-                the last state.
+                the last state. Also emitted, once per tracker instance, the first
+                time camera motion compensation is enabled but ``frame=None``
+                makes it skip a step.
         """
         self._validate_detections(detections)
+        if self.enable_cmc and self.cmc is not None:
+            self._warn_if_cmc_without_frame(frame)
+        previous_timestamp = self._last_timestamp
         timing = self._predict_timing(timestamp)
         if timing.skip_update:
             return self._detections_for_skipped_update(detections)
@@ -477,7 +491,13 @@ class McByteTracker(BaseTracker):
                     stacklevel=2,
                 )
                 self._warned_mask_manager_dynamic_rate = True
-            self._last_mask_output = self._run_mask_manager(self.mask_manager, current_frame)
+            try:
+                self._last_mask_output = self._run_mask_manager(self.mask_manager, current_frame)
+            except BaseException:
+                # No track has changed yet. Give the frame count and timestamp back, so the call can be retried.
+                self.frame_id -= 1
+                self._last_timestamp = previous_timestamp
+                raise
         else:
             self._last_mask_output = None
 

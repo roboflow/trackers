@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from trackers.annotators.trace import MotionAwareTraceAnnotator
 from trackers.core.botsort.tracker import BoTSORTTracker
 from trackers.core.bytetrack.tracker import ByteTrackTracker
@@ -42,6 +44,23 @@ from trackers.reid import (
 from trackers.utils.cmc import CMC, CMCConfig, CMCMethod, CMCTMethod
 from trackers.utils.converters import xcycsr_to_xyxy, xyxy_to_xcycsr
 from trackers.utils.iou import BaseIoU, BIoU, CIoU, DIoU, GIoU, IoU
+
+if TYPE_CHECKING:
+    # Type checkers must not see `__getattr__`: they would then accept any name on the package.
+    __version__: str
+else:
+
+    def __getattr__(name: str) -> str:
+        """Read ``__version__`` from the installed package on first use, as ``trackers --version`` does.
+
+        A lookup at import time would cost every import, and fail in a source tree that is not installed.
+        """
+        if name == "__version__":
+            from importlib.metadata import version
+
+            return version("trackers")
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 __all__ = [
     "CMC",
