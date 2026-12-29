@@ -2656,9 +2656,10 @@ F =
 </div>
 </div>
 <p>Everything else stays the same — detection, association, and visualization work identically regardless of which estimator you choose.</p>
+<p>With <code>XYXY</code> or <code>XCYCWH</code>, the predicted edges of a shrinking lost box can cross or coincide. <code>tracked_objects</code> then returns that axis near its predicted centre with a span of about 0.001 px; the filter state and <code>update()</code> output are unchanged.</p>
 <hr />
 <h2 id="full-example">Full Example</h2>
-<p>Run ByteTrack with both estimators on the same video and compare the results side by side.</p>
+<p>Run ByteTrack with both estimators on the same video and compare the results side by side. This example uses the <code>inference</code> package for detection; install it separately with <code>pip install inference</code> (it is not part of the base <code>trackers</code> install or any of its extras).</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">cv2</span>
 </span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>
 </span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="kn">import</span><span class="w"> </span><span class="nn">supervision</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sv</span>
@@ -2719,7 +2720,7 @@ F =
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="September 2, 2026 11:57:27 UTC">2026-09-02</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 29, 2026 19:41:32 UTC">2026-12-29</span>
   </span>
 
     

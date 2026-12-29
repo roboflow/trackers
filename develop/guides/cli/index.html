@@ -160,7 +160,7 @@
       ".md-content p:first-of-type"
     ]
   },
-  "dateModified": "2026-08-24",
+  "dateModified": "2026-12-29",
   "datePublished": "2026-08-10"
 }
 </script>
@@ -2368,9 +2368,10 @@
 <p>Every <code>trackers</code> subcommand accepts <code>--config &lt;file&gt;</code> to load arguments from a YAML file, and hyphens and underscores are interchangeable in flag names (<code>--cmc-downscale</code> and <code>--cmc_downscale</code> are the same option). Boolean flags gain a negated <code>--no_&lt;name&gt;</code> counterpart. A nested option group (e.g. <code>--tracker.mask.*</code>) exposes a <code>.help</code> sub-command — <code>--tracker.mask.help</code> lists that group's fields without printing the rest of <code>--help</code>.</p>
 <hr />
 <h2 id="requires-the-mask-extra">Requires the mask extra</h2>
-<p>All four <code>inspect</code> subcommands build SAM and Cutie, so install them first:</p>
+<p>All four <code>inspect</code> subcommands need the mask extra, so install it first:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">&quot;trackers[mask]&quot;</span>
 </span></code></pre></div>
+<p><code>inspect sam</code> builds only SAM. <code>inspect mcbyte --modes=[locked_iou]</code> builds neither SAM nor Cutie and needs only PyTorch from the extra.</p>
 <p>Without the extra, the command exits with an install hint rather than a traceback. For more options, see the <a href="../install/">install guide</a>.</p>
 <hr />
 <h2 id="inspect-subcommands">Inspect Subcommands</h2>
@@ -2548,7 +2549,7 @@
     </tr>
     <tr>
       <td><code>--remove_at</code></td>
-      <td><em>Manual mode.</em> Tracklets to remove before propagating to the given frame, each <code>filename:tracklet_id</code>.</td>
+      <td><em>Manual mode.</em> Tracklets to remove, each <code>filename:tracklet_id</code>. The named frame still shows the mask; it is gone from the next frame.</td>
       <td>none</td>
     </tr>
     <tr>
@@ -2717,7 +2718,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="August 24, 2026 20:10:35 UTC">2026-08-24</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 29, 2026 19:41:32 UTC">2026-12-29</span>
   </span>
 
     
