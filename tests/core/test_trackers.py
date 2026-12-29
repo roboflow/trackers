@@ -1059,6 +1059,21 @@ def test_bytetrack_consecutive_counter_resets_on_miss() -> None:
     assert tracker.tracks[0].tracker_id == -1
 
 
+@pytest.mark.parametrize("miss_timestamp", [pytest.param(1 / 30, id="distinct"), pytest.param(0.0, id="duplicate")])
+@pytest.mark.filterwarnings("ignore:.*duplicate timestamp:UserWarning")
+def test_bytetrack_keeps_track_without_id_on_first_miss(miss_timestamp: float) -> None:
+    """With one required frame, a track matched only once survives one miss and gets its ID on the next match."""
+    tracker = ByteTrackTracker(minimum_consecutive_frames=1)
+    detection = _detection((100.0, 100.0, 200.0, 200.0))
+    tracker.update(detection, timestamp=0.0)
+
+    tracker.update(sv.Detections.empty(), timestamp=miss_timestamp)
+    result = tracker.update(detection, timestamp=2 / 30)
+
+    assert result.tracker_id is not None
+    assert result.tracker_id.tolist() == [0]
+
+
 @pytest.mark.parametrize(
     "miss_timestamps",
     [
