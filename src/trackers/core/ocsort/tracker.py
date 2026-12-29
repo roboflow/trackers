@@ -485,21 +485,26 @@ class OCSORTTracker(BaseTracker):
         tracklet_velocities = np.array(
             [t.velocity if t.velocity is not None else np.array([0.0, 0.0]) for t in self.tracks]
         )
-        reference_boxes = np.array(
-            [
-                previous_obs if (previous_obs := t.get_k_previous_obs()) is not None else t.last_observation
-                for t in self.tracks
-            ]
-        )
+        reference_boxes = [
+            previous_obs if (previous_obs := t.get_k_previous_obs()) is not None else t.last_observation
+            for t in self.tracks
+        ]
         velocity_mask = np.array(
             [t.velocity is not None for t in self.tracks],
             dtype=np.float32,
         )[:, np.newaxis]
-        matrix = _build_direction_consistency_matrix_batch(
-            tracklet_velocities=tracklet_velocities,
-            reference_boxes=reference_boxes,
-            detection_boxes=detection_boxes,
-            velocity_mask=velocity_mask,
-        )
+        # Tracks last matched in different updates can hold boxes of different dtypes. Stacking those would round 64-bit
+        # integer corners to float64, so each dtype gets its own batch.
+        rows_by_dtype: dict[np.dtype, list[int]] = {}
+        for row, box in enumerate(reference_boxes):
+            rows_by_dtype.setdefault(box.dtype, []).append(row)
+        matrix = np.zeros((len(self.tracks), len(detection_boxes)), dtype=np.float32)
+        for rows in rows_by_dtype.values():
+            matrix[rows] = _build_direction_consistency_matrix_batch(
+                tracklet_velocities=tracklet_velocities[rows],
+                reference_boxes=np.stack([reference_boxes[row] for row in rows]),
+                detection_boxes=detection_boxes,
+                velocity_mask=velocity_mask[rows],
+            )
         matrix *= confidences[np.newaxis, :]
         return matrix

@@ -196,6 +196,41 @@ def _check_ids_and_classes(frames: Iterable[int], arrays: list[NDArray[np.float6
                 ) from None  # hides a conversion error in a later frame
 
 
+def _group_rows_by_frame(rows: Iterable[list[str]], frame_data: dict[int, list[list[str]]], path: Path) -> None:
+    """Add every row of a MOT file to `frame_data` under its frame number.
+
+    Args:
+        rows: Text fields of each line, in file order.
+        frame_data: Mapping to fill. If a row is invalid, it holds the rows before that one.
+        path: Path to the MOT file, for the error message.
+
+    Raises:
+        ValueError: If a row has fewer than 6 columns or its frame is not a finite number.
+    """
+    for row in rows:
+        if not row or (len(row) == 1 and row[0].strip() == ""):
+            continue
+
+        while row and row[-1] == "":
+            row = row[:-1]
+
+        if len(row) < 6:
+            raise ValueError(f"Invalid MOT format in {path}: expected at least 6 columns, got {len(row)} in row: {row}")
+
+        try:
+            frame_value = float(row[0])
+        except ValueError as e:
+            raise ValueError(f"Invalid frame number in {path}: {row[0]}") from e
+        if not math.isfinite(frame_value):
+            raise ValueError(f"Invalid frame number in {path}: {row[0]}, expected a finite number")
+        # Truncated like TrackEval's `int(float(row[time_col]))`, so both read the same frames.
+        frame = int(frame_value)
+
+        if frame not in frame_data:
+            frame_data[frame] = []
+        frame_data[frame].append(row)
+
+
 def load_mot_file(path: str | Path) -> dict[int, _MOTFrameData]:
     """Load a MOT Challenge format file.
 
@@ -252,33 +287,14 @@ def load_mot_file(path: str | Path) -> dict[int, _MOTFrameData]:
             dialect = csv.excel
             dialect.skipinitialspace = True
 
-        reader = csv.reader(f, dialect)
-        for row in reader:
-            if not row or (len(row) == 1 and row[0].strip() == ""):
-                continue
+        row_error: ValueError | None = None
+        try:
+            _group_rows_by_frame(csv.reader(f, dialect), frame_data, path)
+        except ValueError as e:
+            # Raised below, once the rows above it are checked: an invalid id or class there is reported first.
+            row_error = e
 
-            while row and row[-1] == "":
-                row = row[:-1]
-
-            if len(row) < 6:
-                raise ValueError(
-                    f"Invalid MOT format in {path}: expected at least 6 columns, got {len(row)} in row: {row}"
-                )
-
-            try:
-                frame_value = float(row[0])
-            except ValueError as e:
-                raise ValueError(f"Invalid frame number in {path}: {row[0]}") from e
-            if not math.isfinite(frame_value):
-                raise ValueError(f"Invalid frame number in {path}: {row[0]}, expected a finite number")
-            # Truncated like TrackEval's `int(float(row[time_col]))`, so both read the same frames.
-            frame = int(frame_value)
-
-            if frame not in frame_data:
-                frame_data[frame] = []
-            frame_data[frame].append(row)
-
-    if not frame_data:
+    if not frame_data and row_error is None:
         raise ValueError(f"No valid data found in MOT file: {path}")
 
     arrays: list[NDArray[np.float64]] = []
@@ -292,6 +308,8 @@ def load_mot_file(path: str | Path) -> dict[int, _MOTFrameData]:
         rows.clear()  # the text is no longer needed
 
     _check_ids_and_classes(frame_data, arrays, path)
+    if row_error is not None:
+        raise row_error
 
     result: dict[int, _MOTFrameData] = {}
     for frame, data in zip(frame_data, arrays):

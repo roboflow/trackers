@@ -34,6 +34,35 @@ jobs:
       - name: 🧪 Run Integration Tests
         run: uv run pytest -m integration -v --tb=short
 
+  detection-extra:
+    name: Detection Extra Import
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: 📥 Checkout the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: 🐍 Install uv and set Python version
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+        with:
+          python-version: "3.12"
+          activate-environment: true
+          # TODO(https://github.com/astral-sh/setup-uv/issues/226): Remove this.
+          prune-cache: ${{ matrix.os != 'windows-latest' }}
+
+      # Without the dev group, so a dependency missing from the extra is not hidden by it.
+      - name: 🚀 Install Packages with the detection extra
+        run: uv sync --frozen --no-dev --extra detection
+
+      - name: 🧪 Import the names the CLI uses
+        run: uv run --no-sync python -c "from inference_models import AnyModel, AutoModel"
+
   mask-pipeline:
     name: Mask Extra Smoke
     timeout-minutes: 20

@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from fractions import Fraction
 from typing import Any
 
 import numpy as np
@@ -440,3 +441,53 @@ def test_unequal_wide_integer_boxes_keep_their_extents(
     inners = np.array([inner, [0, 0, 1, 1]], dtype=np.int64)
     np.testing.assert_array_equal(box_iou(inners, outers, box_format=box_format), [[0.25], [0.0]])
     np.testing.assert_array_equal(box_ioa(outers, inners, box_format=box_format), [[0.25, 0.0]])
+
+
+def _rational_corners(boxes: np.ndarray, box_format: BoxFormat) -> np.ndarray:
+    """Convert boxes to xyxy corners that hold the given values exactly."""
+    corners = np.array([[Fraction(value) for value in box] for box in boxes.tolist()], dtype=object)
+    if box_format == "xywh":
+        corners[:, 2:] += corners[:, :2]
+    return corners
+
+
+@pytest.mark.parametrize("integers_first", [True, False])
+@pytest.mark.parametrize(
+    ("box_format", "third_column"),
+    [pytest.param("xyxy", 2**53, id="xyxy-right-edge"), pytest.param("xywh", 0, id="xywh-width")],
+)
+@pytest.mark.parametrize(
+    ("overlap", "reference"),
+    [pytest.param(box_iou, _naive_pairwise_iou, id="iou"), pytest.param(box_ioa, _naive_pairwise_ioa, id="ioa")],
+)
+def test_wide_integer_and_float_boxes_match_rational_arithmetic(
+    overlap: Callable, reference: Callable, box_format: BoxFormat, third_column: int, integers_first: bool
+) -> None:
+    """Integers that float64 rounds keep their value beside float64 boxes, whose fractions count as given."""
+    integers = np.array(
+        [[2**53 + x, 0, third_column + size, 3] for x in (-1, 1, 2) for size in (3, 4, 7)], dtype=np.int64
+    )
+    floats = np.array(
+        [[2**53 + x, 0.1, third_column + size, 1.7] for x in (-2, 0, 2) for size in (3, 4, 6)]
+        + [[0.1, 0.1, 2**53, 1.7]],
+        dtype=np.float64,
+    )
+    boxes1, boxes2 = (integers, floats) if integers_first else (floats, integers)
+
+    result = overlap(boxes1, boxes2, box_format=box_format)
+
+    corners1, corners2 = _rational_corners(boxes1, box_format), _rational_corners(boxes2, box_format)
+    assert result.dtype == np.float64
+    np.testing.assert_array_equal(result, _naive_matrix(corners1, corners2, reference).astype(np.float64))
+
+
+@pytest.mark.parametrize("right", [np.nan, np.inf])
+def test_non_finite_box_scores_same_beside_wide_integers(right: float) -> None:
+    """A box without an exact value is scored in float64, as beside integers that float64 holds."""
+    non_finite = np.array([[0, 0, right, 1]], dtype=np.float64)
+
+    def score(corner: int) -> np.ndarray:
+        return box_ioa(np.array([[0, 0, corner, 1]], dtype=np.int64), non_finite)
+
+    with np.errstate(invalid="ignore"):
+        np.testing.assert_array_equal(score(2**60), score(2**50))

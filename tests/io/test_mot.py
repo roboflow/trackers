@@ -498,6 +498,21 @@ class TestLoadMotFile:
                 "Invalid class in .*frame 2: inf",
                 id="class-only-in-a-later-frame",
             ),
+            pytest.param(
+                ["1,nan,10,20,30,40,1,1,1", "nan,3,10,20,30,40,1,1,1"],
+                "Invalid id in .*frame 1: nan",
+                id="bad-id-before-bad-frame",
+            ),
+            pytest.param(
+                ["1,7,x,20,30,40,1,1,1", "x,3,10,20,30,40,1,1,1"],
+                "Cannot convert data to float in .*frame 1$",
+                id="bad-text-before-bad-frame",
+            ),
+            pytest.param(
+                ["1,3,10,20,30,40,1,inf,1", "2,3,10,20"],
+                "Invalid class in .*frame 1: inf",
+                id="bad-class-before-short-row",
+            ),
         ],
     )
     def test_first_invalid_frame_is_reported(self, tmp_path: Path, rows: list[str], message: str) -> None:

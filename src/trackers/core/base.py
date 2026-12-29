@@ -634,9 +634,10 @@ class BaseTracker(ABC):
         When the configured budget is shorter than one nominal frame period, a track matched before the current
         prediction gets 1.5 nominal periods to associate. Tracks that have already missed a prediction step keep the
         configured budget. Clock slack is added on top, but the total stays below two nominal periods, so with exact
-        timestamps one skipped frame expires the track also at high frame rates. Just above 500 FPS the limit can be
-        less than 1.5 periods by up to one float step of the timestamp (0.24 us for Unix time), so that a skipped frame
-        which reads 3 ms expires the track.
+        timestamps one skipped frame expires the track also at high frame rates. The slack covers the float rounding of
+        the timestamps, so a gap of exactly 1.5 periods keeps the track. Just above 500 FPS the limit stays one float
+        step of the timestamp (0.24 us for Unix time) below 3 ms, so that a skipped frame which reads 3 ms expires the
+        track. Where 1.5 periods are within a few float steps of 3 ms, a gap of 1.5 periods can then expire it too.
 
         With timestamps rounded to whole milliseconds, this holds up to about 666 FPS, with exceptions near 500 FPS:
         frame times that start on a half millisecond can read 3 ms for one frame and for two, and just above 500 FPS on
@@ -650,11 +651,16 @@ class BaseTracker(ABC):
             return
         nominal_period = 1.0 / self._frame_rate
         relax_active_tracks = budget < nominal_period and not timing.skip_predict
+        # Two timestamps, their difference and the period are each rounded, so a gap of 1.5 periods can read almost
+        # four float steps longer than that. A gap of two periods can read one step shorter; stay below it.
+        timestamp_resolution = math.ulp(self._last_timestamp or 0.0)
+        rounding_slack = min(4.0 * timestamp_resolution, max(0.5 * nominal_period - timestamp_resolution, 0.0))
+        one_and_a_half_periods = 1.5 * nominal_period + rounding_slack
         # Above about 500 FPS the slack alone is longer than half a period. The floor of 1.5 periods keeps the
         # limit above one period when a period is shorter than the float tolerance.
         active_limit = min(
             1.5 * nominal_period + _LOST_TRACK_BUDGET_TOLERANCE_SECONDS,
-            max(2.0 * nominal_period - _TIMESTAMP_FLOAT_TOLERANCE_SECONDS, 1.5 * nominal_period),
+            max(2.0 * nominal_period - _TIMESTAMP_FLOAT_TOLERANCE_SECONDS, one_and_a_half_periods),
         )
         # On a millisecond clock, rounding moves a gap by up to 1 ms. When the longest reading of one frame is still
         # shorter than the shortest reading of two frames, stay below the latter so a skipped frame expires the track.
@@ -665,8 +671,7 @@ class BaseTracker(ABC):
             below_two_frames = shortest_two_frames - _TIMESTAMP_FLOAT_TOLERANCE_SECONDS
             # Just below 2 ms per period the cap can fall a little under 1.5 periods; keep that minimum, but not where
             # 1.5 periods and two frames differ by less than the timestamps resolve (0.24 us for Unix time).
-            timestamp_resolution = math.ulp(self._last_timestamp or 0.0)
-            minimum_limit = min(1.5 * nominal_period, shortest_two_frames - timestamp_resolution)
+            minimum_limit = min(one_and_a_half_periods, shortest_two_frames - timestamp_resolution)
             active_limit = max(min(active_limit, below_two_frames), minimum_limit)
 
         def is_within_budget(tracklet: BaseTracklet) -> bool:

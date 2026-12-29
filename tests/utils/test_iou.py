@@ -353,6 +353,20 @@ class TestSignedIoUMixedPrecision:
         assert result[0, 0] == 1.0
         np.testing.assert_allclose(result, expected, rtol=0, atol=1e-6)
 
+    @pytest.mark.parametrize("start", [pytest.param(0, id="huge-in-both"), pytest.param(1, id="huge-in-second")])
+    def test_float32_score_ignores_huge_box(self, metric: BaseIoU, start: int) -> None:
+        """A box beyond the float32 range leaves the score of every other pair as it is without that box.
+
+        The area of the smallest box is zero in float32 but not in float64, so its score shows which type was used.
+        """
+        side = 2.0**-80
+        boxes = np.array([[0, 0, side, side], [0, 0, 10, 10], [3, 1, 14, 9]], dtype=np.float32)
+        with_huge = np.concatenate([np.array([[0, 0, 2.0**64, 2.0**64]], dtype=np.float32), boxes])
+
+        batched = metric.compute(with_huge[start:], with_huge)
+
+        np.testing.assert_array_equal(batched[-len(boxes) :, 1:], metric.compute(boxes, boxes))
+
 
 @pytest.mark.parametrize(
     "start_dtype, end_dtype, limit",
