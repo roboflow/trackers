@@ -138,12 +138,12 @@ Trackers assign stable IDs to detections across frames, maintaining object ident
 
 All six trackers share one `update()` call, but they do not show a new ID at the same time. An output row has `tracker_id == -1` until its track is confirmed. With default settings, and an object detected with high confidence in every frame:
 
-| Tracker                  | Object in the first frame | Object that appears later | After one missed frame                                     |
-| ------------------------ | ------------------------- | ------------------------- | ---------------------------------------------------------- |
-| SORT                     | ID on its 3rd frame       | ID on its 3rd frame       | Same ID at once                                            |
-| ByteTrack                | ID on its 2nd frame       | ID on its 2nd frame       | Same ID at once                                            |
-| OC-SORT                  | ID on its 2nd frame       | ID on its 4th frame       | `-1` for two matched frames, then the same ID on the third |
-| BoT-SORT, C-BIoU, McByte | ID on its 1st frame       | ID on its 2nd frame       | Same ID at once                                            |
+| Tracker                  | Object in the first frame | Object that appears later                               | After one missed frame                                     |
+| ------------------------ | ------------------------- | ------------------------------------------------------- | ---------------------------------------------------------- |
+| SORT                     | ID on its 3rd frame       | ID on its 3rd frame                                     | Same ID at once                                            |
+| ByteTrack                | ID on its 2nd frame       | ID on its 2nd frame                                     | Same ID at once                                            |
+| OC-SORT                  | ID on its 2nd frame       | ID on its 4th frame (2nd if it appears on frame 2 or 3) | `-1` for two matched frames, then the same ID on the third |
+| BoT-SORT, C-BIoU, McByte | ID on its 1st frame       | ID on its 2nd frame                                     | Same ID at once                                            |
 
 The last column is for an object that already had its ID, after the first few frames of the video. McByte was measured with its mask pipeline off. Filter out `-1` rows before you count or store IDs: `tracked = tracked[tracked.tracker_id != -1]`.
 
@@ -451,16 +451,16 @@ tracked = tracked[tracked.tracker_id != -1]  # sv.ByteTrack returned only rows w
 
 The defaults differ, so results differ. The old values below are from `supervision` 0.30.0.
 
-| `sv.ByteTrack` (default)            | `ByteTrackTracker` (default)       | What changes                                                                                                                    |
-| ----------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `track_activation_threshold` (0.25) | `track_activation_threshold` (0.7) | A new track needs higher confidence. The old tracker required this value plus 0.1.                                              |
-| `track_activation_threshold` (0.25) | `high_conf_det_threshold` (0.6)    | The split between the first and the second matching stage now has its own parameter.                                            |
-| `minimum_matching_threshold` (0.8)  | `minimum_iou_threshold` (0.1)      | Not the same quantity: the old value is a maximum distance that includes confidence, the new one a minimum IoU. Do not copy it. |
-| `minimum_consecutive_frames` (1)    | `minimum_consecutive_frames` (2)   | A new track shows its ID later.                                                                                                 |
-| `lost_track_buffer` (30)            | `lost_track_buffer` (30)           | No change.                                                                                                                      |
-| `frame_rate` (30)                   | `frame_rate` (30.0)                | No change.                                                                                                                      |
+| `sv.ByteTrack` (default)            | `ByteTrackTracker` (default)       | What changes                                                                                                                          |
+| ----------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `track_activation_threshold` (0.25) | `track_activation_threshold` (0.7) | A new track needs higher confidence. The old tracker required this value plus 0.1.                                                    |
+| `track_activation_threshold` (0.25) | `high_conf_det_threshold` (0.6)    | The split between the first and the second matching stage now has its own parameter.                                                  |
+| `minimum_matching_threshold` (0.8)  | `minimum_iou_threshold` (0.1)      | Not the same quantity: the old value is a maximum distance that includes confidence, the new one a minimum IoU. Do not copy it.       |
+| `minimum_consecutive_frames` (1)    | `minimum_consecutive_frames` (2)   | A track that starts on the first frame now gets its ID on its 2nd frame, not at once. Later tracks get it on their 2nd frame in both. |
+| `lost_track_buffer` (30)            | `lost_track_buffer` (30)           | Both scale it by `frame_rate`. A fraction is now rounded up, not down: 3 at 15 FPS gives 2 frames, not 1.                             |
+| `frame_rate` (30)                   | `frame_rate` (30.0)                | No change.                                                                                                                            |
 
-Track IDs started at `1` in `sv.ByteTrack` and start at `0` here. If your detector rarely reports 0.7 or more, lower `track_activation_threshold`.
+Track IDs started at `1` in `sv.ByteTrack` and start at `0` here. A new track needs a detection that is not below `track_activation_threshold` (0.7) or `high_conf_det_threshold` (0.6). If your detector rarely reports 0.7 or more, lower `track_activation_threshold`, and for values below 0.6 lower `high_conf_det_threshold` too.
 
 ---
 
@@ -515,12 +515,12 @@ Most `--tracker.*` flags default to `null` on the CLI — leaving a flag unset m
     </tr>
     <tr>
       <td><code>--source</code></td>
-      <td>Input source. Accepts file paths (<code>.mp4</code>, <code>.avi</code>), device indices (<code>0</code>, <code>1</code>), stream URLs (such as <code>rtsp://</code>, <code>rtmp://</code>, <code>udp://</code> or <code>http://</code>), or image directories. A source that cannot be opened prints <code>Error: ...</code> and exits with code 1. A webcam or network stream that stops sending frames is reported as lost: output written so far is kept, and the command exits with code 1. It does not reconnect. A video file at an <code>http://</code> or <code>https://</code> URL ends normally if it reports its length.</td>
+      <td>Input source. Accepts file paths (<code>.mp4</code>, <code>.avi</code>), device indices (<code>0</code>, <code>1</code>), stream URLs (such as <code>rtsp://</code>, <code>rtmp://</code>, <code>udp://</code> or <code>http://</code>), or image directories. A source that cannot be opened prints <code>Error: ...</code> and exits with code 1. A webcam or network stream that stops sending frames is reported as lost: output written so far is kept, and the command exits with code 1. It does not reconnect. A network source that reports its number of frames, such as a video file at an <code>http://</code> or <code>https://</code> URL, is not reported as lost. If it ends early, the command prints a warning with the received and reported number of frames and exits with code 0.</td>
       <td>—</td>
     </tr>
     <tr>
       <td><code>--output.video</code></td>
-      <td>Path for output video. If a directory is given, saves as <code>output.mp4</code> inside it. A run without <code>--output.video</code>, <code>--output.mot_results</code> or <code>--display</code> prints a warning, because its results are neither saved nor shown.</td>
+      <td>Path for output video. If a directory is given, saves as <code>output.mp4</code> inside it. A path equal to an input or to <code>--output.mot_results</code> is an error. A run without <code>--output.video</code>, <code>--output.mot_results</code> or <code>--display</code> prints a warning, because its results are neither saved nor shown.</td>
       <td>none</td>
     </tr>
     <tr>
@@ -530,7 +530,7 @@ Most `--tracker.*` flags default to `null` on the CLI — leaving a flag unset m
     </tr>
     <tr>
       <td><code>--output.mot_results</code></td>
-      <td>Path to write MOT-format predictions.</td>
+      <td>Path to write MOT-format predictions. A path equal to an input or to <code>--output.video</code> is an error.</td>
       <td>none</td>
     </tr>
     <tr>
@@ -560,7 +560,7 @@ Most `--tracker.*` flags default to `null` on the CLI — leaving a flag unset m
     </tr>
     <tr>
       <td><code>--filters.classes</code></td>
-      <td>List of class names or IDs to track. Example: <code>"[person,car]"</code>, <code>"[0,2]"</code>, or the mixed <code>"[person,2]"</code>. Keep the quotes: zsh needs them. With <code>--detection.mot_file</code>, only numeric IDs work. Unknown entries are skipped with a warning. If no entry is valid, the command prints <code>Error: ...</code> and exits with code 1.</td>
+      <td>List of class names or IDs to track. Example: <code>"[person,car]"</code>, <code>"[0,2]"</code>, or the mixed <code>"[person,2]"</code>. Keep the quotes: zsh needs them. With <code>--detection.mot_file</code>, only numeric IDs work. Unknown names are skipped with a warning. Numeric IDs are not checked against the class list of the model: an unknown ID gives no warning, and if no detection has a listed ID, every detection is removed. If no entry is valid, the command prints <code>Error: ...</code> and exits with code 1.</td>
       <td>all</td>
     </tr>
     <tr>
@@ -670,7 +670,7 @@ Most `--tracker.*` flags default to `null` on the CLI — leaving a flag unset m
     </tr>
     <tr>
       <td><code>--reid.enable</code>, <code>--reid.no_enable</code></td>
-      <td>Turn appearance association on or off. Setting any non-default <code>--reid.*</code> value also turns it on. <code>botsort</code> only, needs <code>--source</code> and the <a href="../install/#reid-bot-sort-appearance"><code>reid</code> extra</a>.</td>
+      <td>Turn appearance association on or off. Setting a non-default <code>--reid.model</code>, <code>--reid.architecture</code> or <code>--reid.device</code> also turns it on. <code>--reid.no_enable</code> wins over a device or architecture setting, and cannot be combined with <code>--reid.model</code>. <code>botsort</code> only, needs <code>--source</code> and the <a href="../install/#reid-bot-sort-appearance"><code>reid</code> extra</a>.</td>
       <td><code>null</code></td>
     </tr>
     <tr>
@@ -685,7 +685,7 @@ Most `--tracker.*` flags default to `null` on the CLI — leaving a flag unset m
     </tr>
     <tr>
       <td><code>--reid.architecture</code></td>
-      <td>Network architecture for a bare <code>.pth</code> or <code>.safetensors</code> weights file, for example <code>osnet_x1_0</code>.</td>
+      <td>Network architecture for a bare <code>.pth</code> or <code>.safetensors</code> weights file, for example <code>osnet_x1_0</code>. Needs <code>--reid.model</code>.</td>
       <td>none</td>
     </tr>
     <tr>

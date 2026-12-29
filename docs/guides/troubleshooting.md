@@ -12,21 +12,21 @@ description: Fix common problems with Roboflow Trackers, including tracker_id -1
 `-1` means that the row has no confirmed track.
 
 - **The track is new.** Most trackers wait for a few matched frames. See [When an ID first appears](track.md#when-an-id-first-appears).
-- **The confidence is too low to start a track.** `track_activation_threshold` is 0.7 by default (0.25 for SORT). ByteTrack, BoT-SORT, C-BIoU and McByte never start a track below it, so an object that stays below 0.7 keeps `-1`. Lower the threshold, or use a stronger detector.
+- **The confidence is too low to start a track.** SORT starts no track below `track_activation_threshold` (0.25). ByteTrack, BoT-SORT, C-BIoU and McByte start no track below either `track_activation_threshold` (0.7) or `high_conf_det_threshold` (0.6), so an object that stays at 0.55 keeps `-1` even with a low activation threshold. Lower both thresholds, or use a stronger detector.
 - **OC-SORT** has no activation threshold. It ignores detections below `high_conf_det_threshold` (0.6) and returns them with `-1`.
 - **A low-confidence box matched no track.** See [Detector threshold](detection-quality.md#detector-threshold).
 
 ```python
 from trackers import ByteTrackTracker
 
-tracker = ByteTrackTracker(track_activation_threshold=0.5)
+tracker = ByteTrackTracker(track_activation_threshold=0.5, high_conf_det_threshold=0.5)
 ```
 
 ```bash
-trackers track --source source.mp4 --tracker.track_activation_threshold 0.5 --output.video output.mp4
+trackers track --source source.mp4 --tracker.track_activation_threshold 0.5 --tracker.high_conf_det_threshold 0.5 --output.video output.mp4
 ```
 
-A lower value also lets more false positives become tracks.
+Lower values also let more false positives become tracks. `high_conf_det_threshold` also decides which detections are matched in the first stage.
 
 ---
 
@@ -70,7 +70,7 @@ A larger buffer survives longer occlusions, but it can give an old ID to a new o
 
 ## Lost camera streams
 
-`trackers track` does not reconnect. When a webcam or network stream stops sending frames, it keeps the output written so far, prints an error and exits with code 1. Other errors also use code 1. `frames_from_source` ends its loop without an error. To reconnect, write the loop in Python and keep the same tracker.
+`trackers track` does not reconnect. When a webcam or network stream stops sending frames, it keeps the output written so far, prints an error and exits with code 1. Other errors also use code 1. The exception is a network source that reports its number of frames, such as a video file served over HTTP: if it ends early, the command prints a warning with the received and reported number of frames and exits with code 0. `frames_from_source` ends its loop without an error. To reconnect, write the loop in Python and keep the same tracker.
 
 This example uses the `inference` package for detection (`pip install inference`).
 
@@ -85,7 +85,8 @@ from trackers import ByteTrackTracker
 
 url = "rtsp://camera.local/stream"
 model = get_model("rfdetr-nano")
-tracker = ByteTrackTracker(frame_rate=30.0)  # the frame rate of your camera
+# Keep lost tracks for 150 / 30 = 5 seconds. frame_rate is the frame rate of your camera.
+tracker = ByteTrackTracker(lost_track_buffer=150, frame_rate=30.0)
 max_failures = 5
 failures = 0
 
@@ -103,7 +104,7 @@ while failures < max_failures:
     time.sleep(2.0)
 ```
 
-The loop stops after five dropped or failed connections in a row; each received frame resets the count. Because of `timestamp`, tracks that are older than the buffer after a long gap are removed, and new objects get new IDs. After a short gap, tracks can continue with the same ID.
+The loop stops after five dropped or failed connections in a row; each received frame resets the count. The gap between two frames includes the 2 second wait and the time to connect again. The default buffer keeps a lost track for about one second, so the example uses a longer one. Because of `timestamp`, a gap longer than the buffer removes the old tracks, and objects get new IDs. After a shorter gap, a track can continue with the same ID if its object is still close to the predicted position.
 
 ---
 
