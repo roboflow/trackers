@@ -582,6 +582,26 @@ class CutieMaskPropagator(MaskPropagator):
             self._cached_feature_ti = None
             self._cached_feature_frame = None
 
+    def _delete_objects(self, object_ids: list[int]) -> None:
+        """Delete objects from Cutie, including groups that never got temporary memory.
+
+        Cutie keeps objects that were added together in one group. The first memory of a group is permanent and has no
+        selection and usage entries, but deleting the whole group removes these entries without a check and raises
+        ``KeyError``. Empty entries are added here for the groups that are about to be deleted.
+        """
+        work_memory = self.processor.memory.work_mem
+        entries = []
+        if work_memory.save_selection:
+            entries.append(work_memory.e)
+        if work_memory.save_usage:
+            entries.extend([work_memory.use_cnt, work_memory.life_cnt])
+        for group_id, members in work_memory.buckets.items():
+            if set(members) <= set(object_ids):
+                for entry in entries:
+                    entry.setdefault(group_id, None)
+
+        self.processor.delete_objects(object_ids)
+
     def _clear_processor(self) -> None:
         """Remove everything that Cutie keeps from earlier frames.
 
@@ -947,7 +967,7 @@ class CutieMaskPropagator(MaskPropagator):
         if len(object_ids_to_remove) == 0:
             return
 
-        self.processor.delete_objects(object_ids_to_remove)
+        self._delete_objects(object_ids_to_remove)
 
         for tracklet_id in tracklet_ids:
             self._tracklet_object_dict.pop(tracklet_id, None)
