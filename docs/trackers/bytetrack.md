@@ -36,7 +36,7 @@ ByteTrack builds on the same Kalman filter and Hungarian algorithm framework as 
 
 **Stage 2 -- low-confidence matching.** Detections with confidence below `high_conf_det_threshold` are matched to the remaining unmatched tracks using IoU. This second pass associates weak detections to already-established tracks, recovering objects that would otherwise be lost. Unmatched high-confidence detections whose confidence falls below `track_activation_threshold` are returned with `tracker_id` of `-1` and never start new tracks.
 
-**Track lifecycle.** New tracks are initialized only from unmatched high-confidence detections (stage 1). A new track is promoted to confirmed status after `minimum_consecutive_frames` consecutive matches. Tracks that go unmatched for more than `lost_track_buffer` frames are deleted.
+**Track lifecycle.** New tracks are initialized only from unmatched high-confidence detections (stage 1). A new track is confirmed after `minimum_consecutive_frames` consecutive detections, counting the one that created it. It gets its ID on a match, so never on the frame that created it. Tracks that go unmatched for more than `lost_track_buffer` frames are deleted.
 
 **Key insight.** Discarding low-confidence detections outright loses genuinely valid objects that happen to have a low score in one or a few frames. ByteTrack recaptures these by associating them with tracks that already have an established identity and motion history, rather than treating them as new objects. This produces fewer missed tracks and fewer ID switches with almost no additional computation over SORT.
 

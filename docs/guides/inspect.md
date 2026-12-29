@@ -34,7 +34,7 @@ The first three live in `trackers.core.masks` and are tracker-agnostic: nothing 
     pip install "trackers[mask]"
     ```
 
-    `inspect sam` builds only SAM. `inspect mcbyte --modes=[locked_iou]` builds neither SAM nor Cutie, but still needs the extra.
+    `inspect sam` builds only SAM. `inspect mcbyte --modes=[locked_iou]` builds neither SAM nor Cutie and needs only PyTorch from the extra.
 
     Without the extra the command exits with an install hint rather than a traceback.
 
