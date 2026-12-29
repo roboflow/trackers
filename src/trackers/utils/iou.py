@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import sys
 from abc import ABC, abstractmethod
 from fractions import Fraction
 
@@ -236,10 +237,29 @@ def _needs_exact_coordinates(boxes: np.ndarray) -> bool:
 
 def _exact_coordinates(boxes: np.ndarray) -> np.ndarray:
     """Keep integer and mixed floating coordinates exact until their differences are known."""
-    if boxes.dtype.kind == "f":
-        values = (Fraction(*value.as_integer_ratio()) for value in boxes.flat)
-        return np.fromiter(values, dtype=object, count=boxes.size).reshape(boxes.shape)
-    return boxes.astype(object)
+    objects = boxes.astype(object)
+    if boxes.dtype.kind in "iu":
+        return objects
+    # An object array can hold floats beside integers, so it is converted value by value too.
+    values = map(_exact_value, objects.flat)
+    return np.fromiter(values, dtype=object, count=objects.size).reshape(objects.shape)
+
+
+def _exact_value(value: object) -> object:
+    """Turn a finite float into a fraction; NaN, inf and every other value stay as they are."""
+    if isinstance(value, (float, np.floating)) and np.isfinite(value):
+        return Fraction(*value.as_integer_ratio())
+    return value
+
+
+def _round_to_float64(values: np.ndarray) -> np.ndarray:
+    """Round exact values to float64; one beyond its range becomes infinite instead of raising."""
+    try:
+        return values.astype(np.float64)
+    except OverflowError:
+        too_large = np.abs(values) > sys.float_info.max
+        infinite = np.where(values > 0, np.inf, -np.inf)
+        return np.where(too_large, infinite, values).astype(np.float64)
 
 
 def _float32_safe(boxes: np.ndarray) -> np.ndarray:
@@ -271,7 +291,7 @@ def _prepare_signed_boxes(boxes_1: np.ndarray, boxes_2: np.ndarray) -> tuple[np.
 def _coordinate_difference(right: np.ndarray, left: np.ndarray) -> np.ndarray:
     """Subtract before converting exact coordinates to the working floating type."""
     difference = right - left
-    return difference.astype(np.float64) if difference.dtype.kind == "O" else difference
+    return _round_to_float64(difference) if difference.dtype.kind == "O" else difference
 
 
 def _add_with_error(left: np.ndarray, right: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -290,7 +310,7 @@ def _center_displacement(corners_1: np.ndarray, corners_2: np.ndarray) -> tuple[
     """
     if corners_1.dtype.kind == "O":
         difference = corners_2 - corners_1
-        dx, dy = ((difference[:2] + difference[2:]) / 2).astype(np.float64)
+        dx, dy = _round_to_float64((difference[:2] + difference[2:]) / 2)
         return dx, dy
     # Opposing corner differences of a large size change cancel down to a small center motion, so add back what each
     # step rounded away. Halve the corners first, so no step overflows unless the displacement itself does.

@@ -493,3 +493,22 @@ def test_non_finite_box_leaves_other_pairs_exact(value: float) -> None:
         scores = box_iou(wide, batch, box_format="xywh")
 
     assert scores[0, 0] == 20 / (40 + 32768 - 20)
+
+
+@pytest.mark.parametrize(
+    "function, swapped, expected",
+    [
+        pytest.param(box_iou, False, 0.5, id="iou"),
+        pytest.param(box_iou, True, 0.5, id="iou-swapped"),
+        pytest.param(box_ioa, False, 1.0, id="ioa"),
+        pytest.param(box_ioa, True, 0.5, id="ioa-swapped"),
+    ],
+)
+def test_object_array_floats_stay_exact(function: Callable[..., np.ndarray], swapped: bool, expected: float) -> None:
+    """Floats held in an object array are compared exactly with integer corners above `2**53`."""
+    edge = 2**53
+    integers = np.array([[edge + 1, 0, edge + 2, 1]], dtype=np.int64)
+    floats = np.array([[edge, 0, edge + 2, 1]], dtype=np.float64).astype(object)
+    boxes1, boxes2 = (floats, integers) if swapped else (integers, floats)
+
+    assert function(boxes1, boxes2)[0, 0] == expected
