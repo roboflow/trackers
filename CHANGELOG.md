@@ -35,6 +35,7 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 - _Fixed:_ **`trackers track` reports a lost live source** — a webcam or network stream that stopped sending frames ended with a check mark and exit code 0. It now prints an error, keeps the output written so far and exits 1. Videos that report their length, also over HTTP, still end normally. `rtmp://`, `rtsps://`, `udp://` and other network URLs now count as streams.
 - _Fixed:_ **A missing source or an existing output no longer ends in a traceback** — `trackers track` prints `Error: ...` and exits 1, and a missing file is reported before the detection model loads.
 - _Fixed:_ **No unused-frame warning in default `trackers track` runs** — frames are passed to a built-in tracker only when camera motion compensation, ReID or masks are enabled.
+- _Fixed:_ **The docs command builder uses each tracker's own defaults** — it showed SORT values for ByteTrack and left them out of the command, so choosing an activation threshold of 0.25 ran with 0.7. It now offers all six trackers with only the options each accepts, adds MOT output, camera motion and ReID, saves a video by default, quotes paths and lists for the shell, and labels every input.
 
 ## [2.7.2] — 2026-12-29
 

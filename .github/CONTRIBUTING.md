@@ -230,7 +230,7 @@ uv run mkdocs serve
 2. Implement it under the [clean room requirements](#clean-room-requirements) in `src/trackers/core/<name>/`, as a subclass of `BaseTracker` with a unique `tracker_id`. Defining `tracker_id` registers the tracker with the CLI, which builds its options from the type hints and docstring of `__init__`. Define `search_space` to support tuning.
 3. Export the class from `src/trackers/__init__.py`, which also makes sure it is registered when the package is imported.
 4. Add its ID to `tests/core/shared_ids.py` so the shared tracker tests cover it, and add tests for what is specific to it.
-5. Add a page in `docs/trackers/`, an entry in `docs/api/trackers.md` and the `mkdocs.yml` navigation.
+5. Add a page in `docs/trackers/`, an entry in `docs/api/trackers.md` and the `mkdocs.yml` navigation. Add its ID and defaults to `docs/javascripts/command_builder.json`, which the command builder on the Track Objects page reads.
 6. Report HOTA, IDF1 and MOTA on a public benchmark following the [methodology](../docs/evaluations/methodology.md), with the commands to reproduce them.
 
 ## Clean Room Requirements
