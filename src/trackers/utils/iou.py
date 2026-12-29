@@ -15,6 +15,8 @@ import supervision as sv
 # Up to this corner magnitude ``m``, float32 areas, unions and squared distances stay finite: the largest sum of
 # products is ``2 * (2 * m) ** 2 = 2**127``.
 _FLOAT32_CORNER_LIMIT = 2.0**62
+# Below this width or height the area of a float32 box is subnormal or zero.
+_FLOAT32_EXTENT_FLOOR = 2.0**-62
 
 
 class BaseIoU(ABC):
@@ -240,6 +242,14 @@ def _exact_coordinates(boxes: np.ndarray) -> np.ndarray:
     return boxes.astype(object)
 
 
+def _float32_safe(boxes: np.ndarray) -> np.ndarray:
+    """Return which boxes have areas that float32 can hold: no huge corner and no tiny positive side."""
+    boxes = boxes.astype(np.float64)
+    sides = np.abs(boxes[:, 2:4] - boxes[:, :2])
+    tiny = (sides > 0) & (sides < _FLOAT32_EXTENT_FLOOR)
+    return (np.abs(boxes).max(axis=1) <= _FLOAT32_CORNER_LIMIT) & ~tiny.any(axis=1)
+
+
 def _prepare_signed_boxes(boxes_1: np.ndarray, boxes_2: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Widen ordinary boxes to one shared type and preserve exact coordinates for large integers."""
     if _needs_exact_coordinates(boxes_1) or _needs_exact_coordinates(boxes_2):
@@ -378,7 +388,36 @@ def _shift_signed_to_unit_range(similarity_matrix: np.ndarray) -> np.ndarray:
     return np.clip((similarity_matrix + 1.0) / 2.0, 0.0, 1.0)
 
 
-class GIoU(BaseIoU):
+class _SignedIoU(BaseIoU):
+    """Shared base of the signed variants, which computes the score of a pair from its own two boxes only."""
+
+    def _compute(self, boxes_1: np.ndarray, boxes_2: np.ndarray) -> np.ndarray:
+        if all(boxes.dtype.type in (np.float16, np.float32) for boxes in (boxes_1, boxes_2)):
+            safe_1, safe_2 = _float32_safe(boxes_1), _float32_safe(boxes_2)
+            if not (safe_1.all() and safe_2.all()):
+                # A pair with a box that float32 cannot measure is scored in float64. Every other pair keeps float32,
+                # so no score depends on which other boxes are in the batch.
+                scores = self._score(*_prepare_signed_boxes(boxes_1.astype(np.float64), boxes_2.astype(np.float64)))
+                if safe_1.any() and safe_2.any():
+                    safe_pairs = np.ix_(safe_1, safe_2)
+                    scores[safe_pairs] = self._score(*_prepare_signed_boxes(boxes_1[safe_1], boxes_2[safe_2]))
+                return scores
+        return self._score(*_prepare_signed_boxes(boxes_1, boxes_2))
+
+    @abstractmethod
+    def _score(self, boxes_1: np.ndarray, boxes_2: np.ndarray) -> np.ndarray:
+        """Subclass hook — score boxes that :func:`_prepare_signed_boxes` returned.
+
+        Args:
+            boxes_1: ``(N, 4)`` array of boxes in ``[x1, y1, x2, y2]`` format.
+            boxes_2: ``(M, 4)`` array of boxes in ``[x1, y1, x2, y2]`` format.
+
+        Returns:
+            ``(N, M)`` similarity matrix.
+        """
+
+
+class GIoU(_SignedIoU):
     """Generalized Intersection over Union (Rezatofighi et al., 2019).
 
     Extends standard IoU by penalizing the empty area within the smallest
@@ -403,8 +442,7 @@ class GIoU(BaseIoU):
             True
     """
 
-    def _compute(self, boxes_1: np.ndarray, boxes_2: np.ndarray) -> np.ndarray:
-        boxes_1, boxes_2 = _prepare_signed_boxes(boxes_1, boxes_2)
+    def _score(self, boxes_1: np.ndarray, boxes_2: np.ndarray) -> np.ndarray:
         iou, _, union, enclosing_area, _ = _compute_iou_and_enclosing(boxes_1, boxes_2)
 
         penalty = np.divide(
@@ -421,7 +459,7 @@ class GIoU(BaseIoU):
         return _shift_signed_to_unit_range(similarity_matrix)
 
 
-class DIoU(BaseIoU):
+class DIoU(_SignedIoU):
     """Distance Intersection over Union (Zheng et al., 2019).
 
     Extends IoU by penalizing the normalized Euclidean distance between
@@ -454,8 +492,7 @@ class DIoU(BaseIoU):
 
     _EPS = 1e-7
 
-    def _compute(self, boxes_1: np.ndarray, boxes_2: np.ndarray) -> np.ndarray:
-        boxes_1, boxes_2 = _prepare_signed_boxes(boxes_1, boxes_2)
+    def _score(self, boxes_1: np.ndarray, boxes_2: np.ndarray) -> np.ndarray:
         iou, _, _, _, enclosing_diagonal_sq = _compute_iou_and_enclosing(boxes_1, boxes_2)
 
         center_dist_sq = _center_distance_squared(boxes_1, boxes_2)
@@ -468,7 +505,7 @@ class DIoU(BaseIoU):
         return _shift_signed_to_unit_range(similarity_matrix)
 
 
-class CIoU(BaseIoU):
+class CIoU(_SignedIoU):
     """Complete Intersection over Union (Zheng et al., 2019).
 
     Builds on **DIoU** by adding a penalty for mismatched aspect ratio between
@@ -505,8 +542,7 @@ class CIoU(BaseIoU):
 
     _EPS = 1e-7
 
-    def _compute(self, boxes_1: np.ndarray, boxes_2: np.ndarray) -> np.ndarray:
-        boxes_1, boxes_2 = _prepare_signed_boxes(boxes_1, boxes_2)
+    def _score(self, boxes_1: np.ndarray, boxes_2: np.ndarray) -> np.ndarray:
         iou, _, _, _, enclosing_diagonal_sq = _compute_iou_and_enclosing(boxes_1, boxes_2)
 
         center_dist_sq = _center_distance_squared(boxes_1, boxes_2)

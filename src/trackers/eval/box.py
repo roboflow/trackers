@@ -15,11 +15,9 @@ from typing import Literal
 import numpy as np
 
 from trackers.eval.constants import EPS
+from trackers.utils.iou import _exact_coordinates, _needs_exact_coordinates
 
 BoxFormat = Literal["xyxy", "xywh"]
-
-# Up to this magnitude float64 holds every integer coordinate, endpoint and difference exactly.
-_EXACT_INTEGER_LIMIT = 2**52
 
 
 def _xywh_to_xyxy(boxes: np.ndarray) -> np.ndarray:
@@ -39,30 +37,31 @@ def _xywh_to_xyxy(boxes: np.ndarray) -> np.ndarray:
     return boxes
 
 
-def _to_corners(boxes: np.ndarray, box_format: BoxFormat) -> np.ndarray:
-    """Return xyxy corners in a type that keeps their differences exact.
+def _finite_rows(boxes: np.ndarray) -> np.ndarray:
+    """Return which boxes hold finite coordinates only; NaN and inf have no exact value."""
+    if boxes.dtype.kind != "f":
+        return np.ones(len(boxes), dtype=bool)
+    return np.isfinite(boxes[:, :4]).all(axis=1)
+
+
+def _to_corners(boxes: np.ndarray, box_format: BoxFormat, *, exact: bool) -> np.ndarray:
+    """Return xyxy corners in float64 or as the exact values given.
 
     Args:
         boxes: Array of shape `(N, 4)` or wider, in `box_format`.
         box_format: Either `"xyxy"` or `"xywh"`.
+        exact: Whether to keep every value exact. Both sets of boxes need the same setting: arithmetic
+            between an exact integer and a float rounds the integer.
 
     Returns:
-        float64 corners, or Python integers for 64-bit integer boxes that float64 would round.
+        float64 corners, or Python integers and fractions if `exact`.
     """
-    beyond_float64 = (
-        boxes.dtype.kind in "iu"
-        and boxes.dtype.itemsize >= 8
-        and bool(
-            np.any(boxes[:, :4] > _EXACT_INTEGER_LIMIT)
-            or (boxes.dtype.kind == "i" and np.any(boxes[:, :4] < -_EXACT_INTEGER_LIMIT))
-        )
-    )
-    if not beyond_float64:
+    if not exact:
         if box_format == "xywh":
             boxes = _xywh_to_xyxy(boxes)
         return np.asarray(boxes, dtype=np.float64)
 
-    corners = boxes[:, :4].astype(object)
+    corners = _exact_coordinates(boxes[:, :4])
     if box_format == "xywh":
         corners[:, 2:] += corners[:, :2]
     return corners
@@ -198,9 +197,41 @@ def _calculate_box_ious(
 
     if box_format not in ("xyxy", "xywh"):
         raise ValueError(f"box_format must be 'xyxy' or 'xywh', got '{box_format}'")
-    boxes1 = _to_corners(boxes1, box_format)
-    boxes2 = _to_corners(boxes2, box_format)
+    needs_exact = any(_needs_exact_coordinates(boxes[:, :4]) for boxes in (boxes1, boxes2))
+    finite1, finite2 = _finite_rows(boxes1), _finite_rows(boxes2)
+    if needs_exact and not (finite1.all() and finite2.all()):
+        # Only the pairs of a NaN or inf box are left in float64; every other pair keeps its exact score.
+        overlaps = _float64_overlaps(boxes1, boxes2, do_ioa, box_format)
+        if finite1.any() and finite2.any():
+            finite_pairs = np.ix_(finite1, finite2)
+            overlaps[finite_pairs] = _calculate_box_ious(
+                boxes1[finite1], boxes2[finite2], box_format=box_format, do_ioa=do_ioa
+            )
+        return overlaps
+    boxes1 = _to_corners(boxes1, box_format, exact=needs_exact)
+    boxes2 = _to_corners(boxes2, box_format, exact=needs_exact)
+    return _corner_overlaps(boxes1, boxes2, do_ioa)
 
+
+def _float64_overlaps(boxes1: np.ndarray, boxes2: np.ndarray, do_ioa: bool, box_format: BoxFormat) -> np.ndarray:
+    """Compute the IoU or IoA matrix with every corner in float64."""
+    corners1 = _to_corners(boxes1, box_format, exact=False)
+    corners2 = _to_corners(boxes2, box_format, exact=False)
+    return _corner_overlaps(corners1, corners2, do_ioa)
+
+
+def _corner_overlaps(boxes1: np.ndarray, boxes2: np.ndarray, do_ioa: bool) -> np.ndarray:
+    """Compute the IoU or IoA matrix of xyxy corners as `_to_corners` returns them.
+
+    Args:
+        boxes1: Array of shape `(N, 4)` or wider in xyxy format.
+        boxes2: Array of shape `(M, 4)` or wider in xyxy format, exact if `boxes1` is.
+        do_ioa: Whether to divide by the area of `boxes1` instead of the union.
+
+    Returns:
+        float64 IoU or IoA matrix of shape `(N, M)`.
+    """
+    # Exact corners stay exact up to the final ratio, which is the only value rounded to float64.
     # xyxy layout: columns 0, 1, 2, 3 = x0, y0, x1, y1
     # Calculate intersection dimensions by broadcasting each coordinate plane
     # directly, without full (N, M, 4) arrays
@@ -208,32 +239,28 @@ def _calculate_box_ious(
         np.minimum(boxes1[:, np.newaxis, 2], boxes2[np.newaxis, :, 2])
         - np.maximum(boxes1[:, np.newaxis, 0], boxes2[np.newaxis, :, 0]),
         0,
-    ).astype(np.float64, copy=False)
+    )
     intersection_height = np.maximum(
         np.minimum(boxes1[:, np.newaxis, 3], boxes2[np.newaxis, :, 3])
         - np.maximum(boxes1[:, np.newaxis, 1], boxes2[np.newaxis, :, 1]),
         0,
-    ).astype(np.float64, copy=False)
+    )
     intersection = intersection_width * intersection_height
     # Not dead code: frees 2x (N, M) float64 before the union/IoU tail (-40% peak mem).
     del intersection_width, intersection_height
 
     # Area of boxes1
-    area1 = (boxes1[..., 2] - boxes1[..., 0]).astype(np.float64, copy=False) * (boxes1[..., 3] - boxes1[..., 1]).astype(
-        np.float64, copy=False
-    )
+    area1 = (boxes1[..., 2] - boxes1[..., 0]) * (boxes1[..., 3] - boxes1[..., 1])
 
     if do_ioa:
         # IoA: Intersection over Area of boxes1
         ioas = np.zeros_like(intersection)
         valid_mask = area1 > 0 + EPS
         ioas[valid_mask, :] = intersection[valid_mask, :] / area1[valid_mask][:, np.newaxis]
-        return ioas
+        return ioas.astype(np.float64, copy=False)
     else:
         # IoU: Intersection over Union
-        area2 = (boxes2[..., 2] - boxes2[..., 0]).astype(np.float64, copy=False) * (
-            boxes2[..., 3] - boxes2[..., 1]
-        ).astype(np.float64, copy=False)
+        area2 = (boxes2[..., 2] - boxes2[..., 0]) * (boxes2[..., 3] - boxes2[..., 1])
         union = area1[:, np.newaxis] + area2[np.newaxis, :] - intersection
 
         # Handle edge cases to avoid division issues
@@ -244,4 +271,4 @@ def _calculate_box_ious(
         union[degenerate] = 1
 
         ious = intersection / union
-        return ious
+        return ious.astype(np.float64, copy=False)

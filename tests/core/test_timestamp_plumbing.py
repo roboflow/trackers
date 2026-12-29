@@ -527,7 +527,39 @@ def test_skipped_update_expires_track_with_zero_budget(
     assert 0 not in result.tracker_id
 
 
-@pytest.mark.parametrize("frame_rate", [500.01, 500.1])
+@pytest.mark.parametrize(
+    "tracker_cls, tracklet_cls, extra_kwargs",
+    TIMESTAMP_AWARE_TRACKERS,
+)
+def test_two_frame_gap_rounded_short_expires_track(
+    tracker_cls: type, tracklet_cls: type[BaseTracklet], extra_kwargs: dict[str, Any]
+) -> None:
+    """A skipped frame whose two periods round one float step short still expires the track."""
+    # One period is 8.5 float steps of a Unix timestamp, and frames 3 and 5 read 16 steps apart, not 17.
+    frame_rate = 2**23 / 17
+    tracker = _make_timestamp_aware_tracker(
+        tracker_cls, tracklet_cls, extra_kwargs, frame_rate=frame_rate, lost_track_buffer=0
+    )
+    for frame in range(4):
+        tracker.update(_DET, timestamp=1_700_000_000.0 + frame / frame_rate)
+
+    result = tracker.update(_DET, timestamp=1_700_000_000.0 + 5 / frame_rate)
+
+    assert 0 not in result.tracker_id
+
+
+@pytest.mark.parametrize(
+    "frame_rate, start_time",
+    [
+        pytest.param(500.01, 0.0, id="500.01fps"),
+        pytest.param(500.1, 0.0, id="500.1fps"),
+        # In the cases below, subtracting the timestamps gives slightly more than 1.5 frame periods.
+        pytest.param(500.15, 0.0, id="500.15fps-gap-rounds-up"),
+        pytest.param(500.12, 1_700_000_000.0, id="500.12fps-unix-clock-gap-rounds-up"),
+        # Less than 2 us per frame, where only the minimum of 1.5 periods sets the limit.
+        pytest.param(700_000.0, 1_700_000_000.0, id="700000fps-unix-clock-gap-rounds-up"),
+    ],
+)
 @pytest.mark.parametrize(
     "tracker_cls, tracklet_cls, extra_kwargs",
     TIMESTAMP_AWARE_TRACKERS,
@@ -537,15 +569,16 @@ def test_gap_of_one_and_a_half_frames_keeps_track_just_below_two_ms_per_frame(
     tracklet_cls: type[BaseTracklet],
     extra_kwargs: dict[str, Any],
     frame_rate: float,
+    start_time: float,
 ) -> None:
-    """On a clock that resolves the gap, the millisecond-clock cap never cuts the limit below 1.5 frame periods."""
+    """On a clock that resolves the gap, neither a cap nor timestamp rounding cuts the limit below 1.5 frame periods."""
     tracker = _make_timestamp_aware_tracker(
         tracker_cls, tracklet_cls, extra_kwargs, frame_rate=frame_rate, lost_track_buffer=0
     )
     for frame in range(4):
-        tracker.update(_DET, timestamp=frame / frame_rate)
+        tracker.update(_DET, timestamp=start_time + frame / frame_rate)
 
-    result = tracker.update(_DET, timestamp=4.5 / frame_rate)
+    result = tracker.update(_DET, timestamp=start_time + 4.5 / frame_rate)
     assert result.tracker_id.tolist() == [0]
 
 

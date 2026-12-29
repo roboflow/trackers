@@ -723,6 +723,35 @@ class TestTrackCommandDetectsSourceFrameRate:
         assert captured["detected_frame_rate"] is None
 
 
+class TestTrackCommandInvalidMotFile:
+    """A detection file that cannot be loaded ends in an error message instead of a traceback."""
+
+    @pytest.mark.parametrize(
+        ("filename", "message"),
+        [
+            pytest.param("nan-id.txt", "Error: Invalid id in", id="nan-id"),
+            pytest.param("large-class.txt", "Error: Invalid class in", id="out-of-range-class"),
+            pytest.param("missing.txt", "Error: MOT file not found", id="missing-file"),
+            pytest.param("folder", "Error: ", id="directory"),
+        ],
+    )
+    def test_reports_error_and_returns_one(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], filename: str, message: str
+    ) -> None:
+        """The command prints the loader's message to stderr and returns the validation exit code."""
+        (tmp_path / "nan-id.txt").write_text("1,nan,1,1,2,2,0.9,-1,-1,-1\n", encoding="utf-8")
+        (tmp_path / "large-class.txt").write_text("1,1,1,1,2,2,0.9,1e30,-1,-1\n", encoding="utf-8")
+        (tmp_path / "folder").mkdir()
+
+        exit_code = track_command(
+            detection=DetectionOptions(mot_file=tmp_path / filename),
+            tracker=TrackerOptions(name="bytetrack"),
+        )
+
+        assert exit_code == 1
+        assert capsys.readouterr().err.startswith(message)
+
+
 class TestTrackCommandFrameChannelOrder:
     """``track_command`` must give McByte RGB frames when masks are enabled and leave every other run on BGR."""
 

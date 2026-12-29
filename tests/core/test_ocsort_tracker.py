@@ -29,6 +29,7 @@ import numpy as np
 import pytest
 import supervision as sv
 
+from trackers import IoU
 from trackers.core.ocsort.tracker import OCSORTTracker
 from trackers.core.ocsort.tracklet import OCSORTTracklet
 from trackers.core.ocsort.utils import _speed_direction_batch
@@ -177,6 +178,42 @@ def test_ocsort_motion_direction_between_integer_and_float_boxes(integer_first: 
 
     np.testing.assert_allclose(velocity, [0, expected], atol=1e-5)
     np.testing.assert_allclose([y[0, 0], x_dir[0, 0]], [0, expected], atol=1e-5)
+
+
+@pytest.mark.parametrize("other_dtype", ["float64", "uint64"])
+def test_ocsort_direction_consistency_ignores_dtype_of_other_tracks(other_dtype: str) -> None:
+    """A track keeps the score of a one-pixel move beside a track whose detections came in another dtype."""
+    left = 2**53 + 2
+    tracker = OCSORTTracker(minimum_consecutive_frames=1)
+    for frame in range(3):
+        boxes = np.array([[left + frame, 0, left + frame + 100, 100]], dtype=np.int64)
+        tracker.update(sv.Detections(xyxy=boxes))
+    # The reference box starts at `left + 1`, which float64 rounds to `left + 2`.
+    detection = np.array([[left + 2, 0, left + 102, 100]], dtype=np.int64)
+    alone = tracker._compute_direction_consistency_matrix(detection, np.ones(1))
+    assert alone[0, 0] > 0.49  # the detection lies one pixel along the direction of motion
+
+    tracker.update(sv.Detections(xyxy=np.array([[0, 500, 100, 600]], dtype=other_dtype)))
+    assert [track.last_observation.dtype.name for track in tracker.tracks] == ["int64", other_dtype]
+    beside_other = tracker._compute_direction_consistency_matrix(detection, np.ones(1))
+
+    np.testing.assert_array_equal(beside_other, [alone[0], [0]])
+
+
+@pytest.mark.parametrize("other_dtype", ["float64", "uint64"])
+def test_ocsort_keeps_id_in_second_pass_beside_another_dtype(other_dtype: str) -> None:
+    """A one-pixel box above `2**53` is found again by its last observation beside a track of another dtype."""
+    box = np.array([[2**53, 0, 2**53 + 1, 100]], dtype=np.int64)
+    if IoU().compute(box, box)[0, 0] != 1:
+        pytest.skip("this supervision version scores integer boxes in float64")
+    tracker = OCSORTTracker(minimum_consecutive_frames=1)
+    for _ in range(3):
+        tracker.update(sv.Detections(xyxy=box))
+    tracker.update(sv.Detections(xyxy=np.array([[0, 500, 100, 600]], dtype=other_dtype)))
+
+    result = tracker.update(sv.Detections(xyxy=box))
+
+    assert result.tracker_id.tolist() == [0]
 
 
 @pytest.mark.parametrize("dtype, offset", [("float32", 1.6e38), ("float64", 8e307)])

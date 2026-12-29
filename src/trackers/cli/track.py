@@ -440,7 +440,11 @@ def track_command(
 
     if detection.mot_file is not None:
         model_obj: AnyModel | None = None
-        detections_data: dict | None = load_mot_file(detection.mot_file)
+        try:
+            detections_data: dict | None = load_mot_file(detection.mot_file)
+        except (OSError, ValueError) as e:
+            print(f"Error: {e}", file=sys.stderr)
+            return 1
         class_names: list[str] = []
     else:
         model_obj = _init_model(detection.model, device=detection.device, api_key=detection.api_key)

@@ -5,6 +5,7 @@
 # ------------------------------------------------------------------------
 
 import warnings
+from collections.abc import Callable
 from typing import ClassVar, cast
 
 import numpy as np
@@ -23,6 +24,32 @@ from trackers.utils.state_representations import (
     BaseStateEstimator,
     XCYCSRStateEstimator,
 )
+
+
+def _score_by_box_dtype(
+    boxes: list[np.ndarray], n_columns: int, score: Callable[[np.ndarray, list[int]], np.ndarray]
+) -> np.ndarray:
+    """Score stored track boxes in one batch per dtype.
+
+    Tracks last matched in different updates can hold boxes of different dtypes. Stacking those would round 64-bit
+    integer corners to float64.
+
+    Args:
+        boxes: One xyxy box per row of the result.
+        n_columns: Number of columns of the result.
+        score: Takes the stacked boxes of one dtype and their row numbers, and returns their rows of the result.
+
+    Returns:
+        Matrix of shape `(len(boxes), n_columns)`.
+    """
+    rows_by_dtype: dict[np.dtype, list[int]] = {}
+    for row, box in enumerate(boxes):
+        rows_by_dtype.setdefault(box.dtype, []).append(row)
+    parts = [(rows, score(np.stack([boxes[row] for row in rows]), rows)) for rows in rows_by_dtype.values()]
+    matrix = np.zeros((len(boxes), n_columns), dtype=np.result_type(np.float32, *(part for _, part in parts)))
+    for rows, part in parts:
+        matrix[rows] = part
+    return matrix
 
 
 class OCSORTTracker(BaseTracker):
@@ -351,11 +378,12 @@ class OCSORTTracker(BaseTracker):
 
         # 2nd chance association (OCR)
         if len(unmatched_detections) > 0 and len(unmatched_tracks) > 0:
-            last_observation_of_tracks = np.array([self.tracks[t].last_observation for t in unmatched_tracks])
             # OCR uses standard IoU per the OC-SORT paper (configured variant applies to the primary OCM pass only).
-            ocr_iou_matrix = IoU().compute(
-                last_observation_of_tracks,
-                high_boxes[unmatched_detections],
+            unmatched_boxes = high_boxes[unmatched_detections]
+            ocr_iou_matrix = _score_by_box_dtype(
+                [self.tracks[t].last_observation for t in unmatched_tracks],
+                len(unmatched_boxes),
+                lambda boxes, _: IoU().compute(boxes, unmatched_boxes),
             )
             ocr_matched, ocr_unmatched_tracks, ocr_unmatched_dets = self._get_associated_indices(
                 ocr_iou_matrix, np.zeros_like(ocr_iou_matrix)
@@ -485,21 +513,23 @@ class OCSORTTracker(BaseTracker):
         tracklet_velocities = np.array(
             [t.velocity if t.velocity is not None else np.array([0.0, 0.0]) for t in self.tracks]
         )
-        reference_boxes = np.array(
-            [
-                previous_obs if (previous_obs := t.get_k_previous_obs()) is not None else t.last_observation
-                for t in self.tracks
-            ]
-        )
+        reference_boxes = [
+            previous_obs if (previous_obs := t.get_k_previous_obs()) is not None else t.last_observation
+            for t in self.tracks
+        ]
         velocity_mask = np.array(
             [t.velocity is not None for t in self.tracks],
             dtype=np.float32,
         )[:, np.newaxis]
-        matrix = _build_direction_consistency_matrix_batch(
-            tracklet_velocities=tracklet_velocities,
-            reference_boxes=reference_boxes,
-            detection_boxes=detection_boxes,
-            velocity_mask=velocity_mask,
+        matrix = _score_by_box_dtype(
+            reference_boxes,
+            len(detection_boxes),
+            lambda boxes, rows: _build_direction_consistency_matrix_batch(
+                tracklet_velocities=tracklet_velocities[rows],
+                reference_boxes=boxes,
+                detection_boxes=detection_boxes,
+                velocity_mask=velocity_mask[rows],
+            ),
         )
         matrix *= confidences[np.newaxis, :]
         return matrix
