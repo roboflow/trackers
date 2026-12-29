@@ -14,7 +14,7 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 
 ## [Unreleased]
 
-- _Fixed:_ **`compute_clear_metrics` preserves large integer tracker IDs** — rounding distinct 64-bit IDs to the same floating-point value could hide an ID switch or give the wrong detection priority during matching ([d56176d](https://github.com/yangchris11/trackers/commit/d56176df44a9a6f7c154d44c2279876e6ea72b17)).
+- _Fixed:_ **`compute_clear_metrics` preserves large integer tracker IDs** — rounding distinct 64-bit IDs to the same floating-point value could hide an ID switch or give the wrong detection priority during matching ([#719](https://github.com/roboflow/trackers/pull/719)).
 
 - _Fixed:_ **`trackers inspect mcbyte` gives each compared mode the channel order it expects** — the mode without a mask manager received RGB frames, so its camera motion compensation read swapped channels; it now receives BGR ([#709](https://github.com/roboflow/trackers/pull/709)).
 
@@ -28,7 +28,7 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 
 - _Fixed:_ **IoU and IoA preserve narrow `xywh` box endpoints** — widen coordinates before adding widths and heights to avoid premature rounding and integer wraparound ([#700](https://github.com/roboflow/trackers/pull/700)).
 
-- _Fixed:_ **Empty frames preserve large integer IDs** — passing `np.array([])` for a frame with no objects could merge distinct IDs in other frames and distort CLEAR, HOTA and Identity scores ([3175bed](https://github.com/yangchris11/trackers/commit/3175beddf18eb803178f9d7ce75ecddf52bb5327)).
+- _Fixed:_ **Empty frames preserve large integer IDs** — passing `np.array([])` for a frame with no objects could merge distinct IDs in other frames and distort CLEAR, HOTA and Identity scores ([#719](https://github.com/roboflow/trackers/pull/719)).
 
 - _Fixed:_ **CLEAR, HOTA, and Identity reject misaligned metric inputs** — direct metric calls raise `ValueError` when frame counts differ or a similarity matrix does not match the ground-truth and tracker ID counts for its frame. For a missed frame, pass an empty tracker ID array and a similarity matrix with zero columns ([#699](https://github.com/roboflow/trackers/pull/699)).
 
