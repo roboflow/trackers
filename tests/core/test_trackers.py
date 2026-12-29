@@ -19,6 +19,10 @@ Sections
 
 from __future__ import annotations
 
+import warnings
+from functools import partial
+from typing import Any
+
 import numpy as np
 import pytest
 import supervision as sv
@@ -28,8 +32,13 @@ from trackers.core.botsort.tracker import BoTSORTTracker
 from trackers.core.bytetrack.tracker import ByteTrackTracker
 from trackers.core.ocsort.tracker import OCSORTTracker
 from trackers.core.sort.tracker import SORTTracker
-from trackers.utils.iou import BaseIoU, CIoU, DIoU, GIoU
-from trackers.utils.state_representations import XCYCWHStateEstimator, XYXYStateEstimator
+from trackers.utils.iou import BaseIoU, CIoU, DIoU, GIoU, IoU
+from trackers.utils.state_representations import (
+    BaseStateEstimator,
+    StateRepresentation,
+    XCYCWHStateEstimator,
+    XYXYStateEstimator,
+)
 
 from .shared_ids import ALL_TRACKER_IDS, IOU_TRACKER_IDS
 
@@ -1391,7 +1400,213 @@ class TestNonFiniteDetections:
 
 
 # ==========================================================================
-# 7. Input fields on empty results
+# 7. Constructor settings and missing frames
+# ==========================================================================
+
+# McByte is not in ALL_TRACKER_IDS but shares the constructor checks.
+_SETTINGS_TRACKER_IDS = [*ALL_TRACKER_IDS, "mcbyte"]
+_CONFIDENCE_SETTINGS = ("track_activation_threshold", "high_conf_det_threshold")
+
+
+def _tracker_settings(tracker_id: str) -> list[str]:
+    """Names of the constructor parameters of a registered tracker."""
+    import trackers  # noqa: F401 - triggers auto-registration
+
+    info = BaseTracker._lookup_tracker(tracker_id)
+    assert info is not None
+    return list(info.parameters)
+
+
+def _out_of_range_settings() -> list[Any]:
+    """Every (tracker, setting, value) that is accepted but outside the useful range of that setting."""
+    cases = []
+    for tracker_id in _SETTINGS_TRACKER_IDS:
+        for name in _tracker_settings(tracker_id):
+            values: tuple[float, ...] = ()
+            if name in _CONFIDENCE_SETTINGS:
+                # McByte already rejects a high_conf_det_threshold at or below its 0.1 discard floor.
+                rejects_negative = tracker_id == "mcbyte" and name == "high_conf_det_threshold"
+                values = (60, float("nan")) if rejects_negative else (60, -0.1, float("nan"))
+            elif name.startswith("minimum_iou_threshold"):
+                values = (7, float("nan"))
+            elif name == "minimum_consecutive_frames":
+                values = (0, -1)
+            cases += [pytest.param(tracker_id, name, value, id=f"{tracker_id}-{name}-{value}") for value in values]
+    return cases
+
+
+class _DuckTypedIoU:
+    """IoU metric with the two methods that trackers call, but without the ``BaseIoU`` parent."""
+
+    def compute(self, boxes_1: np.ndarray, boxes_2: np.ndarray) -> np.ndarray:
+        return IoU().compute(boxes_1, boxes_2)
+
+    def normalize_for_fusion(self, similarity_matrix: np.ndarray) -> np.ndarray:
+        return similarity_matrix
+
+
+class _ForwardingEstimator:
+    """State estimator that forwards everything to a real one, without the ``BaseStateEstimator`` parent."""
+
+    def __init__(self, bbox: np.ndarray) -> None:
+        self._wrapped = XYXYStateEstimator(bbox)
+
+    # Read from the class by the batched update of SORT and ByteTrack, so it cannot be forwarded.
+    def update(self, bbox: np.ndarray | None) -> None:
+        self._wrapped.update(bbox)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._wrapped, name)
+
+
+class TestConstructorSettings:
+    """All six trackers share one check of their constructor settings."""
+
+    @pytest.mark.parametrize(("tracker_id", "name", "value"), _out_of_range_settings())
+    def test_out_of_range_number_warns_and_is_kept(self, tracker_id: str, name: str, value: float) -> None:
+        """A number outside its useful range gives one warning at the caller's line and still takes effect."""
+        with pytest.warns(UserWarning, match=f"{name}=") as caught:
+            tracker = _instantiate(tracker_id, **{name: value})
+
+        assert [warning.filename for warning in caught] == [__file__]
+        np.testing.assert_equal(getattr(tracker, name), value)
+
+    @pytest.mark.parametrize("tracker_id", _SETTINGS_TRACKER_IDS)
+    @pytest.mark.parametrize("confidence", [0.0, 1.0])
+    @pytest.mark.parametrize("iou", [-1.5, 0.0, 1.0])
+    def test_boundary_values_are_silent(self, tracker_id: str, confidence: float, iou: float) -> None:
+        """Values on the edge of a range, and the negative IoU thresholds of signed metrics, give no warning."""
+        settings: dict[str, object] = {"minimum_consecutive_frames": 1}
+        for name in _tracker_settings(tracker_id):
+            if name in _CONFIDENCE_SETTINGS:
+                settings[name] = confidence
+            elif name.startswith("minimum_iou_threshold"):
+                settings[name] = iou
+        if tracker_id == "mcbyte":
+            settings["high_conf_det_threshold"] = 1.0
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            _instantiate(tracker_id, **settings)
+
+    @pytest.mark.parametrize("tracker_id", _SETTINGS_TRACKER_IDS)
+    @pytest.mark.parametrize("end", [0, 1])
+    def test_defaults_and_search_space_are_silent(self, tracker_id: str, end: int) -> None:
+        """Neither the defaults nor either end of the tuning ranges give a warning."""
+        info = BaseTracker._lookup_tracker(tracker_id)
+        assert info is not None
+        search_space = info.tracker_class.search_space or {}
+        settings = {name: spec["range"][end] for name, spec in search_space.items() if "." not in name}
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            _instantiate(tracker_id)
+            _instantiate(tracker_id, **settings)
+
+    @pytest.mark.parametrize("tracker_id", _SETTINGS_TRACKER_IDS)
+    @pytest.mark.parametrize(
+        "value",
+        [
+            pytest.param("xyxy", id="name"),
+            pytest.param(None, id="none"),
+            pytest.param(StateRepresentation.XYXY, id="enum-member"),
+            pytest.param(XYXYStateEstimator(np.array([0.0, 0.0, 10.0, 10.0])), id="instance"),
+            pytest.param(BaseStateEstimator, id="abstract-class"),
+            pytest.param(GIoU, id="unrelated-class"),
+        ],
+    )
+    def test_unusable_state_estimator_raises(self, tracker_id: str, value: object) -> None:
+        """A value that cannot build a state estimator fails at construction, not at the first detection."""
+        with pytest.raises(TypeError, match="state_estimator_class must be"):
+            _instantiate(tracker_id, state_estimator_class=value)
+
+    @pytest.mark.parametrize("tracker_id", [*IOU_TRACKER_IDS, "mcbyte"])
+    @pytest.mark.parametrize(
+        ("value", "message"),
+        [
+            pytest.param(GIoU, r"iou=GIoU\(\)", id="class"),
+            pytest.param("giou", "got 'giou'", id="name"),
+            pytest.param(0.5, "got 0.5", id="number"),
+        ],
+    )
+    def test_unusable_iou_raises(self, tracker_id: str, value: object, message: str) -> None:
+        """An IoU class or an object that is no metric fails at construction with a hint."""
+        with pytest.raises(TypeError, match=message):
+            _instantiate(tracker_id, iou=value)
+
+    @pytest.mark.parametrize("tracker_id", [*IOU_TRACKER_IDS, "mcbyte"])
+    @pytest.mark.parametrize(
+        "settings",
+        [
+            pytest.param({"iou": _DuckTypedIoU()}, id="duck-typed-iou"),
+            pytest.param({"iou": _TrackingIoU()}, id="iou-subclass"),
+            pytest.param({"state_estimator_class": partial(XYXYStateEstimator)}, id="estimator-factory"),
+            pytest.param({"state_estimator_class": _ForwardingEstimator}, id="forwarding-estimator"),
+        ],
+    )
+    def test_custom_components_keep_tracking(self, tracker_id: str, settings: dict[str, object]) -> None:
+        """Metrics and estimators that only follow the interface still build a tracker that keeps the ID."""
+        if tracker_id in ("botsort", "mcbyte"):
+            settings = {**settings, "enable_cmc": False}
+        tracker = _instantiate(tracker_id, minimum_consecutive_frames=1, **settings)
+
+        ids = [tracker.update(_detection(_TRACKED_BOX)).tracker_id for _ in range(3)]
+
+        np.testing.assert_array_equal(ids[1:], [[0], [0]])
+
+
+class TestMissingFrameWithCameraMotionCompensation:
+    """Trackers that compensate camera motion say so once when they get no frame."""
+
+    @pytest.mark.parametrize("tracker_id", ["ocsort", "botsort", "mcbyte"])
+    def test_warns_once_per_instance(self, tracker_id: str) -> None:
+        """Three updates without a frame give one warning that points at the ``update()`` call."""
+        tracker = _instantiate(tracker_id, enable_cmc=True)
+
+        with pytest.warns(UserWarning, match="frame=None") as caught:
+            for _ in range(3):
+                tracker.update(_detection(_TRACKED_BOX))
+
+        # NumPy can add RuntimeWarnings from its matrix products on some platforms.
+        assert [warning.filename for warning in caught if warning.category is UserWarning] == [__file__]
+
+    @pytest.mark.parametrize("tracker_id", ["ocsort", "botsort", "mcbyte"])
+    def test_raised_warning_leaves_tracker_unchanged(self, tracker_id: str) -> None:
+        """When warnings are errors, the rejected call does not use up the timestamp."""
+        tracker = _instantiate(tracker_id, enable_cmc=True)
+        expected = _state_snapshot(tracker)
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            with pytest.raises(UserWarning, match="frame=None"):
+                tracker.update(_detection(_TRACKED_BOX), timestamp=_BAD_TIMESTAMP)
+
+        assert _state_snapshot(tracker) == expected
+
+    @pytest.mark.parametrize(
+        ("tracker_id", "settings", "update"),
+        [
+            pytest.param("botsort", {"enable_cmc": False}, {}, id="botsort-disabled"),
+            pytest.param("mcbyte", {"enable_cmc": False}, {}, id="mcbyte-disabled"),
+            pytest.param("cbiou", {}, {}, id="cbiou-never-compensates"),
+            pytest.param("botsort", {}, {"cmc_transform": np.eye(2, 3)}, id="botsort-own-transform"),
+        ],
+    )
+    def test_silent_when_no_frame_is_needed(
+        self, tracker_id: str, settings: dict[str, object], update: dict[str, Any]
+    ) -> None:
+        """No warning when compensation is off or the caller supplies the camera motion."""
+        tracker = _instantiate(tracker_id, **settings)
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", UserWarning)
+            result = tracker.update(_detection(_TRACKED_BOX), **update)
+
+        assert len(result) == 1
+
+
+# ==========================================================================
+# 8. Input fields on empty results
 # ==========================================================================
 
 # McByte is not in ALL_TRACKER_IDS but runs mask-free on a base install.

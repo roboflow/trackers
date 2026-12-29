@@ -36,6 +36,12 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 - _Fixed:_ **A missing source or an existing output no longer ends in a traceback** — `trackers track` prints `Error: ...` and exits 1, and a missing file is reported before the detection model loads.
 - _Fixed:_ **No unused-frame warning in default `trackers track` runs** — frames are passed to a built-in tracker only when camera motion compensation, ReID or masks are enabled.
 - _Fixed:_ **The docs command builder uses each tracker's own defaults** — it showed SORT values for ByteTrack and left them out of the command, so choosing an activation threshold of 0.25 ran with 0.7. It now offers all six trackers with only the options each accepts, adds MOT output, camera motion and ReID, saves a video by default, quotes paths and lists for the shell, and labels every input.
+- **Trackers check their constructor settings** — a `state_estimator_class` that cannot build a state estimator, or an `iou` that is a class or not an IoU metric, now raises `TypeError` instead of failing later in `update()`. Confidence thresholds outside 0 to 1, IoU thresholds above 1 and `minimum_consecutive_frames` below 1 give a `UserWarning` and are used as before.
+- **BoT-SORT and McByte warn when camera motion compensation gets no frame** — with `enable_cmc=True`, the default, `update()` without `frame` skipped compensation silently. It now warns once per tracker, as OC-SORT does. Pass `frame`, or set `enable_cmc=False`.
+- **`trackers.__version__`** — gives the same version as `trackers --version`.
+- **`supervision` 0.32.0 to 0.32.2 are excluded** — these versions print deprecation warnings on `import trackers` and on every `trackers` command.
+- _Fixed:_ **`MotionAwareTraceAnnotator` forgets finished tracks** — it kept a trail for every ID it had ever seen, so memory grew on long streams. An ID missing for more than `maximum_unseen_frames` calls (default 300) now loses its trail; `None` keeps all trails.
+- _Fixed:_ **A failed ReID or mask call can be retried** — when the ReID encoder of `BoTSORTTracker` or the mask manager of `McByteTracker` raised, the frame count and timestamp were already used, and BoT-SORT had also moved its tracks. Both trackers now keep their own state, so the same `update()` call can be repeated.
 
 ## [2.7.2] — 2026-12-29
 

@@ -21,12 +21,14 @@ import pytest
 import yaml
 from jsonargparse import ActionConfigFile, ArgumentParser, auto_parser
 
+import trackers
 from trackers.cli.__main__ import (
     _BENCHMARK_HELP,
     _COMMANDS,
     _INSPECT_HELP,
     _CLIParser,
     _translate_legacy_args,
+    main,
 )
 from trackers.cli._legacy import _LEGACY_ARGUMENTS
 from trackers.cli._parser import _SUBCOMMANDS
@@ -1192,3 +1194,23 @@ class TestTopLevelHelp:
 
         assert "Detection confidence threshold." in track_help
         assert "MOT-format predictions output path." in track_help
+
+
+class TestVersion:
+    """The installed version is available from the command line and from Python."""
+
+    @pytest.mark.filterwarnings("ignore:The trackers CLI is in beta")
+    def test_package_and_command_report_same_version(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """``trackers.__version__`` equals the version printed by ``trackers --version``."""
+        monkeypatch.setattr(sys, "argv", ["trackers", "--version"])
+
+        assert main() == 0
+
+        assert capsys.readouterr().out == f"trackers {trackers.__version__}\n"
+
+    def test_unknown_attribute_raises(self) -> None:
+        """Looking up a name that the package does not have stays an ordinary attribute error."""
+        with pytest.raises(AttributeError, match="module 'trackers' has no attribute 'no_such_name'"):
+            _ = trackers.no_such_name  # type: ignore[attr-defined]

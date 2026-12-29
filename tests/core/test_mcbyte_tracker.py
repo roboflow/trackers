@@ -9,6 +9,7 @@ from __future__ import annotations
 import sys
 import warnings
 from types import ModuleType
+from typing import Any
 
 import numpy as np
 import pytest
@@ -1141,3 +1142,43 @@ def test_mcbyte_tracklet_list_does_not_grow_without_bound_in_timestamp_mode() ->
         peak = max(peak, len(tracker.tracks))
 
     assert peak <= 4, f"tracklet list grew to {peak} for 12 objects seen one at a time"
+
+
+class FlakyMaskManager(SpyMaskManager):
+    """Mask-manager fake that raises a non-memory error while ``is_failing`` is set."""
+
+    is_failing = False
+
+    def get_updated_masks(self, *args: Any, **kwargs: Any) -> MaskOutput | None:
+        if self.is_failing:
+            raise ValueError("mask pipeline failed")
+        return super().get_updated_masks(*args, **kwargs)
+
+
+@pytest.mark.parametrize("failing_step", [0, 2])
+@pytest.mark.parametrize("frame_seconds", [pytest.param(None, id="fixed-rate"), pytest.param(0.04, id="timed")])
+@pytest.mark.filterwarnings("ignore:enable_mask_manager=True with timestamp-based")
+def test_mcbyte_retry_after_mask_failure_matches_run_without_failure(
+    failing_step: int, frame_seconds: float | None
+) -> None:
+    """A frame retried after the mask pipeline raised gives the IDs and state of a run that never failed."""
+    manager = FlakyMaskManager()
+    tracker = McByteTracker(enable_cmc=False, mask_manager=manager)  # type: ignore[arg-type]
+    control = McByteTracker(enable_cmc=False, mask_manager=SpyMaskManager())  # type: ignore[arg-type]
+
+    for step in range(4):
+        detections = _detection((10.0 + 3 * step, 10.0, 50.0 + 3 * step, 50.0))
+        timestamp = None if frame_seconds is None else step * frame_seconds
+        if step == failing_step:
+            manager.is_failing = True
+            with pytest.raises(ValueError, match="mask pipeline failed"):
+                tracker.update(detections, frame=_make_frame(), timestamp=timestamp)
+            manager.is_failing = False
+        result = tracker.update(detections, frame=_make_frame(), timestamp=timestamp)
+        expected = control.update(detections, frame=_make_frame(), timestamp=timestamp)
+
+        np.testing.assert_array_equal(result.tracker_id, expected.tracker_id)
+        np.testing.assert_array_equal(tracker.tracked_objects.xyxy, control.tracked_objects.xyxy)
+        assert (tracker.frame_id, tracker._last_timestamp) == (control.frame_id, control._last_timestamp)
+
+    np.testing.assert_array_equal(result.tracker_id, [0])

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import subprocess
 import sys
+import warnings
 
 import numpy as np
 import pytest
@@ -150,6 +151,31 @@ class TestBoTSORTTrackerReID:
         assert len(tracker.tracks) == 1
         bank = tracker.tracks[0].feature_bank
         assert bank is not None and bank.feature is not None
+
+    @pytest.mark.parametrize(
+        ("fusion", "threshold", "warned"),
+        [
+            pytest.param("adaptive", 2.25, [], id="adaptive-highest-score"),
+            pytest.param("adaptive", 2.3, ["first_assoc=2.3", "unconfirmed_assoc=2.3"], id="adaptive-out-of-reach"),
+            pytest.param("botsort", 1.02, ["first_assoc=1.02", "unconfirmed_assoc=1.02"], id="botsort-out-of-reach"),
+        ],
+    )
+    def test_threshold_warning_follows_fused_score_range(
+        self, fusion: ReidFusionMethod, threshold: float, warned: list[str]
+    ) -> None:
+        """Adaptive fusion scores up to 1 + 0.75 + 0.5 by default, so only thresholds above that are reported."""
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            BoTSORTTracker(
+                minimum_iou_threshold_first_assoc=threshold,
+                minimum_iou_threshold_unconfirmed_assoc=threshold,
+                reid_model=_KeyedReIDEncoder(),
+                reid_config=ReIDConfig(fusion=fusion),
+            )
+
+        messages = [str(warning.message) for warning in caught]
+        assert len(messages) == len(warned)
+        assert all(name in message for name, message in zip(warned, messages))
 
     def test_rejects_config_without_encoder(self) -> None:
         with pytest.raises(ValueError, match="reid_config requires reid_model"):
@@ -318,6 +344,75 @@ class TestBoTSORTTrackerReID:
         assert len(tracker.tracks) == 1
         bank = tracker.tracks[0].feature_bank
         assert bank is not None and bank.feature is not None
+
+
+class _CountingMotion:
+    """Stands in for ``CMC``: every ``estimate`` call returns a different shift, so an extra call moves the boxes."""
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def estimate(self, frame: np.ndarray, dets_xyxy: np.ndarray | None = None) -> np.ndarray:
+        self.calls += 1
+        return np.array([[1.0, 0.0, 2.0 * self.calls], [0.0, 1.0, 0.0]])
+
+
+class _FlakyReIDEncoder(_KeyedReIDEncoder):
+    """Encoder that raises while ``is_failing`` is set."""
+
+    is_failing = False
+
+    def extract_embeddings(self, detections: sv.Detections, frame: np.ndarray) -> np.ndarray:
+        if self.is_failing:
+            raise RuntimeError("encoder failed")
+        return super().extract_embeddings(detections, frame)
+
+
+class TestEncoderFailure:
+    """A call that fails in the encoder leaves BoT-SORT as it was, so the same call can be retried."""
+
+    _BOXES = ((10.0, 10.0, 50.0, 50.0), (13.0, 11.0, 53.0, 51.0), (17.0, 12.0, 57.0, 52.0), (22.0, 13.0, 62.0, 53.0))
+
+    @staticmethod
+    def _tracker() -> tuple[BoTSORTTracker, _FlakyReIDEncoder]:
+        encoder = _FlakyReIDEncoder()
+        tracker = BoTSORTTracker(reid_model=encoder)
+        tracker.cmc = _CountingMotion()  # type: ignore[assignment]
+        return tracker, encoder
+
+    @pytest.mark.parametrize("failing_step", [0, 1, 3])
+    @pytest.mark.parametrize("frame_seconds", [pytest.param(None, id="fixed-rate"), pytest.param(0.04, id="timed")])
+    def test_retry_matches_run_without_failure(self, failing_step: int, frame_seconds: float | None) -> None:
+        """A retried frame gives the IDs, boxes and state of a tracker whose encoder never failed."""
+        tracker, encoder = self._tracker()
+        control, _ = self._tracker()
+
+        for step, box in enumerate(self._BOXES):
+            timestamp = None if frame_seconds is None else step * frame_seconds
+            if step == failing_step:
+                encoder.is_failing = True
+                with pytest.raises(RuntimeError, match="encoder failed"):
+                    tracker.update(_detection(box), frame=_frame(step), timestamp=timestamp)
+                encoder.is_failing = False
+            result = tracker.update(_detection(box), frame=_frame(step), timestamp=timestamp)
+            expected = control.update(_detection(box), frame=_frame(step), timestamp=timestamp)
+
+            np.testing.assert_array_equal(result.tracker_id, expected.tracker_id)
+            np.testing.assert_array_equal(tracker.tracked_objects.xyxy, control.tracked_objects.xyxy)
+            assert (tracker.frame_id, tracker._last_timestamp) == (control.frame_id, control._last_timestamp)
+
+        np.testing.assert_array_equal(result.tracker_id, [0])
+
+    def test_skipped_update_does_not_call_encoder(self) -> None:
+        """An update that is skipped for a backwards timestamp does not pay for embeddings."""
+        tracker, encoder = self._tracker()
+        tracker.update(_detection(self._BOXES[0]), frame=_frame(), timestamp=1.0)
+        calls = encoder.calls
+
+        with pytest.warns(UserWarning, match="earlier than the previous timestamp"):
+            tracker.update(_detection(self._BOXES[1]), frame=_frame(), timestamp=0.5)
+
+        assert encoder.calls == calls
 
 
 class TestFuseAdaptiveReidAssociation:

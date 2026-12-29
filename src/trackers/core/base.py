@@ -10,6 +10,7 @@ import copy
 import inspect
 import math
 import re
+import sys
 import types
 import warnings
 from abc import ABC, abstractmethod
@@ -27,6 +28,7 @@ from trackers.utils.base_tracklet import (
     BaseTracklet,
 )
 from trackers.utils.predict_timing import PredictTiming
+from trackers.utils.state_representations import BaseStateEstimator
 
 
 @dataclass
@@ -313,6 +315,26 @@ def _validate_search_space_entry(
         raise ValueError(f"{cls_name}: search_space[{key!r}]['range'] must have low < high, got {rng!r}")
 
 
+_CONFIDENCE_SETTINGS = ("track_activation_threshold", "high_conf_det_threshold")
+_IOU_SETTING_PREFIX = "minimum_iou_threshold"
+# Compared with the IoU after score and appearance fusion, not with the IoU itself.
+_FUSED_IOU_SETTINGS = ("minimum_iou_threshold_first_assoc", "minimum_iou_threshold_unconfirmed_assoc")
+
+
+def _builds_state_estimators(value: Any) -> bool:
+    """Return whether calling ``value`` with a box can give a state estimator.
+
+    Tracklets only call the class, so a factory such as ``functools.partial`` and a class that follows the estimator
+    interface without the ``BaseStateEstimator`` parent are accepted too.
+    """
+    if not isinstance(value, type):
+        return callable(value)
+    if issubclass(value, BaseStateEstimator):
+        return not inspect.isabstract(value)
+    forwards_attributes = hasattr(value, "__getattr__")
+    return forwards_attributes or all(hasattr(value, name) for name in ("predict", "update", "state_to_bbox"))
+
+
 class TrackletProtocol(Protocol):
     """Contract every tracklet in ``BaseTracker.tracks`` must satisfy."""
 
@@ -354,6 +376,7 @@ class BaseTracker(ABC):
     tracks: list[Any]
     maximum_frames_without_update: int
     maximum_time_without_update: float | None
+    minimum_consecutive_frames: int
     _next_track_id: int
 
     @staticmethod
@@ -452,6 +475,66 @@ class BaseTracker(ABC):
 
     _frame_rate: float = 1.0
     _last_timestamp: float | None = None
+    _warned_cmc_without_frame: bool = False
+
+    def _validate_settings(self, *, maximum_fused_similarity: float = 1.0) -> None:
+        """Check the settings that a tracker's ``__init__`` has stored on the instance.
+
+        All trackers call this from ``__init__``; a setting that a tracker does not have is ignored. A component that
+        can never work raises. A number outside its useful range only warns and is still used, because existing code may
+        rely on it, for example to switch an association step off.
+
+        Args:
+            maximum_fused_similarity: Highest score that the first and the unconfirmed association step can compare
+                with their thresholds. Above 1 when appearance is added to the IoU.
+
+        Raises:
+            TypeError: If ``state_estimator_class`` cannot build a state estimator, or ``iou`` is not an IoU metric
+                instance.
+
+        Warns:
+            UserWarning: If a confidence threshold is outside 0 to 1, an IoU threshold is above 1, or
+                ``minimum_consecutive_frames`` is below 1.
+        """
+        settings = vars(self)
+        estimator_class = settings["state_estimator_class"]
+        if not _builds_state_estimators(estimator_class):
+            raise TypeError(
+                "state_estimator_class must be a state estimator class such as XYXYStateEstimator, "
+                f"got {estimator_class!r}"
+            )
+        iou = settings["iou"]
+        if isinstance(iou, type):
+            raise TypeError(f"iou must be an IoU metric instance, got a class; pass iou={iou.__name__}()")
+        if not callable(getattr(iou, "compute", None)):
+            raise TypeError(f"iou must be an IoU metric instance such as IoU() or GIoU(), got {iou!r}")
+
+        # Every condition is written so that NaN fails it too.
+        problems = [
+            f"{name}={settings[name]!r} should be between 0 and 1, the range of detection confidences"
+            for name in _CONFIDENCE_SETTINGS
+            if name in settings and not 0 <= settings[name] <= 1
+        ]
+        for name, value in settings.items():
+            # No lower limit: signed metrics such as GIoU need negative thresholds.
+            limit = maximum_fused_similarity if name in _FUSED_IOU_SETTINGS else 1.0
+            if name.startswith(_IOU_SETTING_PREFIX) and not value <= limit:
+                problems.append(f"{name}={value!r} should be at most {limit:g}, the highest score a match can have")
+        if not self.minimum_consecutive_frames >= 1:
+            problems.append(f"minimum_consecutive_frames={self.minimum_consecutive_frames!r} should be at least 1")
+        if not problems:
+            return
+
+        # C-BIoU and user subclasses get here through ``super().__init__()``, so the caller is not at a fixed depth.
+        stacklevel = 2
+        frame: types.FrameType | None = sys._getframe(1)
+        while frame is not None and frame.f_code.co_name == "__init__" and frame.f_locals.get("self") is self:
+            stacklevel += 1
+            frame = frame.f_back
+        for problem in problems:
+            warnings.warn(
+                f"{type(self).__name__}: {problem}. The value is used as it is.", UserWarning, stacklevel=stacklevel
+            )
 
     def _init_timestamp_state(self, frame_rate: float) -> None:
         """Register reference FPS and reset timestamp bookkeeping.
@@ -494,6 +577,26 @@ class BaseTracker(ABC):
                 UserWarning,
                 stacklevel=3,
             )
+
+    def _warn_if_cmc_without_frame(self, frame: np.ndarray | None) -> None:
+        """Emit one UserWarning per tracker when camera motion compensation (CMC) is on but gets no frame.
+
+        Trackers with CMC enabled call this directly from ``update()``, before any tracker state changes.
+
+        Args:
+            frame: Value passed to ``update(frame=...)``.
+        """
+        if frame is not None or self._warned_cmc_without_frame:
+            return
+        warnings.warn(
+            f"{type(self).__name__} has enable_cmc=True but update() received frame=None; "
+            "camera motion compensation is skipped for that step. Pass the current video "
+            "frame as update(frame=...), or create the tracker with enable_cmc=False. "
+            "This warning is shown once per tracker instance.",
+            UserWarning,
+            stacklevel=3,
+        )
+        self._warned_cmc_without_frame = True
 
     def _predict_timing(self, timestamp: float | None) -> PredictTiming:
         """Build predict timing from an optional timestamp.

@@ -4,6 +4,7 @@
 # Licensed under the Apache License, Version 2.0 [see LICENSE for details]
 # ------------------------------------------------------------------------
 
+from collections.abc import Callable
 from typing import Any
 
 import cv2
@@ -176,3 +177,83 @@ def test_far_sample_does_not_change_a_nearby_segment() -> None:
 
     expected = cv2.polylines(scene.copy(), [projected[:2]], False, (255, 255, 255), 3)
     np.testing.assert_array_equal(actual, expected)
+
+
+def _other_track() -> sv.Detections:
+    """Create a tracked box with another ID than ``_detection_at``, so that track 7 goes unseen."""
+    return sv.Detections(xyxy=np.array([[2, 58, 6, 62]], dtype=np.float32), tracker_id=np.array([8]))
+
+
+def _no_tracks() -> sv.Detections:
+    """Create a tracker result without any rows."""
+    return sv.Detections(xyxy=np.empty((0, 4), dtype=np.float32), tracker_id=np.array([], dtype=int))
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "unseen_frames", "keeps_trail"),
+    [
+        pytest.param({"maximum_unseen_frames": 3}, 3, True, id="at-limit"),
+        pytest.param({"maximum_unseen_frames": 3}, 4, False, id="past-limit"),
+        pytest.param({"maximum_unseen_frames": 0}, 1, False, id="zero"),
+        pytest.param({"maximum_unseen_frames": None}, 400, True, id="never-forget"),
+        # The longest tuned lost-track buffer is 90 frames at 30 FPS, so 180 frames at 60 FPS.
+        pytest.param({}, 180, True, id="default-outlives-lost-track-buffer"),
+    ],
+)
+@pytest.mark.parametrize("hidden_view", [_other_track, _no_tracks])
+def test_trace_of_unseen_track(
+    kwargs: dict[str, Any], unseen_frames: int, keeps_trail: bool, hidden_view: Callable[[], sv.Detections]
+) -> None:
+    """A returning track joins its old trail up to the limit and starts a new one after it."""
+    scene = np.zeros((64, 64, 3), dtype=np.uint8)
+    trace = MotionAwareTraceAnnotator(color=sv.Color.WHITE, thickness=1, **kwargs)
+    trace.annotate(scene.copy(), _detection_at(10, 10))
+    for _ in range(unseen_frames):
+        trace.annotate(scene.copy(), hidden_view())
+    actual = trace.annotate(scene.copy(), _detection_at(50, 10))
+
+    path = np.array([[10, 10], [50, 10]], dtype=np.int32)
+    expected = cv2.polylines(scene.copy(), [path], False, (255, 255, 255), 1) if keeps_trail else scene
+    np.testing.assert_array_equal(actual, expected)
+
+
+def test_trace_forgets_finished_tracks() -> None:
+    """A long stream of short tracks keeps only the trails of recent ones."""
+    scene = np.zeros((64, 64, 3), dtype=np.uint8)
+    trace = MotionAwareTraceAnnotator()
+    for tracker_id in range(1000):
+        detections = _detection_at(10, 10)
+        detections.tracker_id = np.array([tracker_id])
+        trace.annotate(scene, detections)
+
+    assert min(trace._trajectories) == 699
+    assert len(trace._trajectories) == 301
+
+
+@pytest.mark.parametrize(
+    "clear",
+    [
+        pytest.param(lambda trace: trace.reset(), id="reset"),
+        pytest.param(lambda trace: trace.clear_tracker(7), id="clear-tracker"),
+    ],
+)
+def test_trace_restarts_after_clearing(clear: Callable[[MotionAwareTraceAnnotator], None]) -> None:
+    """A cleared track starts a new trail, and its old entry does not break the later clean-up."""
+    scene = np.zeros((64, 64, 3), dtype=np.uint8)
+    trace = MotionAwareTraceAnnotator(color=sv.Color.WHITE, thickness=1, maximum_unseen_frames=2)
+    trace.annotate(scene.copy(), _detection_at(10, 10))
+    clear(trace)
+    for _ in range(4):
+        trace.annotate(scene.copy(), _other_track())
+    trace.annotate(scene.copy(), _detection_at(30, 10))
+    actual = trace.annotate(scene.copy(), _detection_at(50, 10))
+
+    path = np.array([[30, 10], [50, 10]], dtype=np.int32)
+    expected = cv2.polylines(scene.copy(), [path], False, (255, 255, 255), 1)
+    np.testing.assert_array_equal(actual, expected)
+
+
+def test_trace_rejects_negative_unseen_limit() -> None:
+    """A negative limit would drop the trail of a visible track, so it is an error."""
+    with pytest.raises(ValueError, match="maximum_unseen_frames"):
+        MotionAwareTraceAnnotator(maximum_unseen_frames=-1)

@@ -70,6 +70,11 @@ class CBIoUTracker(BoTSORTTracker):
         ValueError: If ``lost_track_buffer`` is negative or ``frame_rate`` is not a
             finite positive value (inherited from ``BoTSORTTracker``).
         ValueError: If ``buffer_ratio_first`` or ``buffer_ratio_second`` is negative.
+        TypeError: If ``state_estimator_class`` cannot build a state estimator.
+
+    Warns:
+        UserWarning: If a confidence threshold is outside 0 to 1, an IoU threshold is
+            above 1, or ``minimum_consecutive_frames`` is below 1. The value is still used.
 
     Note:
         Unmatched low-confidence detections (confidence in ``(0.1, high_conf_det_threshold)``)

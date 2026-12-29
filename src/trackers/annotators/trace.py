@@ -42,6 +42,18 @@ class MotionAwareTraceAnnotator:
         thickness: Line thickness for drawing traces. Defaults to `2`.
         color_lookup: Strategy for mapping colors to annotations.
             Options are `INDEX`, `CLASS`, `TRACK`. Defaults to `ColorLookup.TRACK`.
+        maximum_unseen_frames: Number of consecutive `annotate()` calls that a
+            tracker ID may be missing before its trajectory is forgotten, so that
+            long streams do not store every ID they have ever seen. An ID that
+            returns later starts a new trajectory. Defaults to `300`, which is 10
+            seconds at 30 FPS and 10 times the default `lost_track_buffer` of the
+            trackers: with that buffer, a tracker drops an ID long before its
+            trajectory is forgotten. Raise it if your tracker keeps lost tracks for
+            more than 300 frames. `None` never forgets an ID; then use
+            `clear_tracker()` or `reset()` to free memory.
+
+    Raises:
+        ValueError: If `maximum_unseen_frames` is negative.
 
     Example:
         ```python
@@ -87,14 +99,22 @@ class MotionAwareTraceAnnotator:
         trace_length: int = 30,
         thickness: int = 2,
         color_lookup: ColorLookup | None = None,
+        *,
+        maximum_unseen_frames: int | None = 300,
     ) -> None:
+        if maximum_unseen_frames is not None and maximum_unseen_frames < 0:
+            raise ValueError(f"maximum_unseen_frames must be non-negative or None, got {maximum_unseen_frames}")
         self.color: Color | ColorPalette = color if color is not None else ColorPalette.DEFAULT
         self.position: Position = position if position is not None else Position.CENTER
         self.trace_length = trace_length
         self.thickness = thickness
         self.color_lookup: ColorLookup = color_lookup if color_lookup is not None else ColorLookup.TRACK
 
+        self.maximum_unseen_frames = maximum_unseen_frames
+
         self._trajectories: dict[int, list[tuple[float, float]]] = defaultdict(list)
+        self._last_seen: dict[int, int] = {}
+        self._frame_count = 0
 
     def _get_anchor_points(self, detections: sv.Detections) -> np.ndarray:
         """Extract anchor points from detections based on position setting.
@@ -144,6 +164,7 @@ class MotionAwareTraceAnnotator:
             coord_transform = IdentityTransformation()
 
         anchor_points = self._get_anchor_points(detections)
+        self._frame_count += 1
 
         if len(anchor_points) > 0:
             world_points = coord_transform.rel_to_abs(anchor_points)
@@ -152,11 +173,14 @@ class MotionAwareTraceAnnotator:
                 if tracker_id is None or tracker_id < 0:
                     continue
                 tracker_id = int(tracker_id)
+                self._last_seen[tracker_id] = self._frame_count
                 trajectory = self._trajectories[tracker_id]
                 trajectory.append((float(world_point[0]), float(world_point[1])))
 
                 if len(trajectory) > self.trace_length:
                     self._trajectories[tracker_id] = trajectory[-self.trace_length :]
+
+        self._forget_unseen_trackers()
 
         for detection_idx in range(len(detections)):
             tracker_id = detections.tracker_id[detection_idx]
@@ -199,6 +223,8 @@ class MotionAwareTraceAnnotator:
         Call this when switching videos or when you want to reset trajectory history.
         """
         self._trajectories.clear()
+        self._last_seen.clear()
+        self._frame_count = 0
 
     def clear_tracker(self, tracker_id: int) -> None:
         """Clear the trajectory for a specific tracker ID.
@@ -207,6 +233,15 @@ class MotionAwareTraceAnnotator:
             tracker_id: The tracker ID to clear.
         """
         self._trajectories.pop(tracker_id, None)
+        self._last_seen.pop(tracker_id, None)
+
+    def _forget_unseen_trackers(self) -> None:
+        """Clear the trajectories of tracker IDs that have been missing for more than `maximum_unseen_frames` calls."""
+        if self.maximum_unseen_frames is None:
+            return
+        oldest_kept = self._frame_count - self.maximum_unseen_frames
+        for tracker_id in [tracker_id for tracker_id, seen in self._last_seen.items() if seen < oldest_kept]:
+            self.clear_tracker(tracker_id)
 
 
 def _trace_paths(points: np.ndarray, width: int, height: int, thickness: int) -> list[np.ndarray]:
