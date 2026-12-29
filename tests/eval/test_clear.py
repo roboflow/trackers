@@ -59,6 +59,30 @@ from trackers.eval.clear import compute_clear_metrics
             0.5,
             {"CLR_TP": 3, "CLR_FN": 0, "CLR_FP": 0, "IDSW": 1, "MT": 1},
         ),
+        pytest.param(
+            [np.array([0]), np.array([0])],
+            [np.array([2**53], dtype=np.int64), np.array([2**53 + 1], dtype=np.int64)],
+            [np.ones((1, 1)), np.ones((1, 1))],
+            0.5,
+            {"IDSW": 1, "MOTA": 0.5},
+            id="adjacent-int64-ids-count-as-a-switch",
+        ),
+        pytest.param(
+            [np.array([0]), np.array([0]), np.array([0])],
+            [np.array([]), np.array([2**64 - 1], dtype=np.uint64), np.array([2**64 - 1, 2**64 - 2], dtype=np.uint64)],
+            [np.empty((1, 0)), np.array([[0.9]]), np.array([[0.6, 0.95]])],
+            0.5,
+            {"IDSW": 0, "MOTP": 0.75},
+            id="only-the-continuing-uint64-id-gets-the-association-bonus",
+        ),
+        pytest.param(
+            [np.array([0]), np.array([0]), np.array([0])],
+            [np.array([0]), np.array([0]), np.array([0, 1])],
+            [np.array([[1.0]]), np.array([[0.1]]), np.array([[0.6, 0.9]])],
+            0.5,
+            {"IDSW": 1, "Frag": 1, "MOTP": 0.95},
+            id="missed-match-preserves-id-history-but-clears-the-bonus",
+        ),
         # Multiple ID switches
         (
             [np.array([0]), np.array([0]), np.array([0]), np.array([0])],

@@ -185,10 +185,11 @@ def compute_clear_metrics(
     gt_matched_count = np.zeros(num_gt_ids)
     gt_frag_count = np.zeros(num_gt_ids)
 
-    # For IDSW tracking: prev_tracker_id tracks last-ever match per GT,
-    # prev_timestep_tracker_id tracks match from previous frame only
-    prev_tracker_id = np.full(num_gt_ids, np.nan)
-    prev_timestep_tracker_id = np.full(num_gt_ids, np.nan)
+    # A NaN sentinel would coerce IDs to float64 and conflate distinct integers above 2**53.
+    # Infer the dtype from a nonempty frame because np.array([]) defaults to float64.
+    tracker_dtype = next(ids.dtype for ids in tracker_ids if ids.size)
+    prev_tracker_id = np.zeros(num_gt_ids, dtype=tracker_dtype)
+    matched_last_frame = np.zeros(num_gt_ids, dtype=bool)
 
     # Process each timestep
     for t, (gt_ids_t, tracker_ids_t) in enumerate(zip(gt_ids, tracker_ids)):
@@ -209,7 +210,8 @@ def compute_clear_metrics(
 
         # Build score matrix with IDSW prioritization (ref: clear.py:78-82)
         # Add 1000 bonus for continuing previous association to minimize ID switches
-        score_mat = tracker_ids_t[np.newaxis, :] == prev_timestep_tracker_id[gt_indices_t[:, np.newaxis]]
+        score_mat = tracker_ids_t[np.newaxis, :] == prev_tracker_id[gt_indices_t[:, np.newaxis]]
+        score_mat &= matched_last_frame[gt_indices_t, np.newaxis]
         score_mat = 1000 * score_mat + similarity
         score_mat[similarity < threshold - EPS] = 0
 
@@ -228,8 +230,8 @@ def compute_clear_metrics(
 
         # Compute ID switches (ref: clear.py:94-97)
         # IDSW occurs when GT was previously matched to a different tracker
-        prev_matched_tracker_ids = prev_tracker_id[matched_gt_indices]
-        is_idsw = ~np.isnan(prev_matched_tracker_ids) & np.not_equal(matched_tracker_ids_t, prev_matched_tracker_ids)
+        previously_matched = gt_matched_count[matched_gt_indices] > 0
+        is_idsw = previously_matched & (matched_tracker_ids_t != prev_tracker_id[matched_gt_indices])
         idsw += int(np.sum(is_idsw))
 
         # Update per-GT counters
@@ -237,12 +239,10 @@ def compute_clear_metrics(
         gt_matched_count[matched_gt_indices] += 1
 
         # Track fragmentations (ref: clear.py:102-107)
-        not_previously_tracked = np.isnan(prev_timestep_tracker_id)
+        gt_frag_count[matched_gt_indices] += ~matched_last_frame[matched_gt_indices]
         prev_tracker_id[matched_gt_indices] = matched_tracker_ids_t
-        prev_timestep_tracker_id[:] = np.nan
-        prev_timestep_tracker_id[matched_gt_indices] = matched_tracker_ids_t
-        currently_tracked = ~np.isnan(prev_timestep_tracker_id)
-        gt_frag_count += np.logical_and(not_previously_tracked, currently_tracked)
+        matched_last_frame.fill(False)
+        matched_last_frame[matched_gt_indices] = True
 
         # Accumulate basic statistics
         num_matches = len(matched_gt_indices)
