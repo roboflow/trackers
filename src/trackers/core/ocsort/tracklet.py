@@ -10,12 +10,13 @@ from collections.abc import Callable, Sequence
 
 import numpy as np
 
-from trackers.core.ocsort.utils import _motion_displacement
+from trackers.core.ocsort.utils import _motion_direction
 from trackers.utils.base_tracklet import BaseTracklet
 from trackers.utils.cmc import CMC, _warp_kalman_states
 from trackers.utils.converters import (
     xyxy_to_xcycsr,
 )
+from trackers.utils.iou import _promote_boxes
 from trackers.utils.predict_timing import FIXED_RATE_TIMING, PredictTiming
 from trackers.utils.state_representations import (
     BaseStateEstimator,
@@ -336,8 +337,9 @@ class OCSORTTracklet(BaseTracklet):
         ``bbox_to_measurement`` so the virtual observation lives in the filter's
         measurement space.
         """
-        last_xyxy = self.last_observation
-        new_xyxy = new_bbox
+        # Unsigned corners wrap when the box moves left or up, and narrow types round or overflow.
+        last_xyxy = _promote_boxes(self.last_observation)
+        new_xyxy = _promote_boxes(new_bbox)
 
         # Linear interpolation deltas for each coordinate
         delta = (new_xyxy - last_xyxy) / time_gap
@@ -380,10 +382,7 @@ class OCSORTTracklet(BaseTracklet):
         Returns:
             Normalized direction vector [dy, dx].
         """
-        dx, dy = _motion_displacement(bbox1, bbox2)
-        speed = np.array([dy, dx])
-        norm = np.sqrt(dy**2 + dx**2) + 1e-6
-        return speed / norm
+        return np.array(_motion_direction(bbox1, bbox2))
 
     def update(self, bbox: np.ndarray, timing: PredictTiming = FIXED_RATE_TIMING) -> None:
         """Update tracklet state with a new bounding-box observation.

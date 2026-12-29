@@ -14,13 +14,20 @@ import numpy as np
 from trackers.utils.iou import _center_displacement, _prepare_signed_boxes
 
 
-def _motion_displacement(start_corners: np.ndarray, end_corners: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Measure the ``(dx, dy)`` center motion between boxes that hold ``x1, y1, x2, y2`` along the first axis.
+def _motion_direction(start_corners: np.ndarray, end_corners: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Compute the unit ``(dy, dx)`` center motion between boxes that hold ``x1, y1, x2, y2`` along the first axis.
 
-    Narrow inputs are widened before the caller squares the result, and large integer corners stay exact until they are
-    subtracted.
+    Narrow inputs are widened before they are squared, and large integer corners stay exact until they are subtracted.
     """
-    return _center_displacement(*_prepare_signed_boxes(start_corners, end_corners))
+    dx, dy = _center_displacement(*_prepare_signed_boxes(start_corners, end_corners))
+    longest = np.maximum(np.abs(dx), np.abs(dy))
+    squarable = np.sqrt(np.finfo(longest.dtype).max) / 2
+    if np.any(longest > squarable):
+        # The squares would overflow. The direction does not depend on the length, so shorten these displacements.
+        divisor = np.maximum(longest / squarable, 1)
+        dx, dy = dx / divisor, dy / divisor
+    norm = np.sqrt(dx**2 + dy**2) + 1e-6
+    return dy / norm, dx / norm
 
 
 def _speed_direction_batch(track_boxes: np.ndarray, detection_boxes: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -43,11 +50,7 @@ def _speed_direction_batch(track_boxes: np.ndarray, detection_boxes: np.ndarray)
             Values are normalized to unit length. The `dy` component represents
             vertical direction, `dx` represents horizontal direction.
     """
-    dx, dy = _motion_displacement(track_boxes.T[:, :, np.newaxis], detection_boxes.T[:, np.newaxis])
-    norm = np.sqrt(dx**2 + dy**2) + 1e-6
-    dx = dx / norm
-    dy = dy / norm
-    return dy, dx
+    return _motion_direction(track_boxes.T[:, :, np.newaxis], detection_boxes.T[:, np.newaxis])
 
 
 def _build_direction_consistency_matrix_batch(
