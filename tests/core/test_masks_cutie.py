@@ -44,6 +44,10 @@ class _FakeObjectManager:
     def __init__(self, tmp_id_to_obj: dict[int, _FakeObject]) -> None:
         self.tmp_id_to_obj = tmp_id_to_obj
 
+    def delete_objects(self, object_ids: list[int]) -> None:
+        kept = [obj for obj in self.tmp_id_to_obj.values() if obj.id not in object_ids]
+        self.tmp_id_to_obj = dict(enumerate(kept, start=1))
+
 
 class _FakeFeatureStore:
     """ImageFeatureStore stub modeling encode-on-miss plus explicit delete.
@@ -65,6 +69,18 @@ class _FakeFeatureStore:
 
     def delete(self, index: int) -> None:
         self._store.pop(index, None)
+
+
+class _EmptyProcessor:
+    """Base for processor stubs: the state that ``reset()`` and ``initialize()`` clear, with nothing in it."""
+
+    def __init__(self) -> None:
+        self.curr_ti = -1
+        self.object_manager = _FakeObjectManager({})
+        self.image_feature_store = _FakeFeatureStore()
+
+    def delete_objects(self, object_ids: list[int]) -> None:
+        self.object_manager.delete_objects(object_ids)
 
 
 class _FakeInferenceCore:
@@ -97,7 +113,11 @@ class _FakeInferenceCore:
         return self._prob
 
     def clear_memory(self) -> None:
+        # Like the real core, this keeps the object list and the stored image features.
         self.curr_ti = -1
+
+    def delete_objects(self, object_ids: list[int]) -> None:
+        self.object_manager.delete_objects(object_ids)
 
 
 def _make_reuse_propagator(prob: Any, tmp_id_to_obj: dict[int, _FakeObject]) -> CutieMaskPropagator:
@@ -207,6 +227,38 @@ def test_propagate_retains_single_feature_entry_and_reset_clears_it() -> None:
 
     assert store._store == {}
     assert propagator._cached_feature_ti is None
+
+
+@pytest.mark.parametrize("restart", ["reset", "initialize"])
+@pytest.mark.parametrize("failing_step", ["propagate", "add_masks"])
+def test_restart_after_an_interrupted_step_leaves_nothing_behind(restart: str, failing_step: str) -> None:
+    """Objects and image features of an interrupted step must not reach the masks of the next segment."""
+    prob = torch.zeros((3, 2, 2), dtype=torch.float32)
+    prob[0] = 1.0
+    propagator = _make_reuse_propagator(prob, {1: _FakeObject(1), 2: _FakeObject(2)})
+    processor = propagator.processor
+    frame = np.zeros((2, 2, 3), dtype=np.uint8)
+    masks = MaskOutput(masks=np.ones((1, 2, 2), dtype=bool), tracklet_mask_dict={20: 0})
+    propagator.propagate(frame=frame)
+
+    # The step stores the image features and then runs out of memory.
+    with patch.object(processor, "step", side_effect=RuntimeError("out of memory")):
+        processor.curr_ti += 1
+        processor.image_feature_store.get_features(processor.curr_ti, frame)
+        with pytest.raises(RuntimeError, match="out of memory"):
+            propagator.propagate(frame) if failing_step == "propagate" else propagator.add_masks(frame, masks)
+
+    if restart == "reset":
+        propagator.reset()
+        assert processor.object_manager.tmp_id_to_obj == {}
+        assert processor.image_feature_store._store == {}
+        return
+
+    encoded = processor.image_feature_store.encode_count
+    propagator.initialize(frame, masks)
+    assert processor.object_manager.tmp_id_to_obj == {}
+    assert processor.image_feature_store.encode_count == encoded + 1
+    assert processor.image_feature_store._store == {}
 
 
 @pytest.fixture
@@ -543,8 +595,9 @@ def test_propagate_returns_none_when_not_initialized() -> None:
 def test_reset_clears_internal_state(
     initialized_cutie_propagator: CutieMaskPropagator,
 ) -> None:
-    class DummyProcessor:
+    class DummyProcessor(_EmptyProcessor):
         def __init__(self) -> None:
+            super().__init__()
             self.clear_memory_called = False
 
         def clear_memory(self) -> None:
@@ -572,8 +625,9 @@ def test_reset_clears_internal_state(
 def test_initialize_success_path_builds_state_and_calls_processor_step() -> None:
     """Scenario: initialize() with valid non-overlapping masks builds tracklet/object state and feeds Cutie memory."""
 
-    class DummyProcessor:
+    class DummyProcessor(_EmptyProcessor):
         def __init__(self) -> None:
+            super().__init__()
             self.step_calls: list[dict[str, Any]] = []
             self.clear_memory_called = False
 
@@ -654,8 +708,9 @@ def test_initialize_success_path_builds_state_and_calls_processor_step() -> None
 def test_initialize_clears_stale_memory_on_mid_sequence_reinitialization() -> None:
     """Scenario: a second initialize() clears Cutie memory and rebuilds fresh object state, no prior-segment leak."""
 
-    class DummyProcessor:
+    class DummyProcessor(_EmptyProcessor):
         def __init__(self) -> None:
+            super().__init__()
             self.clear_memory_calls = 0
             self.step_calls = 0
 
@@ -735,8 +790,9 @@ def test_initialize_resets_cutie_memory_when_no_masks_to_initialize(
 ) -> None:
     """Scenario: initialize() with no masks (masks=None or an empty mask array) clears Cutie memory via reset()."""
 
-    class DummyProcessor:
+    class DummyProcessor(_EmptyProcessor):
         def __init__(self) -> None:
+            super().__init__()
             self.clear_memory_called = False
 
         def clear_memory(self) -> None:

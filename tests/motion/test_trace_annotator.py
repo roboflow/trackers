@@ -4,6 +4,9 @@
 # Licensed under the Apache License, Version 2.0 [see LICENSE for details]
 # ------------------------------------------------------------------------
 
+import subprocess
+import sys
+import warnings
 from collections.abc import Callable
 from typing import Any
 
@@ -11,6 +14,7 @@ import cv2
 import numpy as np
 import pytest
 import supervision as sv
+import supervision.annotators.utils as sv_utils
 
 from trackers import HomographyTransformation, IdentityTransformation, MotionAwareTraceAnnotator
 
@@ -196,6 +200,9 @@ def _no_tracks() -> sv.Detections:
         pytest.param({"maximum_unseen_frames": 3}, 4, False, id="past-limit"),
         pytest.param({"maximum_unseen_frames": 0}, 1, False, id="zero"),
         pytest.param({"maximum_unseen_frames": None}, 400, True, id="never-forget"),
+        # Subtracted from the frame count, these types wrap below zero or overflow above 127.
+        pytest.param({"maximum_unseen_frames": np.uint32(3)}, 3, True, id="unsigned"),
+        pytest.param({"maximum_unseen_frames": np.int8(3)}, 130, False, id="narrow"),
         # The longest tuned lost-track buffer is 90 frames at 30 FPS, so 180 frames at 60 FPS.
         pytest.param({}, 180, True, id="default-outlives-lost-track-buffer"),
     ],
@@ -228,6 +235,7 @@ def test_trace_forgets_finished_tracks() -> None:
 
     assert min(trace._trajectories) == 699
     assert len(trace._trajectories) == 301
+    assert trace._last_seen.keys() == trace._trajectories.keys()
 
 
 @pytest.mark.parametrize(
@@ -238,13 +246,12 @@ def test_trace_forgets_finished_tracks() -> None:
     ],
 )
 def test_trace_restarts_after_clearing(clear: Callable[[MotionAwareTraceAnnotator], None]) -> None:
-    """A cleared track starts a new trail, and its old entry does not break the later clean-up."""
+    """A cleared track starts a new trail at once, long before the limit for unseen tracks would drop the old one."""
     scene = np.zeros((64, 64, 3), dtype=np.uint8)
-    trace = MotionAwareTraceAnnotator(color=sv.Color.WHITE, thickness=1, maximum_unseen_frames=2)
+    trace = MotionAwareTraceAnnotator(color=sv.Color.WHITE, thickness=1)
     trace.annotate(scene.copy(), _detection_at(10, 10))
     clear(trace)
-    for _ in range(4):
-        trace.annotate(scene.copy(), _other_track())
+    assert trace._last_seen == {}
     trace.annotate(scene.copy(), _detection_at(30, 10))
     actual = trace.annotate(scene.copy(), _detection_at(50, 10))
 
@@ -257,3 +264,84 @@ def test_trace_rejects_negative_unseen_limit() -> None:
     """A negative limit would drop the trail of a visible track, so it is an error."""
     with pytest.raises(ValueError, match="maximum_unseen_frames"):
         MotionAwareTraceAnnotator(maximum_unseen_frames=-1)
+
+
+_PALETTE = sv.ColorPalette.from_hex(["#ff0000", "#00ff00", "#0000ff"])
+
+
+def _drawn_colors(color: sv.Color | sv.ColorPalette, **lookups: Any) -> list[tuple[int, ...]]:
+    """Draw three horizontal trails and return the BGR color of each one."""
+    tracks = sv.Detections(
+        xyxy=np.array([[8, y - 2, 12, y + 2] for y in (10, 30, 50)], dtype=np.float32),
+        class_id=np.array([1, 5, 0]),
+        tracker_id=np.array([8, 3, 100]),
+    )
+    trace = MotionAwareTraceAnnotator(color=color, color_lookup=lookups.pop("color_lookup", None))
+    trace.annotate(np.zeros((64, 64, 3), dtype=np.uint8), tracks, **lookups)
+    tracks.xyxy = tracks.xyxy + np.array([40, 0, 40, 0], dtype=np.float32)
+    scene = trace.annotate(np.zeros((64, 64, 3), dtype=np.uint8), tracks, **lookups)
+    return [tuple(int(channel) for channel in scene[y, 30]) for y in (10, 30, 50)]
+
+
+@pytest.mark.parametrize(
+    ("lookups", "indices"),
+    [
+        pytest.param({}, [2, 0, 1], id="default-track"),
+        pytest.param({"color_lookup": sv.ColorLookup.TRACK}, [2, 0, 1], id="track"),
+        pytest.param({"color_lookup": sv.ColorLookup.INDEX}, [0, 1, 2], id="index"),
+        pytest.param({"color_lookup": sv.ColorLookup.CLASS}, [1, 2, 0], id="class"),
+        pytest.param({"custom_color_lookup": np.array([2, 2, 4])}, [2, 2, 1], id="custom-array"),
+        pytest.param({"custom_color_lookup": sv.ColorLookup.INDEX}, [0, 1, 2], id="custom-strategy"),
+    ],
+)
+def test_trace_colors(lookups: dict[str, Any], indices: list[int]) -> None:
+    """Every lookup picks its palette color, and a single color ignores the lookup."""
+    assert _drawn_colors(_PALETTE, **lookups) == [_PALETTE.colors[index].as_bgr() for index in indices]
+    assert _drawn_colors(sv.Color.YELLOW, **lookups) == [sv.Color.YELLOW.as_bgr()] * 3
+
+
+@pytest.mark.skipif(not hasattr(sv_utils, "resolve_color"), reason="removed from supervision")
+@pytest.mark.parametrize("lookup", [sv.ColorLookup.INDEX, sv.ColorLookup.CLASS, sv.ColorLookup.TRACK])
+@pytest.mark.parametrize("color", [sv.ColorPalette.DEFAULT, sv.Color.YELLOW], ids=["palette", "single"])
+def test_trace_colors_match_supervision(lookup: sv.ColorLookup, color: sv.Color | sv.ColorPalette) -> None:
+    """The colors are those of the deprecated supervision helper that the annotator used before."""
+    tracks = sv.Detections(
+        xyxy=np.zeros((3, 4), dtype=np.float32), class_id=np.array([1, 5, 0]), tracker_id=np.array([8, 3, 100])
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        expected = [sv_utils.resolve_color(color, tracks, index, lookup).as_bgr() for index in range(3)]
+
+    assert _drawn_colors(color, color_lookup=lookup) == expected
+
+
+@pytest.mark.parametrize(
+    ("lookup", "message"),
+    [
+        pytest.param(sv.ColorLookup.CLASS, "class_id", id="class-without-ids"),
+        pytest.param(np.array([0, 1]), "length", id="custom-array-too-long"),
+        pytest.param("track", "Unsupported color lookup", id="unknown"),
+    ],
+)
+def test_trace_rejects_unusable_color_lookup(lookup: Any, message: str) -> None:
+    """A lookup that cannot give a color is an error, as it was with the supervision helper."""
+    trace = MotionAwareTraceAnnotator()
+    scene = np.zeros((64, 64, 3), dtype=np.uint8)
+    trace.annotate(scene, _detection_at(10, 10))
+    with pytest.raises(ValueError, match=message):
+        trace.annotate(scene, _detection_at(30, 10), custom_color_lookup=lookup)
+
+
+def test_import_does_not_need_the_deprecated_color_helper() -> None:
+    """``import trackers`` works with a supervision release that no longer has ``resolve_color``."""
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import supervision.annotators.utils as utils; vars(utils).pop('resolve_color', None); import trackers",
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr

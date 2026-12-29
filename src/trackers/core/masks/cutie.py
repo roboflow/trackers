@@ -582,10 +582,23 @@ class CutieMaskPropagator(MaskPropagator):
             self._cached_feature_ti = None
             self._cached_feature_frame = None
 
+    def _clear_processor(self) -> None:
+        """Remove everything that Cutie keeps from earlier frames.
+
+        ``clear_memory`` alone keeps the object list, and the masks of the next segment must match that list one to one.
+        It also restarts the time index, so image features left behind by an interrupted step would be read again for
+        another frame with the same index. ``add_masks`` stores features one index ahead of ``curr_ti``.
+        """
+        feature_count = self.processor.curr_ti + 2
+        self.processor.clear_memory()
+        self.processor.delete_objects([obj.id for obj in self.processor.object_manager.tmp_id_to_obj.values()])
+        self._drop_cached_features()
+        for index in range(feature_count):
+            self.processor.image_feature_store.delete(index)
+
     def reset(self) -> None:
         """Reset Cutie temporal memory and object mappings."""
-        self.processor.clear_memory()
-        self._drop_cached_features()
+        self._clear_processor()
         self._tracklet_object_dict = {}
         self._object_ids = []
         self._last_object_id = 0
@@ -628,20 +641,16 @@ class CutieMaskPropagator(MaskPropagator):
             )
 
         # Start from a clean slate. Cutie's InferenceCore retains temporal and
-        # sensory memory across step() calls, and only reset() clears it. A
+        # sensory memory and its objects across step() calls. A
         # mid-sequence re-initialization — MaskManager flips ``_initialized``
         # back to False after a failed propagate(), or every tracked object is
         # removed and new ones later enter — would otherwise step Cutie with a
         # fresh set of object IDs against the previous segment's residual
         # memory, silently contaminating the new masks and colliding on reused
         # low object IDs. Clearing here makes initialize() correct regardless of
-        # caller ordering.
-        self.processor.clear_memory()
-        # clear_memory restarts curr_ti at -1; drop any feature entry held from a
-        # previous segment so the reused time index cannot collide (see
-        # _drop_cached_features). initialize() does not itself keep features —
+        # caller ordering. initialize() does not itself keep image features —
         # the frame it encodes is not the one add_masks runs on next.
-        self._drop_cached_features()
+        self._clear_processor()
 
         self._tracklet_object_dict = _build_tracklet_object_dict(mask_output.tracklet_mask_dict)
 

@@ -6,13 +6,17 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import numpy as np
 import pytest
+import supervision as sv
 
 from trackers.core.masks import TrackletSnapshot
 from trackers.core.masks.base import MaskOutput
 from trackers.core.masks.dummy import DummyBoxMaskGenerator, DummyIdentityMaskPropagator
 from trackers.core.masks.manager import MaskManager
+from trackers.core.mcbyte.tracker import McByteTracker
 
 
 class _FlakyMaskPropagator(DummyIdentityMaskPropagator):
@@ -572,3 +576,124 @@ def test_mask_manager_pending_tracklet_ids_property_snapshots_the_pool() -> None
     assert pending == frozenset({1, 2})
     assert isinstance(pending, frozenset)
     assert manager._pending_tracklet_ids == {1, 2}
+
+
+class _StrictMaskPropagator(DummyIdentityMaskPropagator):
+    """Propagator that, like Cutie, rejects a second mask for a tracklet it already follows."""
+
+    def add_masks(self, frame: np.ndarray, mask_output: MaskOutput) -> None:
+        assert self._mask_output is not None
+        duplicates = set(mask_output.tracklet_mask_dict) & set(self._mask_output.tracklet_mask_dict)
+        if duplicates:
+            raise ValueError(f"tracklets already have masks: {sorted(duplicates)}")
+        super().add_masks(frame, mask_output)
+
+
+def _fail_once(owner: object, name: str, error: Exception) -> None:
+    """Make the next call of a method do its work and then raise, so that the owner is left half updated."""
+    original = getattr(owner, name)
+
+    def failing(*args: Any) -> None:
+        setattr(owner, name, original)
+        original(*args)
+        raise error
+
+    setattr(owner, name, failing)
+
+
+_BOXES = {index: (5.0 + 25 * index, 10.0, 25.0 + 25 * index, 40.0) for index in range(4)}
+
+
+def _lifecycle_call(visible: list[int], new: list[int], removed: list[int]) -> dict[str, Any]:
+    """Arguments of one ``get_updated_masks`` call for side-by-side boxes."""
+    return {
+        "frame": _make_frame(),
+        "previous_frame": _make_frame(),
+        "previous_tracklets": [_tracklet(index, _BOXES[index]) for index in visible],
+        "new_tracklets": [_tracklet(index, _BOXES[index]) for index in new],
+        "removed_tracklet_ids": removed,
+    }
+
+
+@pytest.mark.parametrize(
+    ("failing_call", "component", "step"),
+    [
+        pytest.param(0, "mask_generator", "generate", id="first-generate"),
+        pytest.param(0, "mask_propagator", "initialize", id="initialize"),
+        pytest.param(0, "mask_propagator", "propagate", id="first-propagate"),
+        pytest.param(1, "mask_generator", "generate", id="generate"),
+        pytest.param(1, "mask_propagator", "add_masks", id="add"),
+        pytest.param(1, "mask_propagator", "remove_masks", id="remove"),
+        pytest.param(1, "mask_propagator", "propagate", id="propagate"),
+    ],
+)
+def test_mask_manager_call_can_be_repeated_after_a_failure(failing_call: int, component: str, step: str) -> None:
+    """A repeated call gives the visible tracklets one mask each, and a hidden one gets its mask back on return."""
+    manager = MaskManager(DummyBoxMaskGenerator(), _StrictMaskPropagator())
+    calls = [
+        _lifecycle_call(visible=[0, 1, 2], new=[0, 1, 2], removed=[]),
+        # Tracklet 1 ended, 3 is new, and 2 is lost for the moment but still alive.
+        _lifecycle_call(visible=[0, 3], new=[3], removed=[1]),
+        _lifecycle_call(visible=[0, 2, 3], new=[], removed=[]),
+    ]
+
+    outputs = []
+    for index, call in enumerate(calls):
+        if index == failing_call:
+            _fail_once(getattr(manager, component), step, RuntimeError("step failed"))
+            with pytest.raises(RuntimeError, match="step failed"):
+                manager.get_updated_masks(**call)
+        outputs.append(manager.get_updated_masks(**call))
+
+    assert all(output is not None and output.masks is not None for output in outputs)
+    assert set(outputs[0].tracklet_mask_dict) == {0, 1, 2}  # type: ignore[union-attr]
+    assert {0, 3} <= set(outputs[1].tracklet_mask_dict) <= {0, 2, 3}  # type: ignore[union-attr]
+    assert set(outputs[2].tracklet_mask_dict) == {0, 2, 3}  # type: ignore[union-attr]
+    assert len(outputs[2].masks) == 3  # type: ignore[arg-type, union-attr]
+    assert manager.pending_tracklet_ids == frozenset()
+
+
+def test_mask_manager_keeps_propagated_masks_when_generation_fails() -> None:
+    """An error in the mask generator does not reach the propagator, so existing masks are not made again."""
+    propagator = _StrictMaskPropagator()
+    manager = MaskManager(DummyBoxMaskGenerator(), propagator)
+    manager.get_updated_masks(**_lifecycle_call(visible=[0], new=[0], removed=[]))
+    before = propagator._mask_output
+
+    _fail_once(manager.mask_generator, "generate", RuntimeError("step failed"))
+    with pytest.raises(RuntimeError, match="step failed"):
+        manager.get_updated_masks(**_lifecycle_call(visible=[0, 1], new=[1], removed=[]))
+
+    assert propagator._mask_output is before
+
+
+@pytest.mark.parametrize("step", ["add_masks", "propagate"])
+@pytest.mark.parametrize(
+    "error",
+    [
+        pytest.param(RuntimeError("CUDA out of memory"), id="out-of-memory"),
+        pytest.param(ValueError("step failed"), id="other-error"),
+    ],
+)
+def test_mcbyte_tracks_on_after_mask_manager_failure(step: str, error: Exception) -> None:
+    """McByte keeps both IDs and masks when the mask step that adds the second object fails.
+
+    ``update()`` handles running out of memory itself; after any other error the caller repeats the call.
+    """
+    manager = MaskManager(DummyBoxMaskGenerator(), _StrictMaskPropagator())
+    tracker = McByteTracker(enable_cmc=False, mask_manager=manager, minimum_mask_creation_frames=1)
+
+    for step_index in range(6):
+        boxes = [_BOXES[0]] if step_index == 0 else [_BOXES[0], _BOXES[2]]
+        detections = sv.Detections(xyxy=np.array(boxes), confidence=np.full(len(boxes), 0.9))
+        # The second object gets its ID in step 2, so step 3 adds its mask.
+        if step_index == 3:
+            _fail_once(manager.mask_propagator, step, error)
+            if isinstance(error, ValueError):
+                with pytest.raises(ValueError, match="step failed"):
+                    tracker.update(detections, frame=_make_frame())
+        result = tracker.update(detections, frame=_make_frame())
+
+    np.testing.assert_array_equal(result.tracker_id, [0, 1])
+    assert tracker._last_mask_output is not None
+    assert set(tracker._last_mask_output.tracklet_mask_dict) == {0, 1}

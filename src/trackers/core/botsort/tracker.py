@@ -358,8 +358,10 @@ class BoTSORTTracker(BaseTracker):
         # that the same call can be retried.
         det_embeddings: np.ndarray | None = None
         if self.reid_model is not None and frame is not None and len(high_boxes) > 0:
+            # Camera motion is estimated from the same frame later, so an encoder that works in place gets a copy.
+            encoder_frame = frame if self.cmc is None else frame.copy()
             try:
-                det_embeddings = extract_detection_embeddings(self.reid_model, frame, high_boxes)
+                det_embeddings = extract_detection_embeddings(self.reid_model, encoder_frame, high_boxes)
             except BaseException:
                 self._last_timestamp = previous_timestamp
                 raise

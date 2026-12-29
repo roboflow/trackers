@@ -1459,6 +1459,62 @@ class _ForwardingEstimator:
         return getattr(self._wrapped, name)
 
 
+class _EstimatorFromNew:
+    """Class that is only a factory: calling it returns an estimator of another class."""
+
+    def __new__(cls, bbox: np.ndarray) -> XYXYStateEstimator:  # type: ignore[misc]
+        return XYXYStateEstimator(bbox)
+
+
+class _EstimatorFromMetaclass(type):
+    """Metaclass whose classes build a ready-made estimator when they are called."""
+
+    def __call__(cls, bbox: np.ndarray) -> XYXYStateEstimator:
+        return XYXYStateEstimator(bbox)
+
+
+class _EstimatorWithInstanceMethods:
+    """State estimator that gets its methods in ``__init__``, so the class itself does not show them."""
+
+    def __init__(self, bbox: np.ndarray) -> None:
+        wrapped = XYXYStateEstimator(bbox)
+        for name in dir(wrapped):
+            if not name.startswith("_"):
+                setattr(self, name, getattr(wrapped, name))
+
+
+class _StaticIoU:
+    """Metric that is used as a class, without an instance."""
+
+    @staticmethod
+    def compute(boxes_1: np.ndarray, boxes_2: np.ndarray) -> np.ndarray:
+        return IoU().compute(boxes_1, boxes_2)
+
+
+class _StaticIoUSubclass(IoU, _StaticIoU):
+    """Metric with the ``BaseIoU`` parent whose ``compute`` needs no instance either."""
+
+    compute = staticmethod(_StaticIoU.compute)  # type: ignore[assignment]
+
+
+class _PropertySORT(SORTTracker):
+    """Tracker that keeps two settings outside of the instance ``__dict__``."""
+
+    tracker_id = None  # type: ignore[assignment]
+    __slots__ = ("state_estimator_class",)
+    # Shares the prefix of the threshold settings but is no setting.
+    minimum_iou_threshold_note: str
+
+    @property
+    def minimum_iou_threshold(self) -> float:
+        return self._threshold
+
+    @minimum_iou_threshold.setter
+    def minimum_iou_threshold(self, value: float) -> None:
+        self._threshold = value
+        self.minimum_iou_threshold_note = "tuned by hand"
+
+
 class TestConstructorSettings:
     """All six trackers share one check of their constructor settings."""
 
@@ -1542,6 +1598,10 @@ class TestConstructorSettings:
             pytest.param({"iou": _TrackingIoU()}, id="iou-subclass"),
             pytest.param({"state_estimator_class": partial(XYXYStateEstimator)}, id="estimator-factory"),
             pytest.param({"state_estimator_class": _ForwardingEstimator}, id="forwarding-estimator"),
+            pytest.param({"state_estimator_class": _EstimatorFromNew}, id="estimator-from-new"),
+            pytest.param(
+                {"state_estimator_class": _EstimatorFromMetaclass("Factory", (), {})}, id="estimator-from-metaclass"
+            ),
         ],
     )
     def test_custom_components_keep_tracking(self, tracker_id: str, settings: dict[str, object]) -> None:
@@ -1553,6 +1613,39 @@ class TestConstructorSettings:
         ids = [tracker.update(_detection(_TRACKED_BOX)).tracker_id for _ in range(3)]
 
         np.testing.assert_array_equal(ids[1:], [[0], [0]])
+
+    @pytest.mark.parametrize(
+        ("tracker_id", "settings"),
+        [
+            # Only these trackers use nothing but ``compute``.
+            *[
+                pytest.param(tracker_id, {"iou": iou}, id=f"{tracker_id}-{iou.__name__}")
+                for tracker_id in ("sort", "bytetrack", "ocsort")
+                for iou in (_StaticIoU, _StaticIoUSubclass)
+            ],
+            # SORT and ByteTrack read ``update`` from the class.
+            *[
+                pytest.param(
+                    tracker_id, {"state_estimator_class": _EstimatorWithInstanceMethods}, id=f"{tracker_id}-estimator"
+                )
+                for tracker_id in ("ocsort", "botsort", "mcbyte")
+            ],
+        ],
+    )
+    def test_component_used_by_some_trackers_keeps_tracking(self, tracker_id: str, settings: dict[str, object]) -> None:
+        """A component that works with only some trackers is not rejected by the shared check."""
+        self.test_custom_components_keep_tracking(tracker_id, settings)
+
+    def test_subclass_may_store_settings_elsewhere(self) -> None:
+        """Settings in a property or a slot are checked too, and other attributes of a subclass are not."""
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            tracker = _PropertySORT(minimum_consecutive_frames=1)
+        ids = [tracker.update(_detection(_TRACKED_BOX)).tracker_id for _ in range(2)]
+        np.testing.assert_array_equal(ids[1], [0])
+
+        with pytest.warns(UserWarning, match="minimum_iou_threshold=7"):
+            _PropertySORT(minimum_iou_threshold=7)
 
 
 class TestMissingFrameWithCameraMotionCompensation:

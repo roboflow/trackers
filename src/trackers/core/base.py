@@ -27,8 +27,8 @@ from trackers.utils.base_tracklet import (
     _TIMESTAMP_ROUNDING_TOLERANCE_SECONDS,
     BaseTracklet,
 )
+from trackers.utils.iou import BaseIoU
 from trackers.utils.predict_timing import PredictTiming
-from trackers.utils.state_representations import BaseStateEstimator
 
 
 @dataclass
@@ -316,23 +316,38 @@ def _validate_search_space_entry(
 
 
 _CONFIDENCE_SETTINGS = ("track_activation_threshold", "high_conf_det_threshold")
-_IOU_SETTING_PREFIX = "minimum_iou_threshold"
+_IOU_SETTINGS = (
+    "minimum_iou_threshold",
+    "minimum_iou_threshold_first_assoc",
+    "minimum_iou_threshold_second_assoc",
+    "minimum_iou_threshold_unconfirmed_assoc",
+)
 # Compared with the IoU after score and appearance fusion, not with the IoU itself.
 _FUSED_IOU_SETTINGS = ("minimum_iou_threshold_first_assoc", "minimum_iou_threshold_unconfirmed_assoc")
 
 
 def _builds_state_estimators(value: Any) -> bool:
-    """Return whether calling ``value`` with a box can give a state estimator.
+    """Return whether calling ``value`` with a box could give a state estimator.
 
-    Tracklets only call the class, so a factory such as ``functools.partial`` and a class that follows the estimator
-    interface without the ``BaseStateEstimator`` parent are accepted too.
+    Tracklets only call the class, so this rejects no more than what always fails: an object that is not callable, an
+    abstract class, and a class whose constructor takes no box. The result of the call is not known here, so a callable
+    with another signature or without the estimator methods still passes.
     """
     if not isinstance(value, type):
         return callable(value)
-    if issubclass(value, BaseStateEstimator):
-        return not inspect.isabstract(value)
-    forwards_attributes = hasattr(value, "__getattr__")
-    return forwards_attributes or all(hasattr(value, name) for name in ("predict", "update", "state_to_bbox"))
+    if type(value).__call__ is not type.__call__ or value.__new__ is not object.__new__:
+        return True
+    takes_arguments = value.__init__ is not object.__init__  # type: ignore[misc]
+    return takes_arguments and not inspect.isabstract(value)
+
+
+def _is_iou_class_without_instance(value: Any) -> bool:
+    """Return whether ``value`` is a metric class such as ``GIoU`` whose ``compute`` needs an instance."""
+    return (
+        isinstance(value, type)
+        and issubclass(value, BaseIoU)
+        and inspect.isfunction(inspect.getattr_static(value, "compute"))
+    )
 
 
 class TrackletProtocol(Protocol):
@@ -496,29 +511,30 @@ class BaseTracker(ABC):
             UserWarning: If a confidence threshold is outside 0 to 1, an IoU threshold is above 1, or
                 ``minimum_consecutive_frames`` is below 1.
         """
-        settings = vars(self)
-        estimator_class = settings["state_estimator_class"]
+        # Read as attributes, because a subclass may keep a setting in a property or a slot.
+        estimator_class = getattr(self, "state_estimator_class")
         if not _builds_state_estimators(estimator_class):
             raise TypeError(
                 "state_estimator_class must be a state estimator class such as XYXYStateEstimator, "
                 f"got {estimator_class!r}"
             )
-        iou = settings["iou"]
-        if isinstance(iou, type):
+        iou = getattr(self, "iou")
+        if _is_iou_class_without_instance(iou):
             raise TypeError(f"iou must be an IoU metric instance, got a class; pass iou={iou.__name__}()")
         if not callable(getattr(iou, "compute", None)):
             raise TypeError(f"iou must be an IoU metric instance such as IoU() or GIoU(), got {iou!r}")
 
         # Every condition is written so that NaN fails it too.
         problems = [
-            f"{name}={settings[name]!r} should be between 0 and 1, the range of detection confidences"
+            f"{name}={getattr(self, name)!r} should be between 0 and 1, the range of detection confidences"
             for name in _CONFIDENCE_SETTINGS
-            if name in settings and not 0 <= settings[name] <= 1
+            if hasattr(self, name) and not 0 <= getattr(self, name) <= 1
         ]
-        for name, value in settings.items():
+        for name in _IOU_SETTINGS:
             # No lower limit: signed metrics such as GIoU need negative thresholds.
             limit = maximum_fused_similarity if name in _FUSED_IOU_SETTINGS else 1.0
-            if name.startswith(_IOU_SETTING_PREFIX) and not value <= limit:
+            if hasattr(self, name) and not getattr(self, name) <= limit:
+                value = getattr(self, name)
                 problems.append(f"{name}={value!r} should be at most {limit:g}, the highest score a match can have")
         if not self.minimum_consecutive_frames >= 1:
             problems.append(f"minimum_consecutive_frames={self.minimum_consecutive_frames!r} should be at least 1")

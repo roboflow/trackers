@@ -291,10 +291,14 @@ class McByteTracker(BaseTracker):
     Raises:
         TypeError: If ``state_estimator_class`` cannot build a state estimator, or
             ``iou`` is not an IoU metric instance.
+        ValueError: If ``high_conf_det_threshold`` is not above 0.1, the confidence at or
+            below which detections are discarded.
 
     Warns:
         UserWarning: If a confidence threshold is outside 0 to 1, an IoU threshold is
-            above 1, or ``minimum_consecutive_frames`` is below 1. The value is still used.
+            above 1, or ``minimum_consecutive_frames`` is below 1. The value is still used,
+            but ``update()`` raises ``ValueError`` when an association step runs with a
+            threshold outside 0 to 1.
     """
 
     tracker_id = "mcbyte"
@@ -444,7 +448,14 @@ class McByteTracker(BaseTracker):
         Raises:
             ValueError: If ``detections.xyxy`` contains NaN or inf. The check runs
                 before any tracker state is advanced, so a failed call leaves the
-                tracker unchanged.
+                tracker unchanged. Also if an association step runs with a threshold
+                outside 0 to 1.
+
+        Note:
+            An error raised by the mask manager leaves the tracks, the frame count and the
+            timestamp unchanged, so the same call can be repeated. ``MaskManager`` then
+            makes its masks again if the propagator had failed. A custom manager with its
+            own ``get_updated_masks`` has to accept the same arguments again.
 
         Warns:
             UserWarning: If ``timestamp`` is earlier than the previous call
