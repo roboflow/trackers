@@ -39,7 +39,7 @@ def compute_clear_metrics(
             and integer arrays across frames is unsupported and unchecked.
         tracker_ids: List of tracker ID arrays, one per frame. Each array has
             shape `(num_tracker_t,)` containing integer IDs for detections.
-            Same dtype-consistency requirement as `gt_ids`.
+            Integer widths and signedness may differ across frames.
         similarity_scores: List of similarity matrices, one per frame. Each
             matrix has shape `(num_gt_t, num_tracker_t)` with IoU or similar
             similarity scores.
@@ -185,9 +185,13 @@ def compute_clear_metrics(
     gt_matched_count = np.zeros(num_gt_ids)
     gt_frag_count = np.zeros(num_gt_ids)
 
-    # A NaN sentinel would coerce IDs to float64 and conflate distinct integers above 2**53.
-    # Infer the dtype from a nonempty frame because np.array([]) defaults to float64.
-    tracker_dtype = next(ids.dtype for ids in tracker_ids if ids.size)
+    # Ignore empty frames (often float64) and allow later frames to carry wider IDs.
+    tracker_dtypes = {ids.dtype for ids in tracker_ids if ids.size}
+    tracker_dtype = np.result_type(*tracker_dtypes)
+    # No native integer can hold both uint64 and signed IDs. NumPy promotes them
+    # to float64, so keep Python integers in this case to avoid rounding above 2**53.
+    if tracker_dtype.kind == "f" and all(dtype.kind in "iu" for dtype in tracker_dtypes):
+        tracker_dtype = np.dtype(object)
     prev_tracker_id = np.zeros(num_gt_ids, dtype=tracker_dtype)
     matched_last_frame = np.zeros(num_gt_ids, dtype=bool)
 

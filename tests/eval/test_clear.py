@@ -76,6 +76,22 @@ from trackers.eval.clear import compute_clear_metrics
             id="adjacent-int64-ids-count-as-a-switch",
         ),
         pytest.param(
+            [np.array([0])] * 4,
+            [np.array([1], dtype=np.int32)] + [np.array([2**40], dtype=np.int64)] * 3,
+            [np.ones((1, 1))] * 4,
+            0.5,
+            {"IDSW": 1, "MOTA": 0.75},
+            id="later-int64-ids-do-not-overflow-first-frame-int32",
+        ),
+        pytest.param(
+            [np.array([0])] * 4,
+            [np.array([0], dtype=np.int32)] + [np.array([i], dtype=np.uint64) for i in (2**53, 2**53 + 1, 2**53 + 1)],
+            [np.ones((1, 1))] * 4,
+            0.5,
+            {"IDSW": 2, "MOTA": 0.5},
+            id="mixed-signed-and-unsigned-tracker-ids-stay-exact",
+        ),
+        pytest.param(
             [np.array([0]), np.array([0]), np.array([0])],
             [np.array([]), np.array([2**64 - 1], dtype=np.uint64), np.array([2**64 - 1, 2**64 - 2], dtype=np.uint64)],
             [np.empty((1, 0)), np.array([[0.9]]), np.array([[0.6, 0.95]])],
