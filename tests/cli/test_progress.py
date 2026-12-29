@@ -112,6 +112,10 @@ class TestClassifySource:
             "rtsp://192.168.1.10:554/stream",
             "http://example.com/stream.mjpg",
             "https://example.com/stream.mjpg",
+            "rtsps://192.168.1.10:322/stream",
+            "rtmp://example.com/live/key",
+            "udp://239.0.0.1:1234",
+            "SRT://example.com:9000",
         ],
     )
     def test_stream_url(self, url: str) -> None:
