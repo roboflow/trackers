@@ -14,6 +14,8 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 
 ## [Unreleased]
 
+- _Fixed:_ **Wide integer box areas round once and exact overlap is faster** — `xyxy_to_xcycsr` multiplies exact integer extents before rounding the area to float64. IoU and IoA compute exact overlaps faster when wide integer boxes are paired with floating-point boxes whose coordinates are whole numbers ([#722](https://github.com/roboflow/trackers/pull/722)).
+
 ## [2.7.2] — 2026-12-29
 
 ### Trackers
