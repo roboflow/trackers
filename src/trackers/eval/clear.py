@@ -18,7 +18,7 @@ import numpy as np
 from scipy.optimize import linear_sum_assignment
 
 from trackers.eval._validation import validate_metric_inputs
-from trackers.eval.constants import EPS, is_zero_based_contiguous
+from trackers.eval.constants import EPS, is_zero_based_contiguous, unique_frame_ids
 
 
 def compute_clear_metrics(
@@ -112,8 +112,7 @@ def compute_clear_metrics(
     num_tracker_dets = sum(len(ids) for ids in tracker_ids)
 
     # Get unique GT IDs across all frames (sorted for searchsorted)
-    all_gt_ids = np.concatenate(gt_ids) if gt_ids and num_gt_dets > 0 else np.array([])
-    unique_gt_ids = np.unique(all_gt_ids)
+    unique_gt_ids = unique_frame_ids(gt_ids)
     num_gt_ids = len(unique_gt_ids)
 
     num_frames = len(gt_ids)
