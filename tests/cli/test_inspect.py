@@ -49,7 +49,7 @@ from trackers.cli.inspect.mask_manager import (
     mask_manager_inspection,
     parse_add_tracklet_event,
 )
-from trackers.cli.inspect.mcbyte import RunMode, run_mode
+from trackers.cli.inspect.mcbyte import RunMode, SequenceOptions, mcbyte_inspection, run_mode
 from trackers.core.masks.base import MaskOutput, TrackletSnapshot
 from trackers.core.mcbyte.tracker import McByteTracker
 from trackers.io._image import _read_image, _write_image
@@ -424,6 +424,18 @@ class TestInspectBoxAndMaskHelpers:
         with pytest.raises(ValueError, match="non-finite coordinates"):
             validate_and_clip_xyxy_box(box, (100, 100))
 
+    @pytest.mark.parametrize(
+        "box",
+        [
+            pytest.param((1000.00001, 0.0, 1000.00002, 10.0), id="width"),
+            pytest.param((0.0, 1000.00001, 10.0, 1000.00002), id="height"),
+        ],
+    )
+    def test_validate_and_clip_xyxy_box_rejects_a_box_too_thin_for_float32(self, box: tuple) -> None:
+        """Edges that differ as given but become equal in the returned float32 box are rejected."""
+        with pytest.raises(ValueError, match="too thin"):
+            validate_and_clip_xyxy_box(box, (2000, 2000))
+
     def test_get_mask_tracklet_ids_in_order_follows_the_mask_rows(self) -> None:
         """IDs are ordered by their mask row, not by their value or insertion order."""
         assert get_mask_tracklet_ids_in_order({7: 1, 3: 0, 9: 2}) == [3, 7, 9]
@@ -462,6 +474,44 @@ class TestInspectBoxAndMaskHelpers:
         ]
 
         np.testing.assert_array_equal(tracklet_boxes(tracklets), [[10.0, 20.0, 30.0, 40.0], [1.0, 2.0, 3.0, 4.0]])
+
+
+class TestMcByteInspectionMissingDependencies:
+    """``inspect mcbyte`` without the mask extra ends in an error message, as the other components do."""
+
+    @pytest.mark.parametrize(
+        ("module", "message"),
+        [
+            pytest.param("torch", "trackers[mask]", id="torch"),
+            pytest.param("segment_anything", "Segment Anything", id="segment-anything"),
+        ],
+    )
+    def test_reports_error_and_returns_one(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+        module: str,
+        message: str,
+    ) -> None:
+        """The install hint is printed to stderr with exit code 1, whichever dependency is missing.
+
+        ``torch`` is needed by the option checks, SAM only once the mask-conditioned mode builds its tracker.
+        """
+        monkeypatch.setitem(sys.modules, module, None)
+        det_file = tmp_path / "det.txt"
+        det_file.write_text("1,-1,5,5,20,20,0.9,-1,-1,-1\n")
+
+        exit_code = mcbyte_inspection(
+            sequence=SequenceOptions(image_dir=tmp_path, det_file=det_file, start_frame=1, end_frame=1),
+            modes=["mask_conditioned"],
+            output_dir=tmp_path / "out",
+        )
+
+        assert exit_code == 1
+        error = capsys.readouterr().err
+        assert error.startswith("Error: ")
+        assert message in error
 
 
 class TestMcByteInspectionFrames:

@@ -26,7 +26,7 @@ from trackers.cli._annotate import COLOR_PALETTE as _COLOR_PALETTE
 from trackers.cli._progress import _classify_source, _SourceInfo, _TrackingProgress
 from trackers.core.base import BaseTracker, ParameterInfo
 from trackers.core.mcbyte.tracker import McByteTracker
-from trackers.io.mot import _mot_frame_to_detections, _MOTOutput, load_mot_file
+from trackers.io.mot import _last_frame, _mot_frame_to_detections, _MOTOutput, load_mot_file
 from trackers.io.paths import _resolve_video_output_path, _validate_output_path
 from trackers.io.video import _DEFAULT_OUTPUT_FPS, _DisplayWindow, _VideoOutput
 from trackers.reid.encoder import _load_reid_encoder
@@ -475,6 +475,7 @@ def track_command(
 
     return _run_frameless(
         detections_data=detections_data,
+        mot_file=cast(Path, detection.mot_file),  # checked above: required when there is no source
         class_filter=class_filter,
         track_id_filter=track_id_filter,
         tracker=tracker_obj,
@@ -485,6 +486,7 @@ def track_command(
 def _run_frameless(
     *,
     detections_data: dict | None,
+    mot_file: Path,
     class_filter: list[int] | None,
     track_id_filter: list[int] | None,
     tracker: BaseTracker,
@@ -495,7 +497,11 @@ def _run_frameless(
         print("Error: No detections found in file.", file=sys.stderr)
         return 1
 
-    total_frames = max(detections_data.keys())
+    try:
+        total_frames = _last_frame(detections_data, mot_file)
+    except ValueError as e:
+        print(f"Error: {e}", file=sys.stderr)
+        return 1
     source_info = _SourceInfo(source_type="video", total_frames=total_frames)
 
     with suppress(KeyboardInterrupt):

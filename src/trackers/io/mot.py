@@ -11,7 +11,7 @@ import csv
 import functools
 import math
 import operator
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TextIO
@@ -30,6 +30,17 @@ _DISTRACTOR_IOU_THRESHOLD = 0.5
 #: Encoding for reading MOT Challenge text files: UTF-8 that skips a leading byte order mark, as written by Excel and
 #: some Windows editors, so the mark is never read as part of the first row or name.
 _MOT_READ_ENCODING = "utf-8-sig"
+
+#: MOT columns that are cast to an integer, by index.
+_INTEGER_FIELDS = {1: "id", 7: "class"}
+
+#: MOT box columns, by index.
+_BOX_FIELDS = {2: "bb_left", 3: "bb_top", 4: "bb_width", 5: "bb_height"}
+
+#: Largest frame count taken from the frame numbers in a file. Evaluation and tracking visit every frame from 1 to
+#: the last one, so a corrupt frame number would exhaust memory or never finish. 50 million frames are 2.4 days of
+#: video at 240 FPS or 9.6 days at 60 FPS, and evaluating that many frames without rows takes about 3 GB of memory.
+_MAX_INFERRED_FRAMES = 50_000_000
 
 
 @dataclass
@@ -164,8 +175,11 @@ class _MOTSequenceData:
     tracker_id_mapping: dict[int, int]
 
 
-def _check_ids_and_classes(frames: Iterable[int], arrays: list[NDArray[np.float64]], path: Path) -> None:
-    """Check that every MOT id and class can be cast to an integer, with one NumPy check for the whole file.
+def _check_values(frames: Iterable[int], arrays: list[NDArray[np.float64]], path: Path) -> None:
+    """Check that every MOT id and class can be cast to an integer and every box is finite, for the whole file at once.
+
+    The confidence is not checked: evaluation reads it only as zero or not zero, and only for ground truth, so a
+    results file with a non-finite confidence is still scored correctly.
 
     Args:
         frames: Frame numbers, in the order of `arrays`.
@@ -173,8 +187,8 @@ def _check_ids_and_classes(frames: Iterable[int], arrays: list[NDArray[np.float6
         path: Path to the MOT file, for the error message.
 
     Raises:
-        ValueError: If a value is not finite or does not fit `np.intp`, where the cast would
-            return an arbitrary integer. Names the first such frame.
+        ValueError: If a box value is not finite, or an id or class is not finite or does not fit
+            `np.intp`, where the cast would return an arbitrary integer. Names the first such frame.
     """
     # `-low` is max + 1: unlike max itself, it is exact as a float on 64-bit platforms.
     low = float(np.iinfo(np.intp).min)
@@ -184,16 +198,21 @@ def _check_ids_and_classes(frames: Iterable[int], arrays: list[NDArray[np.float6
         return (truncated >= low) & (truncated < -low)
 
     # `1:8:6` selects the id column and, if present, the class column (1 and 7).
-    if not arrays or castable(np.concatenate([data[:, 1:8:6] for data in arrays], axis=None)).all():
+    if not arrays or (
+        castable(np.concatenate([data[:, 1:8:6] for data in arrays], axis=None)).all()
+        and np.isfinite(np.concatenate([data[:, 2:6] for data in arrays])).all()
+    ):
         return
 
     for frame, data in zip(frames, arrays):
-        for field, values in zip(("id", "class"), data[:, 1:8:6].T):
-            bad_values = values[~castable(values)]
+        for column, field in sorted({**_INTEGER_FIELDS, **_BOX_FIELDS}.items()):
+            values = data[:, column : column + 1]  # empty if the file has no such column
+            is_integer = column in _INTEGER_FIELDS
+            bad_values = values[~(castable(values) if is_integer else np.isfinite(values))]
             if bad_values.size:
+                expected = "a finite number within the integer range" if is_integer else "a finite number"
                 raise ValueError(
-                    f"Invalid {field} in {path}, frame {frame}: {bad_values[0]}, "
-                    "expected a finite number within the integer range"
+                    f"Invalid {field} in {path}, frame {frame}: {bad_values[0]}, expected {expected}"
                 ) from None  # hides the error that made the loader look for this row
 
 
@@ -233,7 +252,7 @@ def _group_rows_by_frame(rows: Iterable[list[str]], frame_data: dict[int, list[l
 
 
 def _parse_frames(frame_data: dict[int, list[list[str]]], path: Path) -> list[NDArray[np.float64]]:
-    """Convert the rows of each frame to numbers and check their ids and classes.
+    """Convert the rows of each frame to numbers and check their ids, boxes and classes.
 
     Args:
         frame_data: Text rows of each frame. Each list is emptied once its rows are converted.
@@ -243,7 +262,8 @@ def _parse_frames(frame_data: dict[int, list[list[str]]], path: Path) -> list[ND
         One array per frame, in the order of `frame_data`.
 
     Raises:
-        ValueError: If a value is not a number, or an id or class cannot be cast to an integer.
+        ValueError: If a value is not a number, a box value is not finite, or an id or class cannot
+            be cast to an integer.
     """
     arrays: list[NDArray[np.float64]] = []
     for frame, rows in frame_data.items():
@@ -253,7 +273,7 @@ def _parse_frames(frame_data: dict[int, list[list[str]]], path: Path) -> list[ND
             raise ValueError(f"Cannot convert data to float in {path}, frame {frame}") from e
         rows.clear()  # the text is no longer needed
 
-    _check_ids_and_classes(frame_data, arrays, path)
+    _check_values(frame_data, arrays, path)
     return arrays
 
 
@@ -296,8 +316,8 @@ def load_mot_file(path: str | Path) -> dict[int, _MOTFrameData]:
 
     Raises:
         FileNotFoundError: If the file does not exist.
-        ValueError: If the file is empty or has invalid format, if a frame, id or class is not
-            finite, or if an id or class does not fit the integer range.
+        ValueError: If the file is empty or has invalid format, if a frame, id, box value or class
+            is not finite, or if an id or class does not fit the integer range.
 
     Examples:
         >>> from trackers import load_mot_file  # doctest: +SKIP
@@ -363,18 +383,54 @@ def load_mot_file(path: str | Path) -> dict[int, _MOTFrameData]:
     return result
 
 
+def _last_frame(frame_data: Mapping[int, _MOTFrameData], source: str | Path) -> int:
+    """Return the last frame number, for callers that visit every frame up to it.
+
+    Args:
+        frame_data: Data from `load_mot_file`, not empty.
+        source: File the data came from, or a description of it, for the error message.
+
+    Returns:
+        The highest frame number in `frame_data`.
+
+    Raises:
+        ValueError: If the frame number is above `_MAX_INFERRED_FRAMES`, which no real video reaches.
+    """
+    last_frame = max(frame_data)
+    if last_frame > _MAX_INFERRED_FRAMES:
+        raise ValueError(f"Invalid frame number in {source}: {last_frame}, expected at most {_MAX_INFERRED_FRAMES}")
+    return last_frame
+
+
 def _resolve_num_frames(
     ground_truth_data: dict[int, _MOTFrameData],
     tracker_data: dict[int, _MOTFrameData],
     num_frames: int | None,
+    ground_truth_path: Path | None = None,
+    tracker_path: Path | None = None,
 ) -> int:
-    """Determine the total frame count from data if not explicitly provided."""
+    """Determine the total frame count from data if not explicitly provided.
+
+    Args:
+        ground_truth_data: Ground truth data from `load_mot_file`.
+        tracker_data: Tracker predictions from `load_mot_file`.
+        num_frames: Frame count given by the caller, returned as is.
+        ground_truth_path: File `ground_truth_data` came from, named in the error when given.
+        tracker_path: File `tracker_data` came from, named in the error when given.
+
+    Returns:
+        `num_frames` if given, otherwise the last frame number in the data, or 0 without data.
+
+    Raises:
+        ValueError: If the count is taken from the data and is above `_MAX_INFERRED_FRAMES`.
+    """
     if num_frames is not None:
         return num_frames
-    ground_truth_frames = set(ground_truth_data.keys()) if ground_truth_data else set()
-    tracker_frames = set(tracker_data.keys()) if tracker_data else set()
-    all_frames = ground_truth_frames | tracker_frames
-    return max(all_frames) if all_frames else 0
+    sources = (
+        (ground_truth_data, ground_truth_path or "ground truth data"),
+        (tracker_data, tracker_path or "tracker data"),
+    )
+    return max((_last_frame(data, source) for data, source in sources if data), default=0)
 
 
 def _build_id_mappings(
@@ -559,6 +615,7 @@ def _prepare_mot_sequence(
     num_frames: int | None = None,
     class_config: MOTClassPreset | MOTClassConfig = "mot17",
     ground_truth_path: Path | None = None,
+    tracker_path: Path | None = None,
 ) -> _MOTSequenceData:
     """Prepare GT and tracker data for metric evaluation.
 
@@ -574,17 +631,19 @@ def _prepare_mot_sequence(
         class_config: MOT class preset name (`"mot17"`, the default, or `"mot20"`)
             or an explicit `MOTClassConfig`. Selects which ground-truth classes
             are scored and which act as distractors.
-        ground_truth_path: File `ground_truth_data` came from, named in the class error when given.
+        ground_truth_path: File `ground_truth_data` came from, named in errors when given.
+        tracker_path: File `tracker_data` came from, named in errors when given.
 
     Returns:
         `_MOTSequenceData` containing prepared data ready for metric evaluation.
 
     Raises:
-        ValueError: If a ground-truth row not marked ignored has a class below 1 that `class_config` does not name.
+        ValueError: If a ground-truth row not marked ignored has a class below 1 that `class_config` does not name,
+            or if `num_frames` is `None` and the last frame in the data is above `_MAX_INFERRED_FRAMES`.
     """
     resolved_class_config = resolve_mot_class_config(class_config)
     _check_ground_truth_classes(ground_truth_data, resolved_class_config, ground_truth_path)
-    num_frames = _resolve_num_frames(ground_truth_data, tracker_data, num_frames)
+    num_frames = _resolve_num_frames(ground_truth_data, tracker_data, num_frames, ground_truth_path, tracker_path)
     ground_truth_id_map, tracker_id_map = _build_id_mappings(
         ground_truth_data, tracker_data, num_frames, resolved_class_config
     )
@@ -594,8 +653,17 @@ def _prepare_mot_sequence(
     per_frame_similarity: list[NDArray[np.float64]] = []
     total_ground_truth_detections = 0
     total_tracker_detections = 0
+    # Shared by all frames without rows, so that a long gap costs three list entries per frame.
+    no_ids = np.array([], dtype=np.intp)
+    no_similarity = np.empty((0, 0), dtype=np.float64)
 
     for frame in range(1, num_frames + 1):
+        if frame not in ground_truth_data and frame not in tracker_data:
+            per_frame_ground_truth_ids.append(no_ids)
+            per_frame_tracker_ids.append(no_ids)
+            per_frame_similarity.append(no_similarity)
+            continue
+
         ground_truth_boxes, ground_truth_ids, all_boxes, distractor_mask = _extract_ground_truth_frame(
             ground_truth_data, frame, resolved_class_config
         )

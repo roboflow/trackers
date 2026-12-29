@@ -176,12 +176,12 @@ def validate_options(
             return message
 
     # Kept out of the table above, which evaluates every condition eagerly:
-    # the shared device check raises rather than returning a flag. require_torch
-    # runs first so a missing mask extra still reports the pip hint.
-    require_torch()
+    # these checks raise rather than returning a flag. require_torch runs first
+    # so a missing mask extra reports the pip hint.
     try:
+        require_torch()
         _validate_device(mask.device, label="SAM/Cutie")
-    except RuntimeError as error:
+    except (ImportError, RuntimeError) as error:
         return str(error)
 
     return None
@@ -453,7 +453,8 @@ def mcbyte_inspection(
             invocation. Both comparison runs write inside it.
 
     Returns:
-        Exit code: ``0`` on success, ``1`` on a validation error.
+        Exit code: ``0`` on success, ``1`` on a validation error or a missing
+        dependency, such as PyTorch, SAM or Cutie.
     """
     if cmc is None:
         cmc = CMCOptions()
@@ -486,21 +487,27 @@ def mcbyte_inspection(
     print(f"Frame range: {sequence.start_frame} to {sequence.end_frame} (inclusive)")
     print(f"Output root: {run_root}")
 
-    for mode_name in modes:
-        run_mode(
-            mode_name=mode_name,
-            detections_by_frame=detections_by_frame,
-            image_dir=sequence.image_dir,
-            start_frame=sequence.start_frame,
-            end_frame=sequence.end_frame,
-            output_root=run_root,
-            frame_rate=sequence.frame_rate,
-            device=mask.device,
-            enable_cmc=cmc.enable,
-            cmc_method=cmc.method,
-            cmc_downscale=cmc.downscale,
-            enable_isolated_mask_matching=mask.enable_isolated_matching,
-        )
+    # SAM and Cutie are first imported when the mask-conditioned mode builds its
+    # tracker, so a missing install surfaces here, not in validate_options.
+    try:
+        for mode_name in modes:
+            run_mode(
+                mode_name=mode_name,
+                detections_by_frame=detections_by_frame,
+                image_dir=sequence.image_dir,
+                start_frame=sequence.start_frame,
+                end_frame=sequence.end_frame,
+                output_root=run_root,
+                frame_rate=sequence.frame_rate,
+                device=mask.device,
+                enable_cmc=cmc.enable,
+                cmc_method=cmc.method,
+                cmc_downscale=cmc.downscale,
+                enable_isolated_mask_matching=mask.enable_isolated_matching,
+            )
+    except ImportError as import_error:
+        print(f"Error: {import_error}", file=sys.stderr)
+        return 1
 
     print("\nFinished selected McByte comparison run(s).")
     return 0

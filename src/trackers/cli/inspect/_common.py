@@ -119,7 +119,8 @@ def validate_and_clip_xyxy_box(
         Clipped box as a float32 NumPy array.
 
     Raises:
-        ValueError: If a coordinate is not finite, or the box has non-positive area before or after clipping.
+        ValueError: If a coordinate is not finite, or the box has non-positive area before clipping, after clipping, or
+            once rounded to float32.
 
     Examples:
         >>> validate_and_clip_xyxy_box((1.0, 2.0, 5.0, 6.0), (10, 10))
@@ -142,7 +143,11 @@ def validate_and_clip_xyxy_box(
     if x2 <= x1 or y2 <= y1:
         raise ValueError(f"Box is outside image after clipping: {box}")
 
-    return np.array([x1, y1, x2, y2], dtype=np.float32)
+    clipped = np.array([x1, y1, x2, y2], dtype=np.float32)
+    if clipped[2] <= clipped[0] or clipped[3] <= clipped[1]:
+        raise ValueError(f"Box is too thin, its edges are equal as float32: {box}")
+
+    return clipped
 
 
 def tracklet_boxes(tracklets: list[TrackletSnapshot]) -> np.ndarray:

@@ -14,6 +14,11 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 
 ## [Unreleased]
 
+- _Fixed:_ **A corrupt frame number no longer makes evaluation run out of memory or never finish** — `trackers eval`, `trackers tune`, `trackers track` without `--source` and `extract_ground_truth_embeddings` visit every frame up to the last one in the MOT file, so one wrong frame number such as `900000000000` was enough. They now stop with an error that names the file when the last frame is above 50 million, which is 2.4 days of video at 240 FPS. Long gaps without rows also take less memory during evaluation ([#726](https://github.com/roboflow/trackers/pull/726)).
+- _Fixed:_ **MOT loaders reject non-finite box values** — `load_mot_file` accepted `nan` and `inf` in the box columns. Depending on the metric, evaluation then scored the row or stopped with an error that named no file, and `trackers track` ended in a traceback. It now raises `ValueError` naming the file, frame and field. A non-finite confidence and the `-1` placeholders in later columns still load ([#726](https://github.com/roboflow/trackers/pull/726)).
+- _Fixed:_ **`trackers inspect mcbyte` reports missing dependencies as an error** — without PyTorch, SAM or Cutie it ended in a traceback. It now prints `Error: ...` and exits 1, like the other inspect commands ([#726](https://github.com/roboflow/trackers/pull/726)).
+- _Fixed:_ **Inspect rejects boxes too thin for float32** — a box such as `1000.00001,0,1000.00002,10` passed the size check and then reached SAM with zero width. `trackers inspect sam`, `cutie` and `mask-manager --mode manual` now reject it ([#726](https://github.com/roboflow/trackers/pull/726)).
+
 ## [2.7.2] — 2026-12-29
 
 ### Trackers
