@@ -160,7 +160,7 @@
       ".md-content p:first-of-type"
     ]
   },
-  "dateModified": "2026-12-28",
+  "dateModified": "2026-12-29",
   "datePublished": "2026-07-01"
 }
 </script>
@@ -2453,6 +2453,30 @@
 <p><strong>You can mix modes per call.</strong> Only steps that pass <code>timestamp</code> use seconds for pruning and scaled predict. Calling <code>update()</code> without <code>timestamp</code> resets the internal timestamp anchor — the next <code>update()</code> that <em>does</em> pass a <code>timestamp</code> will be treated as a fresh start (Kalman frame step <code>1 / frame_rate</code>), not a measured gap from the last timestamped call.</p>
 <p><strong>The first timestamped step is special.</strong> The tracker does not use your absolute clock value as the first gap. It assumes <code>1 / frame_rate</code> seconds so the first Kalman predict still looks like one frame.</p>
 <p><strong>Timestamps must not go backwards.</strong> If <code>timestamp</code> is less than the previous call, <code>update()</code> <strong>warns and skips the whole step</strong> (tracks unchanged, output IDs are <code>-1</code>). Reorder by capture time and call again. <strong>Duplicate</strong> timestamps (same capture time twice) only skip predict; association still runs on the last state.</p>
+<p><strong>Whole-millisecond timestamps are too coarse for <code>lost_track_buffer=0</code> at high frame rates.</strong> With a zero buffer, a track seen on every frame should keep its ID, and one skipped frame should expire it. When timestamps are rounded to whole milliseconds, this holds only up to about 666 FPS, with exceptions near 500 FPS:</p>
+<table>
+<thead>
+<tr>
+<th><code>frame_rate</code></th>
+<th>Effect with <code>lost_track_buffer=0</code> and whole-millisecond timestamps</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>About 500 FPS</td>
+<td>Frame times that start on a half millisecond can read 3 ms for one frame and for two, so a track can keep its ID after a skipped frame. Just above 500 FPS with large timestamps, such as Unix time, a track seen on every frame can rarely lose its ID.</td>
+</tr>
+<tr>
+<td>Above about 666 FPS</td>
+<td>One frame and two frames can read the same (2 ms for both at 800 FPS), so a track can keep its ID after a skipped frame.</td>
+</tr>
+<tr>
+<td>About 1000 FPS, and from about 2000 FPS</td>
+<td>A rounded gap can exceed the limit for a track seen on every frame, so that track can lose its ID.</td>
+</tr>
+</tbody>
+</table>
+<p>Pass timestamps with a finer resolution at such rates. A <code>lost_track_buffer</code> of 1 or more does not have these limits: its budget of at least 1/30 s is longer than one frame above 30 FPS, and it allows for millisecond rounding.</p>
 <p><strong><code>frame_rate</code> should match your reference timeline.</strong> If the file is 24 FPS but you set <code>frame_rate=30</code>, each step over-predicts motion. Same parameter already mattered for threshold scaling in fixed mode; it matters more when gaps are measured in seconds.</p>
 <p><strong>OC-SORT:</strong> ORU still steps in frame units, not wall-clock gaps.</p>
 <p><strong>McByte:</strong> the optional mask pipeline (<code>enable_mask_manager=True</code>) propagates at most one step per <code>update()</code> call, and only when a frame is passed; timestamps scale Kalman prediction and lost-track pruning, not mask propagation. A repeated <code>timestamp</code> does not advance the masks: association reuses the previous mask output.</p>
@@ -2481,7 +2505,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 28, 2026 20:42:44 UTC">2026-12-28</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 29, 2026 00:29:13 UTC">2026-12-29</span>
   </span>
 
     
