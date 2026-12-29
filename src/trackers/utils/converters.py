@@ -7,6 +7,22 @@
 import numpy as np
 
 
+def _has_wide_integers(xyxy: np.ndarray) -> bool:
+    """Check for integer corners beyond 2**52, up to which float64 holds every extent and half-pixel center exactly."""
+    limit = 2**52
+    return (
+        xyxy.dtype.kind in "iu"
+        and xyxy.dtype.itemsize == 8
+        and bool(np.any(xyxy > limit) or (xyxy.dtype.kind == "i" and np.any(xyxy < -limit)))
+    )
+
+
+def _exact_centers_and_extents(xyxy: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Return the `(x, y)` centers and `(width, height)` extents of integer boxes before any rounding of a corner."""
+    lower, upper = xyxy[..., :2], xyxy[..., 2:4]
+    return np.add(lower, upper, dtype=object) / 2, np.subtract(upper, lower, dtype=object)
+
+
 def xyxy_to_xywh(xyxy: np.ndarray) -> np.ndarray:
     """Convert bounding boxes from corner to center-width-height format.
 
@@ -18,6 +34,12 @@ def xyxy_to_xywh(xyxy: np.ndarray) -> np.ndarray:
         Bounding boxes `[x_center, y_center, width, height]` with same shape
             as input.
     """
+    if _has_wide_integers(xyxy):
+        return np.concatenate(_exact_centers_and_extents(xyxy), axis=-1).astype(np.float64)
+    if xyxy.dtype.kind in "iu" or xyxy.dtype.type is np.float16:
+        # A narrow type can overflow in the width or round the center.
+        xyxy = xyxy.astype(np.float64)
+
     if xyxy.ndim == 1:
         x1, y1, x2, y2 = xyxy.astype(np.float64)
         w = x2 - x1
@@ -81,7 +103,7 @@ def xyxy_to_xcycsr(xyxy: np.ndarray) -> np.ndarray:
     Returns:
         Bounding boxes `[x_center, y_center, scale, aspect_ratio]` with same
             shape as input, where `scale` is area (`width * height`) and
-            `aspect_ratio` is `width / height`.
+            `aspect_ratio` is `width / (height + 1e-6)`, which stays finite for a box without height.
 
     Examples:
         >>> import numpy as np
@@ -100,17 +122,13 @@ def xyxy_to_xcycsr(xyxy: np.ndarray) -> np.ndarray:
     """
     # Widen before area multiplication. Large 64-bit coordinates also need exact
     # sums, differences and products before float64 rounding can move a corner or
-    # an area. Up to 2**52, float64 holds every extent and every half-pixel center
-    # exactly.
-    limit = 2**52
+    # an area.
     integer_geometry = None
     if xyxy.dtype.type is np.float16:
         xyxy = xyxy.astype(np.float32)
     elif np.issubdtype(xyxy.dtype, np.integer):
-        if xyxy.dtype.itemsize == 8 and (np.any(xyxy > limit) or (xyxy.dtype.kind == "i" and np.any(xyxy < -limit))):
-            lower, upper = xyxy[..., :2], xyxy[..., 2:4]
-            centers = np.add(lower, upper, dtype=object) / 2
-            extents = np.subtract(upper, lower, dtype=object)
+        if _has_wide_integers(xyxy):
+            centers, extents = _exact_centers_and_extents(xyxy)
             areas = extents[..., :1] * extents[..., 1:]
             integer_geometry = np.concatenate([centers, extents, areas], axis=-1).astype(np.float64)
         xyxy = xyxy.astype(np.float64)

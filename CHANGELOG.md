@@ -15,6 +15,7 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 ## [Unreleased]
 
 - _Fixed:_ **Wide integer box areas round once and exact overlap is faster** — `xyxy_to_xcycsr` multiplies exact integer extents before rounding the area to float64. IoU and IoA compute exact overlaps faster when wide integer boxes are paired with floating-point boxes whose coordinates are whole numbers ([#722](https://github.com/roboflow/trackers/pull/722)).
+- _Fixed:_ **`xyxy_to_xywh` and `xywh` overlaps handle narrow and wide box types** — `xyxy_to_xywh` keeps the center of 64-bit integer boxes beyond `2**52` exact until it is rounded to float64, and batches of int16 or float16 boxes no longer overflow the width or round the center in the narrow type. `box_iou` and `box_ioa` widen object arrays of narrow NumPy integers before adding the width, so an int16 box ending above 32767 no longer scores 0 against itself ([#725](https://github.com/roboflow/trackers/pull/725)).
 
 ## [2.7.2] — 2026-12-29
 

@@ -500,6 +500,17 @@ def test_only_fractional_floats_become_fractions(value: float, expected_type: ty
     assert exact == value
 
 
+@pytest.mark.parametrize("function", [box_iou, box_ioa])
+def test_narrow_integers_in_object_xywh_boxes_do_not_wrap(function: Callable[..., np.ndarray]) -> None:
+    """An object array of int16 values is widened before the width is added to the left edge."""
+    boxes = np.array([[30000, 0, 10000, 10]], dtype=np.int16)
+    objects = np.empty(boxes.shape, dtype=object)
+    for index, value in np.ndenumerate(boxes):
+        objects[index] = value
+
+    assert function(objects, objects, box_format="xywh")[0, 0] == 1.0
+
+
 @pytest.mark.parametrize("value", [np.nan, np.inf])
 def test_non_finite_box_leaves_other_pairs_exact(value: float) -> None:
     """A box without an exact value does not move the other pairs of its batch to float64."""

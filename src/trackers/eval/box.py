@@ -29,8 +29,9 @@ def _xywh_to_xyxy(boxes: np.ndarray) -> np.ndarray:
     Returns:
         Array of shape `(N, 4)` in xyxy format `(x0, y0, x1, y1)`.
     """
-    # Widen narrow coordinates before addition; 64-bit inputs keep their type.
-    dtype = np.float64 if boxes.dtype.itemsize < 8 else boxes.dtype
+    # Widen narrow coordinates before addition; 64-bit inputs keep their type. An object array can hold narrow NumPy
+    # integers, and its wide integers never come here.
+    dtype = np.float64 if boxes.dtype.itemsize < 8 or boxes.dtype.kind == "O" else boxes.dtype
     boxes = boxes.astype(dtype, copy=True)
     boxes[:, 2] = boxes[:, 0] + boxes[:, 2]
     boxes[:, 3] = boxes[:, 1] + boxes[:, 3]
@@ -98,6 +99,11 @@ def box_iou(
         ValueError: If box_format is not `"xyxy"` or `"xywh"`, or if the two box
             arrays disagree on column count or have fewer than 4 columns.
 
+    Note:
+        Floating-point boxes are measured in float64. A box that is about 1e154 px wide or more overflows its area,
+        and an `"xywh"` box that is narrower than the float64 spacing at its position (0.5 px at `2**52`) has no
+        width left. Neither overlaps itself.
+
     Examples:
         >>> import numpy as np
         >>> from trackers.eval import box_iou
@@ -144,6 +150,11 @@ def box_ioa(
     Raises:
         ValueError: If box_format is not `"xyxy"` or `"xywh"`, or if the two box
             arrays disagree on column count or have fewer than 4 columns.
+
+    Note:
+        Floating-point boxes are measured in float64. A box that is about 1e154 px wide or more overflows its area,
+        and an `"xywh"` box that is narrower than the float64 spacing at its position (0.5 px at `2**52`) has no
+        width left. Neither overlaps itself.
 
     Examples:
         >>> import numpy as np

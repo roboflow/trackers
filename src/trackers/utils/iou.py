@@ -77,6 +77,9 @@ class BaseIoU(ABC):
             collapses. A malformed box may also still rank above a well-formed
             but distant pair. Callers should reject malformed boxes rather than
             rely on any of this.
+
+            Areas and squared distances are float64 values, so a pair that spans
+            about 1e154 px or more overflows them and its score is not meaningful.
         """
         if not np.isfinite(boxes_1).all():
             raise ValueError("boxes_1 contains non-finite values (NaN or inf)")
@@ -507,17 +510,21 @@ class DIoU(_SignedIoU):
     Because the penalty is nonnegative, ``DIoU ≤ IoU`` for every pair.
     Values typically lie in ``[-1, 1]`` for well-formed boxes.
 
+    ``epsilon`` is ``1e-7`` in squared coordinate units. It is negligible for pixel
+    coordinates, but it shrinks the penalty of :class:`DIoU` and :class:`CIoU` when the
+    enclosing diagonal is below about ``1e-2``, as very small normalized boxes can be.
+
     Reference: https://arxiv.org/abs/1911.08287
 
     Examples:
-        DIoU penalizes center distance, so concentric boxes score 1.0::
+        DIoU penalizes center distance, so concentric boxes score their plain IoU::
 
             >>> import numpy as np
             >>> metric = DIoU()
             >>> boxes_a = np.array([[0.0, 0.0, 4.0, 4.0]])
             >>> boxes_b = np.array([[1.0, 1.0, 3.0, 3.0]])
-            >>> float(metric.compute(boxes_a, boxes_b)[0, 0]) <= 1.0
-            True
+            >>> float(metric.compute(boxes_a, boxes_b)[0, 0])
+            0.25
     """
 
     _EPS = 1e-7
