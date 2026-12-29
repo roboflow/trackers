@@ -103,11 +103,18 @@ jobs:
               mask_config=McByteMaskConfig(device="cpu"),
           )
           frame = np.zeros((360, 640, 3), dtype=np.uint8)
+          frame[80:300, 100:200] = 255
           detections = sv.Detections(
               xyxy=np.array([[100, 80, 200, 300]], dtype=np.float32),
               confidence=np.array([0.9], dtype=np.float32),
           )
-          for _ in range(2):
+          # A mask is first requested one update after the track was visible for this many frames.
+          for _ in range(tracker.minimum_mask_creation_frames + 1):
               tracker.update(detections=detections, frame=frame)
-          print("mask pipeline OK")
+          # The last update segments the box with SAM and propagates the mask with Cutie. Without a
+          # mask the tracker goes on without mask conditioning, which must not pass as a working pipeline.
+          output = tracker._last_mask_output
+          if output is None or output.masks is None or not output.masks.any():
+              raise SystemExit("SAM and Cutie returned no mask")
+          print("mask pipeline OK", output.masks.shape)
           PY

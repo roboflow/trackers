@@ -41,7 +41,7 @@ For more options, see the [install guide](guides/install.md).
 
 ## Track from CLI
 
-Point at a video, webcam, RTSP stream, or image directory. Get tracked output.
+Point at a video, webcam, RTSP stream, or image directory. Get tracked output. The CLI runs detection itself, which needs the `detection` extra: `pip install "trackers[detection]"`.
 
 ```bash
 trackers track \

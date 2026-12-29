@@ -99,11 +99,13 @@ Every `trackers` subcommand accepts `--config <file>` to load arguments from a Y
 
 ## Requires the mask extra
 
-All four `inspect` subcommands build SAM and Cutie, so install them first:
+All four `inspect` subcommands need the mask extra, so install it first:
 
 ```bash
 pip install "trackers[mask]"
 ```
+
+`inspect sam` builds only SAM. `inspect mcbyte --modes=[locked_iou]` builds neither SAM nor Cutie and needs only PyTorch from the extra.
 
 Without the extra, the command exits with an install hint rather than a traceback. For more options, see the [install guide](install.md).
 
@@ -290,7 +292,7 @@ Each tab lists all arguments accepted by that `trackers inspect` subcommand.
         </tr>
         <tr>
           <td><code>--remove_at</code></td>
-          <td><em>Manual mode.</em> Tracklets to remove before propagating to the given frame, each <code>filename:tracklet_id</code>.</td>
+          <td><em>Manual mode.</em> Tracklets to remove, each <code>filename:tracklet_id</code>. The named frame still shows the mask; it is gone from the next frame.</td>
           <td>none</td>
         </tr>
         <tr>

@@ -53,7 +53,7 @@ Stick with the default when you process **every** frame in order at a steady rat
 **`lost_track_buffer` is always the same integer** — frames at a **30 FPS reference** (MOT-style tuning), not seconds you type in. The tracker converts it for you:
 
 - **Fixed rate:** `maximum_frames_without_update = ceil(frame_rate / 30 × lost_track_buffer)`, rounded up so any positive buffer lasts at least one frame. A 60 FPS pipeline with `lost_track_buffer=30` keeps lost tracks for 60 frames (~1 s if you update every frame).
-- **Dynamic rate:** `maximum_time_without_update = lost_track_buffer / 30` seconds between `update()` calls. The same `lost_track_buffer=30` gives a **1.0 s** budget; that does **not** scale with `frame_rate`.
+- **Dynamic rate:** `maximum_time_without_update = lost_track_buffer / 30` seconds since the track's last match. The same `lost_track_buffer=30` gives a **1.0 s** budget; that does **not** scale with `frame_rate`.
 
 Set **`frame_rate`** on the tracker in both modes. In fixed mode it scales the frame budget above. When you pass `timestamp`, it also turns elapsed seconds into Kalman frame units (`elapsed_seconds × frame_rate`).
 
@@ -69,7 +69,7 @@ On each predict, the filter adjusts how far it extrapolates and how uncertain it
 
 - **Position** moves with constant velocity, scaled by the difference in timestamps scaled by the previous frame rate (`frame_step`).
 - **Process noise** grows on longer gaps so the box does not stay artificially tight. Within the ~4 ms wall-clock tolerance of `frame_step = 1.0` (see above) you get the same as with default usage. On bigger steps the library rescales noise the way a constant-velocity model expects (stronger growth on position than velocity), instead of naively multiplying a one-frame matrix by Δt.
-- **Scale velocity** is frozen if the projected area over the gap would go non-positive.
+- **Scale velocity** is frozen by `XCYCSRStateEstimator` (the OC-SORT default) if the projected area over the gap would go non-positive. The `XYXY` and `XCYCWH` estimators have no such clamp.
 
 ---
 
@@ -79,7 +79,7 @@ Feed **`timestamp`** in seconds into `tracker.update()` alongside your detection
 
 === "Python"
 
-    Read the video clock from OpenCV and pass it to ByteTrack each frame.
+    Read the video clock from OpenCV and pass it to ByteTrack each frame. This example uses the `inference` package for detection; install it separately with `pip install inference` (it is not part of the base `trackers` install or any of its extras).
 
     ```python
     import cv2
@@ -110,7 +110,7 @@ Call **`tracker.reset()`** when you switch videos so the last timestamp does not
 
 ## Things to Know
 
-**You can mix modes per call.** Only steps that pass `timestamp` use seconds for pruning and scaled predict. Calling `update()` without `timestamp` resets the internal timestamp anchor — the next `update()` that *does* pass a `timestamp` will be treated as a fresh start (Kalman frame step `1 / frame_rate`), not a measured gap from the last timestamped call.
+**Do not mix modes within one sequence.** Mixing timestamped and non-timestamped `update()` calls is unsupported. A call without `timestamp` resets the internal timestamp anchor, so the next timestamped call counts as one nominal frame (`1 / frame_rate` seconds) and the real gap since the last timestamped call is lost.
 
 **The first timestamped step is special.** The tracker does not use your absolute clock value as the first gap. It assumes `1 / frame_rate` seconds so the first Kalman predict still looks like one frame.
 

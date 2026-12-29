@@ -144,7 +144,7 @@ Mask evidence is applied only to genuinely uncertain pairs — those that are *a
 
 ## Run on video
 
-The examples below run McByte in its lightweight, mask-free configuration (clear-match locking with IoU only), which needs no extra dependencies beyond `trackers` itself.
+The examples below run McByte in its lightweight, mask-free configuration (clear-match locking with IoU only), which needs neither SAM nor Cutie. They still need a detector: the CLI example needs `pip install "trackers[detection]"`, and the Python example needs `pip install rfdetr`.
 
 === "CLI"
 
