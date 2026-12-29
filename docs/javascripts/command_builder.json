@@ -130,6 +130,13 @@
             "decimals": 0
         }
     },
+    "limits": {
+        "mcbyte": {
+            "high_conf_det_threshold": {
+                "min": 0.11
+            }
+        }
+    },
     "trackers": {
         "bytetrack": {
             "lost_track_buffer": 30,
