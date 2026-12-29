@@ -623,10 +623,15 @@ class TestEvaluateMOTSequencesDiscovery:
         """A nested copy of a flat sequence hides nothing, so the flat file is scored as before."""
         gt_dir, tracker_dir = self._write_mixed_layouts(tmp_path)
         (gt_dir / "sequence2.txt").write_text("1,1,10,10,20,20,1,1\n")
+        # The tracker file matches the flat copy only, so the score tells which copy was read.
+        (gt_dir / "sequence2" / "gt" / "gt.txt").write_text("1,1,500,500,20,20,1,1\n")
 
         result = evaluate_mot_sequences(gt_dir, tracker_dir)
 
         assert sorted(result.sequences) == ["sequence1", "sequence2"]
+        clear = result.sequences["sequence2"].CLEAR
+        assert clear is not None
+        assert clear.MOTA == pytest.approx(1.0)
 
     def test_mixed_layouts_raise_instead_of_skipping_sequences(self, tmp_path: Path) -> None:
         """A `gt_dir` with a flat and a nested sequence is an error that names both, not a score for one of them."""

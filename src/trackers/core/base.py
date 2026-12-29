@@ -15,6 +15,7 @@ import warnings
 from abc import ABC, abstractmethod
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, fields, is_dataclass
+from numbers import Real
 from typing import Any, ClassVar, Protocol, Union, cast, get_args, get_origin, get_type_hints
 
 import numpy as np
@@ -311,6 +312,11 @@ def _validate_search_space_entry(
         raise ValueError(f"{cls_name}: search_space[{key!r}]['range'] must be a 2-element sequence, got {rng!r}")
     if rng[0] >= rng[1]:
         raise ValueError(f"{cls_name}: search_space[{key!r}]['range'] must have low < high, got {rng!r}")
+    # Optuna cuts a fractional bound to a whole number, which can lie outside the requested range.
+    if space_type == "randint" and not all(isinstance(bound, Real) and bound % 1 == 0 for bound in rng):
+        raise ValueError(
+            f"{cls_name}: search_space[{key!r}]['range'] with type 'randint' must have whole-number bounds, got {rng!r}"
+        )
 
 
 class TrackletProtocol(Protocol):

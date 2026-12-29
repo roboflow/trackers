@@ -34,7 +34,7 @@ The tuner needs matching MOT files for ground truth and detections.
 
 By default, the **first trial** evaluates a baseline parameter set before Optuna samples further combinations. That trial counts toward `--n-trials` / `n_trials`. Set `enqueue_defaults=False` on `Tuner` to disable this behavior.
 
-For each `search_space` key, the baseline uses the tracker's default when it lies within the search space. If you pass a `search_space` range that excludes the default, that parameter is sampled in the first trial and a warning names it; the other defaults are kept.
+For each `search_space` key, the baseline uses the tracker's default when it lies within the search space. If you pass a `search_space` range that excludes the default, that parameter is sampled in the first trial and a warning names it; the other defaults are kept. The limits of a `randint` range must be whole numbers.
 
 Options that are not tuned (or differ from `__init__`) are set with `fixed_params` on `Tuner`. They apply to every trial, including the baseline, override the same key in `search_space` if present, and are returned from `run()` merged into the best parameter dict.
 
@@ -206,7 +206,7 @@ By default, trials are scored with the `mot17` class rules: only class `1` count
 
 ## Tune a Sequence Subset
 
-Use a seqmap file when you want to tune on a specific subset of sequences. Blank lines, lines starting with `#` (indented or not) and a `name` header line are skipped. Every other line must be a plain sequence name: a path, such as `../MOT17-02-FRCNN` or `train/MOT17-02-FRCNN`, is an error.
+Use a seqmap file when you want to tune on a specific subset of sequences. Blank lines, lines starting with `#` (indented or not) and a `name` header line are skipped. Every other line is a sequence name, relative to the ground-truth and detection folders. It can include a folder, such as `train/MOT17-02-FRCNN`. An absolute path, a drive letter or `..`, as in `../MOT17-02-FRCNN`, is an error.
 
 ```text
 # seqmap.txt
