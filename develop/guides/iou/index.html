@@ -3461,6 +3461,9 @@ makes it stop enclosing the pair and the distance normaliser
 collapses. A malformed box may also still rank above a well-formed
 but distant pair. Callers should reject malformed boxes rather than
 rely on any of this.</p>
+<p>A score is not meaningful once an area, a union or a squared distance
+overflows float64, as for squares about 1e154 px wide. The built-in
+metrics avoid the lower float32 limit for float32 boxes.</p>
 </details>
 
     </div>
@@ -3742,17 +3745,20 @@ diagonal, and <code>\epsilon</code> avoids division by zero (same convention as
 :func:<code>torchvision.ops.distance_box_iou</code>).</p>
 <p>Because the penalty is nonnegative, <code>DIoU ≤ IoU</code> for every pair.
 Values typically lie in <code>[-1, 1]</code> for well-formed boxes.</p>
+<p><code>epsilon</code> is <code>1e-7</code> in squared coordinate units. It is negligible for pixel
+coordinates, but it shrinks the penalty of :class:<code>DIoU</code> and :class:<code>CIoU</code> when the
+enclosing diagonal is below about <code>1e-2</code>, as very small normalized boxes can be.</p>
 <p>Reference: https://arxiv.org/abs/1911.08287</p>
 
 
 <p><span class="doc-section-title">Examples:</span></p>
-    <p>DIoU penalizes center distance, so concentric boxes score 1.0::</p>
+    <p>DIoU penalizes center distance, so concentric boxes score their plain IoU::</p>
 <div class="language-text highlight"><pre><span></span><code>&gt;&gt;&gt; import numpy as np
 &gt;&gt;&gt; metric = DIoU()
 &gt;&gt;&gt; boxes_a = np.array([[0.0, 0.0, 4.0, 4.0]])
 &gt;&gt;&gt; boxes_b = np.array([[1.0, 1.0, 3.0, 3.0]])
-&gt;&gt;&gt; float(metric.compute(boxes_a, boxes_b)[0, 0]) &lt;= 1.0
-True
+&gt;&gt;&gt; float(metric.compute(boxes_a, boxes_b)[0, 0])
+0.25
 </code></pre></div>
 
 

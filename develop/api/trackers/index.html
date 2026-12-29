@@ -6729,7 +6729,7 @@ for a single box or <code>(N, 4)</code> for multiple boxes.</p>
               <div class="doc-md-description">
                 <p>Bounding boxes <code>[x_center, y_center, scale, aspect_ratio]</code> with same
 shape as input, where <code>scale</code> is area (<code>width * height</code>) and
-<code>aspect_ratio</code> is <code>width / height</code>.</p>
+<code>aspect_ratio</code> is <code>width / (height + 1e-6)</code>, so a box without height does not divide by zero.</p>
               </div>
             </td>
           </tr>
