@@ -3901,7 +3901,11 @@ the frame that created it.</p>
             <td>
               <div class="doc-md-description">
                 <p><code>float</code> specifying IoU threshold for associating
-detections to existing tracks. Higher values require more overlap.</p>
+detections to existing tracks. Higher values require more overlap.
+The second pass compares the remaining detections with the last
+matched box of each remaining track. It always scores standard IoU
+and also requires overlap, so a zero or negative threshold, as used
+with GIoU, DIoU or CIoU, does not match disjoint boxes there.</p>
               </div>
             </td>
             <td>
@@ -6062,9 +6066,11 @@ produced only once at least one tracklet reaches the threshold.</p>
         <p>Update the tracker with detections from the current frame.</p>
 <p>This is the main per-frame entry point. If a mask manager is configured and a
 frame is provided, masks are updated before association using tracker lifecycle
-events stored from the previous call. After association, the method stores the
-current frame's visible tracklets, newly created tracklets, and explicitly
-terminated tracklet IDs for the next frame's mask update.</p>
+events stored from the previous call. A repeated <code>timestamp</code> skips the mask
+update, and association uses the masks from the previous call. After
+association, the method stores the current frame's visible tracklets, newly
+created tracklets, and explicitly terminated tracklet IDs for the next frame's
+mask update.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
