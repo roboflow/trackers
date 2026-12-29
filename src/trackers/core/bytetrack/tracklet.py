@@ -23,7 +23,7 @@ class ByteTrackTracklet(BaseTracklet):
     and its process noise by 0.01 (the original ByteTrack tuning). The initial
     observation counts as the first successful consecutive update, every later update
     adds one to ``number_of_successful_consecutive_updates``, and the counter resets to
-    0 when a prediction is made after a missed frame.
+    0 after a missed frame.
 
     Args:
         initial_bbox: Initial bounding box ``[x1, y1, x2, y2]``.
@@ -63,6 +63,14 @@ class ByteTrackTracklet(BaseTracklet):
         """Reset the miss clocks and count the observation as a consecutive hit."""
         super().mark_updated()
         self.number_of_successful_consecutive_updates += 1
+
+    def mark_missed(self) -> None:
+        """End the consecutive-match streak after a frame in which no detection matched.
+
+        The tracker calls this after pruning. ``predict()`` alone can miss it, because a repeated timestamp skips that
+        call.
+        """
+        self.number_of_successful_consecutive_updates = 0
 
     def predict(self, timing: PredictTiming = FIXED_RATE_TIMING) -> np.ndarray:
         """Predict next bounding box position and advance missed-frame clock.

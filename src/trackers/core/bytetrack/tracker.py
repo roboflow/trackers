@@ -202,7 +202,10 @@ class ByteTrackTracker(BaseTracker):
         # Step 2: associate low-confidence detections to remaining tracks
         remaining_boxes = predicted_boxes[unmatched_tracks] if unmatched_tracks else np.empty((0, 4))
         iou_matrix = self.iou.compute(remaining_boxes, low_boxes)
-        matched, _, unmatched_low = self._get_associated_indices(iou_matrix, self.minimum_iou_threshold)
+        matched, unmatched_remaining, unmatched_low = self._get_associated_indices(
+            iou_matrix, self.minimum_iou_threshold
+        )
+        missed_tracks = {remaining_tracks[i] for i in unmatched_remaining}
 
         ByteTrackTracklet.update_batch(
             [remaining_tracks[row] for row, _ in matched], [low_boxes[col] for _, col in matched]
@@ -235,10 +238,13 @@ class ByteTrackTracker(BaseTracker):
         # Full lifecycle prune: removes immature+unmatched and any remaining expired tracks
         self.tracks = _get_alive_tracklets(
             tracklets=self.tracks,
+            missed_tracklets=missed_tracks,
             minimum_consecutive_frames=self.minimum_consecutive_frames,
             maximum_frames_without_update=self.maximum_frames_without_update,
             maximum_time_without_update=_budget,
         )
+        for track in missed_tracks:
+            track.mark_missed()
 
         # Build final sv.Detections from original by indexing
         if not out_det_indices:

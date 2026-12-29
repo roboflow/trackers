@@ -4,7 +4,7 @@
 # Licensed under the Apache License, Version 2.0 [see LICENSE for details]
 # ------------------------------------------------------------------------
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from typing import TypeVar
 
 from trackers.utils.base_tracklet import BaseTracklet
@@ -14,6 +14,7 @@ T_ByteTrackTracklet = TypeVar("T_ByteTrackTracklet", bound="BaseTracklet")
 
 def _get_alive_tracklets(
     tracklets: Sequence[T_ByteTrackTracklet],
+    missed_tracklets: Collection[BaseTracklet],
     minimum_consecutive_frames: int,
     maximum_frames_without_update: int,
     maximum_time_without_update: float | None = None,
@@ -29,10 +30,13 @@ def _get_alive_tracklets(
         pruned. This matches the original ByteTrack paper's "confirmed
         track" semantics. For unconfirmed tracks (`tracker_id == -1`),
         maturity is determined by `number_of_successful_consecutive_updates`;
-        this counter is reset to 0 in `predict()` on any missed frame.
+        the tracker resets this counter to 0 after any missed frame.
 
     Args:
         tracklets: List of BaseTracklet objects.
+        missed_tracklets: Tracklets that no detection matched in this update.
+            ``time_since_update`` can't tell, because a repeated timestamp skips
+            the ``predict()`` call that advances it.
         minimum_consecutive_frames: Number of consecutive frames an object
             must be tracked before it is considered a valid track.
         maximum_frames_without_update: Frame-count budget (used when
@@ -53,7 +57,7 @@ def _get_alive_tracklets(
         is_mature = tracklet.tracker_id != -1 or (
             tracklet.number_of_successful_consecutive_updates >= minimum_consecutive_frames
         )
-        is_active = tracklet.time_since_update == 0
+        is_active = tracklet not in missed_tracklets
         within_budget = BaseTracklet.within_lost_track_budget(
             tracklet,
             maximum_frames_without_update=maximum_frames_without_update,

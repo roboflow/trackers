@@ -85,6 +85,10 @@ class OCSORTTracker(BaseTracker):
             the frame that created it.
         minimum_iou_threshold: `float` specifying IoU threshold for associating
             detections to existing tracks. Higher values require more overlap.
+            The second pass compares the remaining detections with the last
+            matched box of each remaining track. It always scores standard IoU
+            and also requires overlap, so a zero or negative threshold, as used
+            with GIoU, DIoU or CIoU, does not match disjoint boxes there.
         direction_consistency_weight: `float` specifying weight for direction
             consistency in the association cost. Higher values prioritize angle
             alignment between motion and association direction.
@@ -173,6 +177,8 @@ class OCSORTTracker(BaseTracker):
         self,
         iou_matrix: np.ndarray,
         direction_consistency_matrix: np.ndarray | None,
+        *,
+        require_overlap: bool = False,
     ) -> tuple[list[tuple[int, int]], list[int], list[int]]:
         """Associate detections to tracks based on IOU.
 
@@ -181,6 +187,8 @@ class OCSORTTracker(BaseTracker):
             direction_consistency_matrix: Direction of the tracklet consistency
                 cost matrix, or ``None`` when ``direction_consistency_weight`` is
                 0 (IoU-only association).
+            require_overlap: Also reject pairs that score 0. Use it with standard
+                IoU, where 0 means that the boxes do not overlap.
 
         Returns:
             matched: List of ``(track_index, detection_index)`` tuples for
@@ -218,7 +226,8 @@ class OCSORTTracker(BaseTracker):
                 cost_matrix = iou_matrix + self.direction_consistency_weight * direction_consistency_matrix
             row_indices, col_indices = linear_sum_assignment(cost_matrix, maximize=True)
             for row, col in zip(row_indices, col_indices):
-                if iou_matrix[row, col] >= self.minimum_iou_threshold:
+                similarity = iou_matrix[row, col]
+                if similarity >= self.minimum_iou_threshold and (similarity > 0 or not require_overlap):
                     matched_indices.append((row, col))
                     unmatched_tracks.remove(row)
                     unmatched_detections.remove(col)
@@ -379,6 +388,7 @@ class OCSORTTracker(BaseTracker):
         # 2nd chance association (OCR)
         if len(unmatched_detections) > 0 and len(unmatched_tracks) > 0:
             # OCR uses standard IoU per the OC-SORT paper (configured variant applies to the primary OCM pass only).
+            # The threshold belongs to that variant and can be negative, so overlap is required separately.
             unmatched_boxes = high_boxes[unmatched_detections]
             ocr_iou_matrix = _score_by_box_dtype(
                 [self.tracks[t].last_observation for t in unmatched_tracks],
@@ -386,7 +396,7 @@ class OCSORTTracker(BaseTracker):
                 lambda boxes, _: IoU().compute(boxes, unmatched_boxes),
             )
             ocr_matched, ocr_unmatched_tracks, ocr_unmatched_dets = self._get_associated_indices(
-                ocr_iou_matrix, np.zeros_like(ocr_iou_matrix)
+                ocr_iou_matrix, np.zeros_like(ocr_iou_matrix), require_overlap=True
             )
 
             for ocr_row, ocr_col in ocr_matched:

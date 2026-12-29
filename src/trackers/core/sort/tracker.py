@@ -221,9 +221,10 @@ class SORTTracker(BaseTracker):
         iou_matrix = self.iou.compute(predicted_boxes, detection_boxes)
 
         # Associate detections to tracklets based on IOU
-        matched_indices, _unmatched_tracklets, unmatched_detections = self._get_associated_indices(
+        matched_indices, unmatched_tracklets, unmatched_detections = self._get_associated_indices(
             iou_matrix, detection_boxes
         )
+        missed_tracklets = {self.tracks[i] for i in unmatched_tracklets}
 
         # Update matched tracklets and record the det_idx -> tracklet mapping
         SORTTracklet.update_batch(
@@ -239,10 +240,11 @@ class SORTTracker(BaseTracker):
 
         # Full lifecycle prune: also removes immature+unmatched tracks
         self.tracks = _get_alive_tracklets(
-            self.tracks,
-            self.minimum_consecutive_frames,
-            self.maximum_frames_without_update,
-            _budget,
+            tracklets=self.tracks,
+            missed_tracklets=missed_tracklets,
+            minimum_consecutive_frames=self.minimum_consecutive_frames,
+            maximum_frames_without_update=self.maximum_frames_without_update,
+            maximum_time_without_update=_budget,
         )
 
         # Build tracker_ids from the recorded mapping (no deepcopy, no re-IoU)

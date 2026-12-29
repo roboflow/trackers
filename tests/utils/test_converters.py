@@ -42,6 +42,26 @@ class TestXYWHConversion:
         np.testing.assert_array_almost_equal(result, expected, decimal=6)
 
     @pytest.mark.parametrize(
+        ("box", "dtype", "expected"),
+        [
+            pytest.param([-30000, 0, 30000, 10], np.int16, [0, 5, 60000, 10], id="int16-width-overflows"),
+            pytest.param([30000, 0, 32000, 10], np.float16, [31000, 5, 2000, 10], id="float16-center-rounds"),
+            pytest.param([2**53 + 1, 0, 2**53 + 3, 2], np.int64, [2**53 + 2, 1, 2, 2], id="int64-corners-round"),
+            pytest.param([2**63 + 1, 0, 2**63 + 3, 2], np.uint64, [2**63 + 2, 1, 2, 2], id="uint64-corners-round"),
+        ],
+    )
+    @pytest.mark.parametrize("batched", [False, True])
+    def test_xyxy_to_xywh_is_exact_for_narrow_and_wide_types(
+        self, box: list[int], dtype: type[np.number], expected: list[int], batched: bool
+    ) -> None:
+        """Center and size are the float64 values nearest to the exact ones, whatever type holds the corners."""
+        xyxy = np.array([box] if batched else box, dtype=dtype)
+
+        result = xyxy_to_xywh(xyxy)
+
+        np.testing.assert_array_equal(result.reshape(-1, 4)[0], np.array(expected, dtype=np.float64))
+
+    @pytest.mark.parametrize(
         ("xywh", "expected"),
         [
             pytest.param(np.array([5.0, 10.0, 10.0, 20.0]), np.array([0.0, 0.0, 10.0, 20.0]), id="origin-rect"),
