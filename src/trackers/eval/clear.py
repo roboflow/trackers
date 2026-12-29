@@ -185,7 +185,7 @@ def compute_clear_metrics(
     gt_frag_count = np.zeros(num_gt_ids)
 
     # Ignore empty frames (often float64) and allow later frames to carry wider IDs.
-    tracker_dtypes = {ids.dtype for ids in tracker_ids if ids.size}
+    tracker_dtypes = {ids.dtype for ids in tracker_ids if len(ids)}
     tracker_dtype = np.result_type(*tracker_dtypes)
     # No native integer can hold both uint64 and signed IDs. NumPy promotes them
     # to float64, so keep Python integers in this case to avoid rounding above 2**53.

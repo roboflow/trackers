@@ -165,8 +165,10 @@ def compute_hota_metrics(
                 tracker_id_count[0, tr_indices] += 1
             continue
 
-        gt_indices = gt_ids_t if gt_contiguous else np.searchsorted(unique_gt_ids, gt_ids_t)
-        tr_indices = tracker_ids_t if tracker_contiguous else np.searchsorted(unique_tracker_ids, tracker_ids_t)
+        gt_indices = np.asarray(gt_ids_t) if gt_contiguous else np.searchsorted(unique_gt_ids, gt_ids_t)
+        tr_indices = (
+            np.asarray(tracker_ids_t) if tracker_contiguous else np.searchsorted(unique_tracker_ids, tracker_ids_t)
+        )
 
         similarity = similarity_scores[t]
 
@@ -201,8 +203,10 @@ def compute_hota_metrics(
             hota_fn += len(gt_ids_t)
             continue
 
-        gt_indices = gt_ids_t if gt_contiguous else np.searchsorted(unique_gt_ids, gt_ids_t)
-        tr_indices = tracker_ids_t if tracker_contiguous else np.searchsorted(unique_tracker_ids, tracker_ids_t)
+        gt_indices = np.asarray(gt_ids_t) if gt_contiguous else np.searchsorted(unique_gt_ids, gt_ids_t)
+        tr_indices = (
+            np.asarray(tracker_ids_t) if tracker_contiguous else np.searchsorted(unique_tracker_ids, tracker_ids_t)
+        )
 
         similarity = similarity_scores[t]
 
