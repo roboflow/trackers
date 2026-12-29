@@ -14,7 +14,13 @@ import numpy as np
 import pytest
 
 from trackers.eval.mot_classes import MOTClassConfig
-from trackers.io.mot import _class_mask, _MOTFrameData, _prepare_mot_sequence, load_mot_file
+from trackers.io.mot import (
+    _class_mask,
+    _MOTFrameData,
+    _prepare_mot_sequence,
+    _resolve_num_frames,
+    load_mot_file,
+)
 
 
 def _frame(
@@ -366,6 +372,53 @@ class TestUnnamedGroundTruthClasses:
         assert _prepare_mot_sequence(ground_truth, tracker).num_tracker_dets == 1
 
 
+class TestInferredFrameCount:
+    """A frame count taken from the data is limited, since evaluation and tracking visit every frame up to it.
+
+    A regression must fail these tests, not run through billions of frames: tests that loop over frames use a small
+    limit, and tests on the real limit only resolve the count.
+    """
+
+    def test_corrupt_frame_number_raises(self) -> None:
+        """A frame number no video reaches is reported instead of being used as the frame count."""
+        ground_truth = {1: _frame([1], [[0, 0, 10, 10]], [1.0], [1])}
+        tracker = {900_000_000_000: _frame([10], [[0, 0, 10, 10]], [1.0], [1])}
+
+        with pytest.raises(ValueError, match="Invalid frame number in tracker data: 900000000000"):
+            _resolve_num_frames(ground_truth, tracker, None)
+
+    def test_days_of_high_frame_rate_video_are_accepted(self) -> None:
+        """Two days at 240 FPS stay within the limit."""
+        last_frame = 2 * 24 * 3600 * 240
+        ground_truth = {last_frame: _frame([1], [[0, 0, 10, 10]], [1.0], [1])}
+
+        assert _resolve_num_frames(ground_truth, {}, None) == last_frame
+
+    def test_last_frame_at_the_limit_is_scored(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """The limit itself is allowed, and the frames without rows are counted but take no list entries."""
+        monkeypatch.setattr("trackers.io.mot._MAX_INFERRED_FRAMES", 5)
+        ground_truth = {frame: _frame([1], [[0, 0, 10, 10]], [1.0], [1]) for frame in (1, 5)}
+        tracker = {5: _frame([10], [[0, 0, 10, 10]], [1.0], [1])}
+
+        sequence = _prepare_mot_sequence(ground_truth, tracker)
+
+        assert sequence.num_frames == 5
+        assert [ids.tolist() for ids in sequence.gt_ids] == [[0], [0]]
+        assert [ids.tolist() for ids in sequence.tracker_ids] == [[], [0]]
+        assert [scores.shape for scores in sequence.similarity_scores] == [(1, 0), (1, 1)]
+        assert {ids.dtype for ids in (*sequence.gt_ids, *sequence.tracker_ids)} == {np.dtype(np.intp)}
+
+    def test_explicit_count_is_not_limited(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A count given by the caller is used as is, also when the data holds later frames."""
+        monkeypatch.setattr("trackers.io.mot._MAX_INFERRED_FRAMES", 5)
+        ground_truth = {frame: _frame([1], [[0, 0, 10, 10]], [1.0], [1]) for frame in (1, 7, 20)}
+
+        sequence = _prepare_mot_sequence(ground_truth, {}, num_frames=8)
+
+        assert sequence.num_frames == 8
+        assert sequence.num_gt_dets == 2  # frame 20 is past the given count
+
+
 class TestClassMask:
     """The `_class_mask` fast path must be byte-identical to `np.isin`."""
 
@@ -422,10 +475,14 @@ class TestLoadMotFile:
             pytest.param("1,1e30,10,20,30,40,1,1,1", "id", id="out-of-range-id"),
             pytest.param("1,7,10,20,30,40,1,nan,1", "class", id="nan-class"),
             pytest.param("1,7,10,20,30,40,1,-inf,1", "class", id="infinite-class"),
+            pytest.param("1,7,nan,20,30,40,1,-1,-1,-1", "bb_left", id="nan-left"),
+            pytest.param("1,7,10,inf,30,40,1,-1,-1,-1", "bb_top", id="infinite-top"),
+            pytest.param("1,7,10,20,-inf,40", "bb_width", id="negative-infinite-width-without-later-columns"),
+            pytest.param("1,7,10,20,30,nan,1,1,1", "bb_height", id="nan-height"),
         ],
     )
-    def test_non_finite_frame_id_or_class_raises(self, tmp_path: Path, row: str, field: str) -> None:
-        """A non-finite frame, id or class, or an out-of-range id, raises instead of crashing or casting arbitrarily."""
+    def test_non_finite_value_raises(self, tmp_path: Path, row: str, field: str) -> None:
+        """A non-finite frame, id, box value or class, or an out-of-range id, raises instead of being scored."""
         mot_file = tmp_path / "gt.txt"
         mot_file.write_text(f"1,3,10,20,30,40,1,1,1\n{row}\n", encoding="utf-8")
 
@@ -528,6 +585,16 @@ class TestLoadMotFile:
                 "Invalid MOT format in .*field larger than field limit",
                 id="oversized-field",
             ),
+            pytest.param(
+                ["2,3,10,20,30,40,1,1,1", "1,3,10,20,30,nan,1,1,1", "2,inf,10,20,30,40,1,1,1"],
+                "Invalid bb_height in .*frame 1: nan",
+                id="bad-box-before-bad-id-in-an-earlier-frame",
+            ),
+            pytest.param(
+                ["1,3,10,-inf,nan,40,1,nan,1"],
+                "Invalid bb_top in .*frame 1: -inf",
+                id="column-order-within-a-row",
+            ),
         ],
     )
     def test_first_invalid_frame_is_reported(self, tmp_path: Path, rows: list[str], message: str) -> None:
@@ -537,6 +604,25 @@ class TestLoadMotFile:
 
         with pytest.raises(ValueError, match=message):
             load_mot_file(mot_file)
+
+    @pytest.mark.parametrize(
+        ("row", "box", "confidence"),
+        [
+            pytest.param("1,7,10,20,30,40,-1,-1,-1,-1", [10, 20, 30, 40], -1, id="placeholders"),
+            pytest.param("1,7,-1e30,20,1e30,0,1,1,1", [-1e30, 20, 1e30, 0], 1, id="huge-finite-box"),
+            pytest.param("1,7,10,20,30,40,nan,1,1", [10, 20, 30, 40], np.nan, id="nan-confidence"),
+            pytest.param("1,7,10,20,30,40,1,1,nan", [10, 20, 30, 40], 1, id="nan-visibility"),
+        ],
+    )
+    def test_unchecked_values_are_kept(self, tmp_path: Path, row: str, box: list[float], confidence: float) -> None:
+        """Placeholders, large finite boxes and a non-finite confidence or later column load unchanged."""
+        mot_file = tmp_path / "gt.txt"
+        mot_file.write_text(f"{row}\n", encoding="utf-8")
+
+        frame = load_mot_file(mot_file)[1]
+
+        np.testing.assert_array_equal(frame.boxes, [box])
+        np.testing.assert_array_equal(frame.confidences, [confidence])
 
     def test_later_conversion_error_is_not_shown(self, tmp_path: Path) -> None:
         """The traceback for an invalid id does not include a conversion error in a later frame."""

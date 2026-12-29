@@ -494,15 +494,19 @@ def cutie_inspection(
 
         add_events = add_events_by_file.get(frame_path.name, [])
         if len(add_events) > 0:
-            next_manual_tracklet_id = apply_add_events(
-                sam_generator=sam_generator,
-                cutie_propagator=cutie_propagator,
-                add_events=add_events,
-                previous_frame=previous_frame,
-                previous_frame_path=previous_frame_path,
-                frame_path=frame_path,
-                next_manual_tracklet_id=next_manual_tracklet_id,
-            )
+            try:
+                next_manual_tracklet_id = apply_add_events(
+                    sam_generator=sam_generator,
+                    cutie_propagator=cutie_propagator,
+                    add_events=add_events,
+                    previous_frame=previous_frame,
+                    previous_frame_path=previous_frame_path,
+                    frame_path=frame_path,
+                    next_manual_tracklet_id=next_manual_tracklet_id,
+                )
+            except ValueError as error:  # a box can only be checked against its own frame
+                print(f"Error: {error}", file=sys.stderr)
+                return 1
 
         propagate_and_save_frame(
             cutie_propagator=cutie_propagator,

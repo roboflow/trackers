@@ -18,11 +18,13 @@ import re
 import sys
 from collections.abc import Callable
 from pathlib import Path
+from types import ModuleType
 from unittest.mock import Mock
 
 import numpy as np
 import pytest
 import supervision as sv
+import torch
 
 from trackers.cli._detections import DetectionRecord
 from trackers.cli._legacy import _translate_legacy_args
@@ -40,7 +42,7 @@ from trackers.cli.inspect._common import (
     tracklet_boxes,
     validate_and_clip_xyxy_box,
 )
-from trackers.cli.inspect.cutie import parse_add_mask_event
+from trackers.cli.inspect.cutie import cutie_inspection, parse_add_mask_event
 from trackers.cli.inspect.mask_manager import (
     _GT_ONLY_OPTIONS,
     _MANUAL_ONLY_OPTIONS,
@@ -49,8 +51,9 @@ from trackers.cli.inspect.mask_manager import (
     mask_manager_inspection,
     parse_add_tracklet_event,
 )
-from trackers.cli.inspect.mcbyte import RunMode, run_mode
+from trackers.cli.inspect.mcbyte import RunMode, SequenceOptions, mcbyte_inspection, run_mode
 from trackers.core.masks.base import MaskOutput, TrackletSnapshot
+from trackers.core.masks.dummy import DummyBoxMaskGenerator, DummyIdentityMaskPropagator
 from trackers.core.mcbyte.tracker import McByteTracker
 from trackers.io._image import _read_image, _write_image
 from trackers.utils.cmc import CMC
@@ -424,6 +427,19 @@ class TestInspectBoxAndMaskHelpers:
         with pytest.raises(ValueError, match="non-finite coordinates"):
             validate_and_clip_xyxy_box(box, (100, 100))
 
+    @pytest.mark.parametrize(
+        "box",
+        [
+            pytest.param((1000.00001, 0.0, 1000.00002, 10.0), id="width"),
+            pytest.param((0.0, 1000.00001, 10.0, 1000.00002), id="height"),
+            pytest.param((0.0, 0.0, 1e-25, 1e-25), id="area-underflows"),
+        ],
+    )
+    def test_validate_and_clip_xyxy_box_rejects_a_box_too_thin_for_float32(self, box: tuple) -> None:
+        """A box with an area as given but none in the returned float32 box is rejected."""
+        with pytest.raises(ValueError, match="too thin"):
+            validate_and_clip_xyxy_box(box, (2000, 2000))
+
     def test_get_mask_tracklet_ids_in_order_follows_the_mask_rows(self) -> None:
         """IDs are ordered by their mask row, not by their value or insertion order."""
         assert get_mask_tracklet_ids_in_order({7: 1, 3: 0, 9: 2}) == [3, 7, 9]
@@ -462,6 +478,122 @@ class TestInspectBoxAndMaskHelpers:
         ]
 
         np.testing.assert_array_equal(tracklet_boxes(tracklets), [[10.0, 20.0, 30.0, 40.0], [1.0, 2.0, 3.0, 4.0]])
+
+
+class _DummySAM(DummyBoxMaskGenerator):
+    """Box-shaped masks in place of SAM, with the constructor options and device the commands use."""
+
+    device = torch.device("cpu")
+
+    def __init__(self, **_kwargs: object) -> None:
+        super().__init__()
+
+
+class _DummyCutie(DummyIdentityMaskPropagator):
+    """Unchanged masks in place of Cutie, with the constructor options the commands use."""
+
+    def __init__(self, **_kwargs: object) -> None:
+        super().__init__()
+
+
+class TestScheduledBoxValidation:
+    """A scheduled box is checked against its frame while frames are processed, after the options were accepted."""
+
+    @pytest.mark.parametrize(
+        ("inspection", "options"),
+        [
+            pytest.param(cutie_inspection, {}, id="cutie"),
+            pytest.param(mask_manager_inspection, {"mode": "manual"}, id="mask-manager"),
+        ],
+    )
+    @pytest.mark.parametrize(
+        ("box", "message"),
+        [
+            pytest.param("1000.00001,0,1000.00002,10", "too thin", id="too-thin"),
+            pytest.param("2000,0,2100,10", "outside image", id="outside"),
+        ],
+    )
+    def test_invalid_box_reports_error_and_returns_one(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+        inspection: Callable[..., int],
+        options: dict[str, str],
+        box: str,
+        message: str,
+    ) -> None:
+        """The command prints the box error and returns 1 instead of ending in a traceback."""
+        monkeypatch.setattr("trackers.core.masks.sam.SAMBoxMaskGenerator", _DummySAM)
+        monkeypatch.setattr("trackers.core.masks.cutie.CutieMaskPropagator", _DummyCutie)
+        image_dir = tmp_path / "frames"
+        image_dir.mkdir()
+        for name in ("a.png", "b.png"):
+            _write_image(image_dir / name, np.zeros((40, 1200, 3), dtype=np.uint8))
+
+        exit_code = inspection(
+            image_dir,
+            start_file="a.png",
+            end_file="b.png",
+            box=[(1.0, 1.0, 20.0, 20.0)],
+            add_at=[f"a.png:{box}"],
+            output_root=tmp_path / "out",
+            device="cpu",
+            **options,
+        )
+
+        assert exit_code == 1
+        error = capsys.readouterr().err
+        assert error.startswith("Error: ")
+        assert message in error
+
+
+class TestMcByteInspectionDependencies:
+    """``inspect mcbyte`` without a working mask extra ends in an error message, as the other components do."""
+
+    @staticmethod
+    def _inspect(tmp_path: Path, output_dir: Path) -> int:
+        det_file = tmp_path / "det.txt"
+        det_file.write_text("1,-1,5,5,20,20,0.9,-1,-1,-1\n")
+        return mcbyte_inspection(
+            sequence=SequenceOptions(image_dir=tmp_path, det_file=det_file, start_frame=1, end_frame=1),
+            output_dir=output_dir,
+        )
+
+    @pytest.mark.parametrize("missing", ["torch", "segment_anything", "cutie"])
+    def test_missing_package_is_reported_before_any_run(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+        missing: str,
+    ) -> None:
+        """The missing package and the extra are named, and no mode has written output yet."""
+        monkeypatch.setitem(sys.modules, missing, None)
+        monkeypatch.setattr("trackers.cli.inspect.mcbyte.find_spec", lambda name: None if name == missing else object())
+        output_dir = tmp_path / "out"
+
+        exit_code = self._inspect(tmp_path, output_dir)
+
+        assert exit_code == 1
+        error = capsys.readouterr().err
+        assert error.startswith("Error: ")
+        assert missing in error
+        assert "trackers[mask]" in error
+        assert not output_dir.exists()
+
+    def test_broken_package_keeps_the_original_error(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """An installed SAM that cannot be imported is told apart from a missing one."""
+        monkeypatch.setitem(sys.modules, "segment_anything", ModuleType("segment_anything"))
+        monkeypatch.setattr("trackers.cli.inspect.mcbyte.find_spec", lambda _name: object())
+        monkeypatch.setattr("trackers.cli.inspect.mcbyte.RUN_MODES", ("mask_conditioned",))
+
+        exit_code = self._inspect(tmp_path, tmp_path / "out")
+
+        assert exit_code == 1
+        assert "cannot import name 'SamPredictor'" in capsys.readouterr().err
 
 
 class TestMcByteInspectionFrames:

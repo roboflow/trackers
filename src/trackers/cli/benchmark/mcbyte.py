@@ -130,6 +130,7 @@ from trackers.cli._detections import (
     load_rgb_frame,
     read_detection_file,
 )
+from trackers.io.mot import _last_frame
 from trackers.utils.cmc import CMCMethod
 
 if TYPE_CHECKING:
@@ -631,7 +632,7 @@ def run_sequence(
         present in ``detection_file``.
 
     Raises:
-        ValueError: If ``detection_file`` contains no detections at all.
+        ValueError: If ``detection_file`` contains no detections at all, or its last frame number is above 50 million.
         Exception: Whatever :func:`create_tracker`, frame loading, or
             ``tracker.update()`` raise, re-raised after the ``.partial``
             file is removed (unless ``keep_partial_results`` is set) and
@@ -645,7 +646,7 @@ def run_sequence(
     if not detections_by_frame:
         raise ValueError(f"No detections found in {detection_file}.")
 
-    last_frame = max(detections_by_frame)
+    last_frame = _last_frame(detections_by_frame, detection_file)
     output_file.parent.mkdir(parents=True, exist_ok=True)
     partial_file = output_file.with_suffix(".txt.partial")
     partial_file.unlink(missing_ok=True)

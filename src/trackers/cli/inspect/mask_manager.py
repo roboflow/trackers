@@ -426,13 +426,12 @@ def run_manual_mode(
             tracklet_id = next_tracklet_id
             next_tracklet_id += 1
 
-            tracklet = TrackletSnapshot(
-                tracker_id=tracklet_id,
-                xyxy=validate_and_clip_xyxy_box(
-                    box=event.xyxy,
-                    image_shape=frame.shape[:2],
-                ),
-            )
+            try:
+                xyxy = validate_and_clip_xyxy_box(box=event.xyxy, image_shape=frame.shape[:2])
+            except ValueError as error:  # a box can only be checked against its own frame
+                print(f"Error: {error}", file=sys.stderr)
+                return 1
+            tracklet = TrackletSnapshot(tracker_id=tracklet_id, xyxy=xyxy)
             active_tracklets[tracklet_id] = tracklet
             new_tracklets_for_next_frame.append(tracklet)
 

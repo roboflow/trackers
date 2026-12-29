@@ -184,6 +184,14 @@ class TestExtractGroundTruthEmbeddings:
         assert embeddings.shape == (2, 2)
         np.testing.assert_array_equal(sequence_ids, [0, 0])
 
+    def test_corrupt_frame_number_raises(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A last frame above the limit is reported instead of being counted up to."""
+        monkeypatch.setattr("trackers.io.mot._MAX_INFERRED_FRAMES", 5)
+        _write_sequence(tmp_path, "seq_a", [(1, 1, 1, 1), (6, 1, 1, 1)])
+
+        with pytest.raises(ValueError, match=r"Invalid frame number in .*gt\.txt: 6"):
+            extract_ground_truth_embeddings(_MeanIntensityEncoder(), tmp_path)
+
     def test_dataset_without_annotations_raises(self, tmp_path: Path) -> None:
         with pytest.raises(FileNotFoundError, match=re.escape("gt/gt.txt")):
             extract_ground_truth_embeddings(_MeanIntensityEncoder(), tmp_path)
