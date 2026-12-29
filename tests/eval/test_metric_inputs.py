@@ -75,3 +75,17 @@ def test_explicit_empty_frame_counts_as_miss() -> None:
     assert compute_clear_metrics(gt, tracked, scores)["MOTA"] == pytest.approx(0.5)
     assert compute_identity_metrics(gt, tracked, scores)["IDF1"] == pytest.approx(2 / 3)
     assert compute_hota_metrics(gt, tracked, scores)["HOTA"] == pytest.approx(0.5)
+
+
+@pytest.mark.parametrize("large_ids_in_gt", [True, False], ids=["ground-truth", "tracker"])
+def test_empty_frame_preserves_distinct_large_ids(large_ids_in_gt: bool) -> None:
+    """An untyped empty frame must not merge adjacent integer IDs in the other frames."""
+    large = [np.array([2**53]), np.array([]), np.array([2**53 + 1])]
+    constant = [np.array([0]), np.array([]), np.array([0])]
+    gt, tracked = (large, constant) if large_ids_in_gt else (constant, large)
+    scores = [np.ones((1, 1)), np.empty((0, 0)), np.ones((1, 1))]
+
+    if large_ids_in_gt:
+        assert compute_clear_metrics(gt, tracked, scores)["MT"] == 2
+    assert compute_identity_metrics(gt, tracked, scores)["IDF1"] == pytest.approx(0.5)
+    assert compute_hota_metrics(gt, tracked, scores)["HOTA"] == pytest.approx(np.sqrt(0.5))

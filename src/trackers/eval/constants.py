@@ -17,6 +17,12 @@ import numpy as np
 EPS = np.finfo("float").eps
 
 
+def unique_frame_ids(frames: list[np.ndarray]) -> np.ndarray:
+    """Collect sorted IDs without letting empty float arrays round large integer IDs."""
+    nonempty = [ids for ids in frames if ids.size]
+    return np.unique(np.concatenate(nonempty)) if nonempty else np.empty(0, dtype=np.intp)
+
+
 def is_zero_based_contiguous(unique_ids: np.ndarray) -> bool:
     """Check whether sorted unique IDs are already usable as array indices.
 

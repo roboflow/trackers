@@ -18,7 +18,7 @@ import numpy as np
 from scipy.optimize import linear_sum_assignment
 
 from trackers.eval._validation import validate_metric_inputs
-from trackers.eval.constants import is_zero_based_contiguous
+from trackers.eval.constants import is_zero_based_contiguous, unique_frame_ids
 
 
 def compute_identity_metrics(
@@ -113,10 +113,8 @@ def compute_identity_metrics(
         }
 
     # Get unique IDs
-    all_gt_ids = np.concatenate(gt_ids) if gt_ids else np.array([])
-    all_tracker_ids = np.concatenate(tracker_ids) if tracker_ids else np.array([])
-    unique_gt_ids = np.unique(all_gt_ids)
-    unique_tracker_ids = np.unique(all_tracker_ids)
+    unique_gt_ids = unique_frame_ids(gt_ids)
+    unique_tracker_ids = unique_frame_ids(tracker_ids)
     num_gt_ids = len(unique_gt_ids)
     num_tracker_ids = len(unique_tracker_ids)
 
