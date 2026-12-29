@@ -19,7 +19,7 @@ EPS = np.finfo("float").eps
 
 def unique_frame_ids(frames: list[np.ndarray]) -> np.ndarray:
     """Collect sorted IDs without letting empty float arrays round large integer IDs."""
-    nonempty = [ids for ids in frames if ids.size]
+    nonempty = [ids for ids in frames if len(ids)]
     return np.unique(np.concatenate(nonempty)) if nonempty else np.empty(0, dtype=np.intp)
 
 

@@ -77,6 +77,23 @@ def test_explicit_empty_frame_counts_as_miss() -> None:
     assert compute_hota_metrics(gt, tracked, scores)["HOTA"] == pytest.approx(0.5)
 
 
+@pytest.mark.parametrize("metric", METRICS)
+@pytest.mark.parametrize(
+    "gt",
+    [
+        pytest.param([[5], [5]], id="non-contiguous"),
+        pytest.param([[0], [], [0]], id="zero-based-with-empty-frame"),
+    ],
+)
+def test_list_ground_truth_matches_arrays(metric: Callable, gt: list[list[int]]) -> None:
+    """Ground-truth IDs supplied as Python lists should give the same metrics as integer arrays."""
+    tracked = [np.full(len(ids), 7) for ids in gt]
+    scores = [np.eye(len(ids)) for ids in gt]
+    expected = metric([np.asarray(ids, dtype=int) for ids in gt], tracked, scores)
+    actual = metric(gt, [ids if len(ids) else [] for ids in tracked], scores)
+    np.testing.assert_equal(actual, expected)
+
+
 @pytest.mark.parametrize("large_ids_in_gt", [True, False], ids=["ground-truth", "tracker"])
 def test_empty_frame_preserves_distinct_large_ids(large_ids_in_gt: bool) -> None:
     """An untyped empty frame must not merge adjacent integer IDs in the other frames."""
