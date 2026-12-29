@@ -22,13 +22,16 @@ UNDOCUMENTED = {
 }
 
 
+def _directive_paths(markdown: str) -> list[str]:
+    """Return the object paths of all mkdocstrings `:::` directives outside code blocks and HTML comments."""
+    # One pattern, so that whichever block opens first wins.
+    text = re.sub(r"^```.*?^```|<!--.*?-->", "", markdown, flags=re.MULTILINE | re.DOTALL)
+    return re.findall(r"^::: +([\w.]+)", text, flags=re.MULTILINE)
+
+
 def _rendered_paths() -> list[str]:
-    """Return the object paths of all mkdocstrings `:::` directives outside fenced code blocks."""
-    paths = []
-    for page in API_PAGES:
-        text = re.sub(r"^```.*?^```", "", page.read_text(encoding="utf-8"), flags=re.MULTILINE | re.DOTALL)
-        paths += re.findall(r"^::: +([\w.]+)", text, flags=re.MULTILINE)
-    return paths
+    """Return the object paths that the API pages render."""
+    return [path for page in API_PAGES for path in _directive_paths(page.read_text(encoding="utf-8"))]
 
 
 def _resolve(path: str) -> object:
@@ -53,3 +56,17 @@ def test_every_public_name_is_on_an_api_page(package_name: str) -> None:
     ]
 
     assert missing == []
+
+
+@pytest.mark.parametrize(
+    ("markdown", "expected"),
+    [
+        pytest.param("::: trackers.SORTTracker\n", ["trackers.SORTTracker"], id="plain"),
+        pytest.param("```\n::: trackers.SORTTracker\n```\n", [], id="fenced"),
+        pytest.param("<!--\n::: trackers.SORTTracker\n-->\n", [], id="commented"),
+        pytest.param("<!-- old\n\n::: trackers.SORTTracker\n-->\n::: trackers.ByteTrackTracker\n", ["trackers.ByteTrackTracker"], id="after"),
+    ],
+)
+def test_only_rendered_directives_count(markdown: str, expected: list[str]) -> None:
+    """A directive in a code block or an HTML comment renders nothing, so it documents nothing."""
+    assert _directive_paths(markdown) == expected

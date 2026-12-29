@@ -12,12 +12,15 @@ description: Python API reference for I/O utilities in Roboflow Trackers — vid
 
 ```python
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from trackers import load_mot_file
 
-Path("example.txt").write_text("1,1,100,200,50,80,1,-1,-1,-1\n2,1,105,198,50,80,1,-1,-1,-1\n")
+tmp = TemporaryDirectory()  # keeps the example away from your own files
+path = Path(tmp.name, "example.txt")
+path.write_text("1,1,100,200,50,80,1,-1,-1,-1\n2,1,105,198,50,80,1,-1,-1,-1\n")
 
-frames = load_mot_file("example.txt")
+frames = load_mot_file(path)
 print(sorted(frames))  # [1, 2]
 print(frames[2].ids, frames[2].boxes)  # [1] [[105. 198.  50.  80.]]
 ```

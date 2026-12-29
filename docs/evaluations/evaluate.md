@@ -148,20 +148,24 @@ This example writes a two-frame sequence, so you can run it as it is:
 
 ```python
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from trackers.eval import evaluate_mot_sequence, evaluate_mot_sequences
 
-Path("gt/seq-01/gt").mkdir(parents=True, exist_ok=True)
-Path("results").mkdir(exist_ok=True)
-Path("gt/seq-01/gt/gt.txt").write_text("1,1,100,200,50,80,1,1,1.0\n2,1,105,198,50,80,1,1,1.0\n")
-Path("results/seq-01.txt").write_text("1,7,100,200,50,80,1,-1,-1,-1\n")
+tmp = TemporaryDirectory()  # keeps the example away from your own files
+gt_dir, results_dir = Path(tmp.name, "gt"), Path(tmp.name, "results")
+gt_file, results_file = gt_dir / "seq-01/gt/gt.txt", results_dir / "seq-01.txt"
+gt_file.parent.mkdir(parents=True)
+results_dir.mkdir()
+gt_file.write_text("1,1,100,200,50,80,1,1,1.0\n2,1,105,198,50,80,1,1,1.0\n")
+results_file.write_text("1,7,100,200,50,80,1,-1,-1,-1\n")
 
 metrics = ["CLEAR", "HOTA", "Identity"]
 
-one = evaluate_mot_sequence("gt/seq-01/gt/gt.txt", "results/seq-01.txt", metrics=metrics)
+one = evaluate_mot_sequence(gt_file, results_file, metrics=metrics)
 print(one.CLEAR.MOTA, one.Identity.IDF1)  # 0.5 0.6666666666666666
 
-benchmark = evaluate_mot_sequences("gt", "results", metrics=metrics)
+benchmark = evaluate_mot_sequences(gt_dir, results_dir, metrics=metrics)
 print(benchmark.sequences["seq-01"].HOTA.HOTA)  # 0.5
 print(benchmark.aggregate.CLEAR.MOTA)  # 0.5
 print(benchmark.table(columns=["MOTA", "HOTA", "IDF1"]))
