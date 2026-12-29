@@ -116,6 +116,16 @@ Call **`tracker.reset()`** when you switch videos so the last timestamp does not
 
 **Timestamps must not go backwards.** If `timestamp` is less than the previous call, `update()` **warns and skips the whole step** (tracks unchanged, output IDs are `-1`). Reorder by capture time and call again. **Duplicate** timestamps (same capture time twice) only skip predict; association still runs on the last state.
 
+**Whole-millisecond timestamps are too coarse for `lost_track_buffer=0` at high frame rates.** With a zero buffer, a track seen on every frame should keep its ID, and one skipped frame should expire it. When timestamps are rounded to whole milliseconds, this holds only up to about 666 FPS, with exceptions near 500 FPS:
+
+| `frame_rate`                            | Effect with `lost_track_buffer=0` and whole-millisecond timestamps                                                                                                                                                                                       |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| About 500 FPS                           | Frame times that start on a half millisecond can read 3 ms for one frame and for two, so a track can keep its ID after a skipped frame. Just above 500 FPS with large timestamps, such as Unix time, a track seen on every frame can rarely lose its ID. |
+| Above about 666 FPS                     | One frame and two frames can read the same (2 ms for both at 800 FPS), so a track can keep its ID after a skipped frame.                                                                                                                                 |
+| About 1000 FPS, and from about 2000 FPS | A rounded gap can exceed the limit for a track seen on every frame, so that track can lose its ID.                                                                                                                                                       |
+
+Pass timestamps with a finer resolution at such rates. A `lost_track_buffer` of 1 or more does not have these limits: its budget of at least 1/30 s is longer than one frame above 30 FPS, and it allows for millisecond rounding.
+
 **`frame_rate` should match your reference timeline.** If the file is 24 FPS but you set `frame_rate=30`, each step over-predicts motion. Same parameter already mattered for threshold scaling in fixed mode; it matters more when gaps are measured in seconds.
 
 **OC-SORT:** ORU still steps in frame units, not wall-clock gaps.

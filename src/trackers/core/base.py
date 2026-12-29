@@ -638,10 +638,11 @@ class BaseTracker(ABC):
         less than 1.5 periods by up to one float step of the timestamp (0.24 us for Unix time), so that a skipped frame
         which reads 3 ms expires the track.
 
-        With timestamps rounded to whole milliseconds, this holds up to about 666 FPS, with one exception: at 500 FPS,
-        frame times that start on a half millisecond can read 3 ms for one frame and for two. Above 666 FPS, one frame
-        and two frames can often read the same (2 ms for both at 800 FPS). In these cases a track can keep its ID after
-        a skipped frame. At about 1000 FPS and from about 2000 FPS, a rounded gap can also exceed the limit for a track
+        With timestamps rounded to whole milliseconds, this holds up to about 666 FPS, with exceptions near 500 FPS:
+        frame times that start on a half millisecond can read 3 ms for one frame and for two, and just above 500 FPS on
+        large clocks such as Unix time a track seen on every frame can rarely expire. Above 666 FPS, one frame and two
+        frames can often read the same (2 ms for both at 800 FPS). In these cases a track can keep its ID after a
+        skipped frame. At about 1000 FPS and from about 2000 FPS, a rounded gap can also exceed the limit for a track
         seen on every frame. Pass timestamps with a finer resolution at such rates.
         """
         budget = self._lost_track_time_budget(timing, self.maximum_time_without_update)
@@ -693,8 +694,10 @@ class BaseTracker(ABC):
 
         Args:
             detections: Current frame detections with xyxy, confidence, class_id.
-            frame: Current video frame in BGR format (H, W, 3), or ``None``.
-                Used by trackers with camera motion compensation (e.g. BoTSORT).
+            frame: Current video frame of shape ``(H, W, 3)``, or ``None``. Use
+                BGR, except for a ``McByteTracker`` created with a mask manager,
+                which needs RGB. Used by camera motion compensation, BoT-SORT Re-ID
+                (which requires it) and the McByte mask pipeline.
             timestamp: Absolute time of the current frame in seconds, or
                 ``None`` for fixed-rate mode (``frame_step = 1.0`` per call).
                 Must be non-negative. When provided, elapsed seconds are

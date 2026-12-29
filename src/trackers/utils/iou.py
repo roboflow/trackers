@@ -12,6 +12,10 @@ from fractions import Fraction
 import numpy as np
 import supervision as sv
 
+# Up to this corner magnitude ``m``, float32 areas, unions and squared distances stay finite: the largest sum of
+# products is ``2 * (2 * m) ** 2 = 2**127``.
+_FLOAT32_CORNER_LIMIT = 2.0**62
+
 
 class BaseIoU(ABC):
     """Abstract base for IoU similarity metrics used in tracker association.
@@ -247,6 +251,10 @@ def _prepare_signed_boxes(boxes_1: np.ndarray, boxes_2: np.ndarray) -> tuple[np.
     boxes_1, boxes_2 = _promote_boxes(boxes_1), _promote_boxes(boxes_2)
     # Areas rounded in a narrower type than the intersection can make the union too small and push IoU above 1.
     dtype = np.result_type(boxes_1, boxes_2)
+    if dtype.type is np.float32 and any(
+        np.abs(boxes).max(initial=0) > _FLOAT32_CORNER_LIMIT for boxes in (boxes_1, boxes_2)
+    ):
+        dtype = np.dtype(np.float64)
     return boxes_1.astype(dtype, copy=False), boxes_2.astype(dtype, copy=False)
 
 

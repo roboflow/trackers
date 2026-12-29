@@ -333,6 +333,26 @@ class TestSignedIoUMixedPrecision:
 
         np.testing.assert_array_equal(batched[:1], alone)
 
+    @pytest.mark.parametrize(
+        "scale",
+        [
+            pytest.param(2.0**62, id="largest-safe-corner"),
+            pytest.param(2.0**64, id="area-overflows"),
+            pytest.param(2.0**127, id="width-overflows"),
+        ],
+    )
+    def test_float32_score_does_not_depend_on_scale(self, metric: BaseIoU, scale: float) -> None:
+        """Boxes score as at unit scale although their areas or widths exceed the float32 range."""
+        left = np.array([[-1, -1, 1, 1]], dtype=np.float32)
+        right = np.array([[-1, -1, 1, 1], [0, -0.5, 1, 1]], dtype=np.float32)
+        expected = metric.compute(left, right)
+
+        with np.errstate(over="raise", invalid="raise"):
+            result = metric.compute(left * np.float32(scale), right * np.float32(scale))
+
+        assert result[0, 0] == 1.0
+        np.testing.assert_allclose(result, expected, rtol=0, atol=1e-6)
+
 
 @pytest.mark.parametrize(
     "start_dtype, end_dtype, limit",

@@ -408,9 +408,35 @@ def test_xywh_integer_extents_do_not_wrap(overlap: Callable, inner_first: float)
 
 
 @pytest.mark.parametrize("overlap", [pytest.param(box_iou, id="iou"), pytest.param(box_ioa, id="ioa")])
-def test_xywh_preserves_wide_integer_endpoint_addition(overlap: Callable) -> None:
-    """Compute an int64 endpoint before conversion rounds its origin."""
-    # Casting x to float64 first would round it down and collapse this box.
-    x = 2**53 + 1
-    boxes = np.array([[x, 0, 1, 1]], dtype=np.int64)
+@pytest.mark.parametrize(
+    ("dtype", "origin", "size"),
+    [
+        # Casting the origin to float64 first would round it down and collapse this box.
+        pytest.param(np.int64, 2**53 + 1, 1, id="int64-origin-rounds"),
+        pytest.param(np.int64, 2**63 - 4096, 8192, id="int64-endpoint-wraps"),
+        pytest.param(np.uint64, 2**64 - 4096, 8192, id="uint64-endpoint-wraps"),
+    ],
+)
+def test_xywh_preserves_wide_integer_endpoint_addition(
+    overlap: Callable, dtype: type[np.integer], origin: int, size: int
+) -> None:
+    """Compute 64-bit integer endpoints exactly, also when they exceed the dtype."""
+    boxes = np.array([[origin, origin, size, size]], dtype=dtype)
     np.testing.assert_array_equal(overlap(boxes, boxes, box_format="xywh"), [[1.0]])
+
+
+@pytest.mark.parametrize(
+    ("outer", "inner", "box_format"),
+    [
+        pytest.param([2**63 - 2, 0, 2, 2], [2**63 - 2, 0, 1, 1], "xywh", id="xywh-past-int64"),
+        pytest.param([2**53, 0, 2**53 + 2, 2], [2**53, 0, 2**53 + 1, 1], "xyxy", id="xyxy-above-float64"),
+    ],
+)
+def test_unequal_wide_integer_boxes_keep_their_extents(
+    outer: list[int], inner: list[int], box_format: BoxFormat
+) -> None:
+    """Differences of 64-bit integer corners are exact, also next to a distant box."""
+    outers = np.array([outer], dtype=np.int64)
+    inners = np.array([inner, [0, 0, 1, 1]], dtype=np.int64)
+    np.testing.assert_array_equal(box_iou(inners, outers, box_format=box_format), [[0.25], [0.0]])
+    np.testing.assert_array_equal(box_ioa(outers, inners, box_format=box_format), [[0.25, 0.0]])

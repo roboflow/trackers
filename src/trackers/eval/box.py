@@ -18,6 +18,9 @@ from trackers.eval.constants import EPS
 
 BoxFormat = Literal["xyxy", "xywh"]
 
+# Up to this magnitude float64 holds every integer coordinate, endpoint and difference exactly.
+_EXACT_INTEGER_LIMIT = 2**52
+
 
 def _xywh_to_xyxy(boxes: np.ndarray) -> np.ndarray:
     """Convert boxes from xywh format to xyxy format.
@@ -28,13 +31,41 @@ def _xywh_to_xyxy(boxes: np.ndarray) -> np.ndarray:
     Returns:
         Array of shape `(N, 4)` in xyxy format `(x0, y0, x1, y1)`.
     """
-    # Widen narrow coordinates before addition, but keep wide integers exact
-    # until the endpoints are computed (float64 cannot represent every int64).
+    # Widen narrow coordinates before addition; 64-bit inputs keep their type.
     dtype = np.float64 if boxes.dtype.itemsize < 8 else boxes.dtype
     boxes = boxes.astype(dtype, copy=True)
     boxes[:, 2] = boxes[:, 0] + boxes[:, 2]
     boxes[:, 3] = boxes[:, 1] + boxes[:, 3]
     return boxes
+
+
+def _to_corners(boxes: np.ndarray, box_format: BoxFormat) -> np.ndarray:
+    """Return xyxy corners in a type that keeps their differences exact.
+
+    Args:
+        boxes: Array of shape `(N, 4)` or wider, in `box_format`.
+        box_format: Either `"xyxy"` or `"xywh"`.
+
+    Returns:
+        float64 corners, or Python integers for 64-bit integer boxes that float64 would round.
+    """
+    beyond_float64 = (
+        boxes.dtype.kind in "iu"
+        and boxes.dtype.itemsize >= 8
+        and bool(
+            np.any(boxes[:, :4] > _EXACT_INTEGER_LIMIT)
+            or (boxes.dtype.kind == "i" and np.any(boxes[:, :4] < -_EXACT_INTEGER_LIMIT))
+        )
+    )
+    if not beyond_float64:
+        if box_format == "xywh":
+            boxes = _xywh_to_xyxy(boxes)
+        return np.asarray(boxes, dtype=np.float64)
+
+    corners = boxes[:, :4].astype(object)
+    if box_format == "xywh":
+        corners[:, 2:] += corners[:, :2]
+    return corners
 
 
 def box_iou(
@@ -165,16 +196,10 @@ def _calculate_box_ious(
             f"boxes1 and boxes2 must have matching trailing dimensions of at least 4, got {columns1} and {columns2}"
         )
 
-    # Convert xywh to xyxy if needed
-    if box_format == "xywh":
-        boxes1 = _xywh_to_xyxy(boxes1)
-        boxes2 = _xywh_to_xyxy(boxes2)
-    elif box_format != "xyxy":
+    if box_format not in ("xyxy", "xywh"):
         raise ValueError(f"box_format must be 'xyxy' or 'xywh', got '{box_format}'")
-
-    # Ensure float64 for numerical precision
-    boxes1 = np.asarray(boxes1, dtype=np.float64)
-    boxes2 = np.asarray(boxes2, dtype=np.float64)
+    boxes1 = _to_corners(boxes1, box_format)
+    boxes2 = _to_corners(boxes2, box_format)
 
     # xyxy layout: columns 0, 1, 2, 3 = x0, y0, x1, y1
     # Calculate intersection dimensions by broadcasting each coordinate plane
@@ -183,18 +208,20 @@ def _calculate_box_ious(
         np.minimum(boxes1[:, np.newaxis, 2], boxes2[np.newaxis, :, 2])
         - np.maximum(boxes1[:, np.newaxis, 0], boxes2[np.newaxis, :, 0]),
         0,
-    )
+    ).astype(np.float64, copy=False)
     intersection_height = np.maximum(
         np.minimum(boxes1[:, np.newaxis, 3], boxes2[np.newaxis, :, 3])
         - np.maximum(boxes1[:, np.newaxis, 1], boxes2[np.newaxis, :, 1]),
         0,
-    )
+    ).astype(np.float64, copy=False)
     intersection = intersection_width * intersection_height
     # Not dead code: frees 2x (N, M) float64 before the union/IoU tail (-40% peak mem).
     del intersection_width, intersection_height
 
     # Area of boxes1
-    area1 = (boxes1[..., 2] - boxes1[..., 0]) * (boxes1[..., 3] - boxes1[..., 1])
+    area1 = (boxes1[..., 2] - boxes1[..., 0]).astype(np.float64, copy=False) * (boxes1[..., 3] - boxes1[..., 1]).astype(
+        np.float64, copy=False
+    )
 
     if do_ioa:
         # IoA: Intersection over Area of boxes1
@@ -204,7 +231,9 @@ def _calculate_box_ious(
         return ioas
     else:
         # IoU: Intersection over Union
-        area2 = (boxes2[..., 2] - boxes2[..., 0]) * (boxes2[..., 3] - boxes2[..., 1])
+        area2 = (boxes2[..., 2] - boxes2[..., 0]).astype(np.float64, copy=False) * (
+            boxes2[..., 3] - boxes2[..., 1]
+        ).astype(np.float64, copy=False)
         union = area1[:, np.newaxis] + area2[np.newaxis, :] - intersection
 
         # Handle edge cases to avoid division issues

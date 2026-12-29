@@ -224,6 +224,36 @@ class TestMaskManagerModeValidation:
         assert "--gt_file (or --gt-file) is a --mode gt option" in capsys.readouterr().err
 
 
+class TestMaskManagerGroundTruthReplay:
+    """``--mode gt`` checks the ground-truth file before it builds a model or processes a frame."""
+
+    @pytest.mark.parametrize(
+        "box",
+        [
+            pytest.param("nan,20,30,40", id="nan-left"),
+            pytest.param("10,-inf,30,40", id="negative-inf-top"),
+            pytest.param("10,20,inf,40", id="inf-width"),
+            pytest.param("10,20,30,1e39", id="height-overflows-float32"),
+        ],
+    )
+    @pytest.mark.parametrize("frame", [pytest.param(2, id="replayed"), pytest.param(5, id="after-end-frame")])
+    def test_non_finite_box_is_rejected(
+        self, box: str, frame: int, tmp_path: Path, capsys: pytest.CaptureFixture
+    ) -> None:
+        """A box that is not finite as float32 fails with its position before the run directory exists."""
+        gt_file = tmp_path / "gt.txt"
+        gt_file.write_text(f"1,7,10,20,30,40,1\n{frame},7,{box},1\n", encoding="utf-8")
+        output_root = tmp_path / "outputs"
+
+        exit_code = mask_manager_inspection(
+            tmp_path, mode="gt", gt_file=gt_file, start_frame=1, end_frame=2, output_root=output_root, device="cpu"
+        )
+
+        assert exit_code == 1
+        assert f"non-finite coordinates in {gt_file}, frame {frame}, tracklet 7: {box}" in capsys.readouterr().err
+        assert not output_root.exists()
+
+
 class TestInspectCommonHelpers:
     """Helpers shared by the components, extracted only where implementations matched."""
 
