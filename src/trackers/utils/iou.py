@@ -227,6 +227,8 @@ def _promote_boxes(boxes: np.ndarray) -> np.ndarray:
 def _needs_exact_coordinates(boxes: np.ndarray) -> bool:
     """Check whether integer coordinates or twice their centers may round in float64."""
     limit = 2**52
+    if boxes.dtype.kind == "O":
+        return any(isinstance(value, (int, np.integer)) and abs(int(value)) > limit for value in boxes.flat)
     return (
         boxes.dtype.kind in "iu"
         and boxes.dtype.itemsize >= 8
@@ -236,10 +238,36 @@ def _needs_exact_coordinates(boxes: np.ndarray) -> bool:
 
 def _exact_coordinates(boxes: np.ndarray) -> np.ndarray:
     """Keep integer and mixed floating coordinates exact until their differences are known."""
-    if boxes.dtype.kind == "f":
-        values = (Fraction(*value.as_integer_ratio()) for value in boxes.flat)
-        return np.fromiter(values, dtype=object, count=boxes.size).reshape(boxes.shape)
-    return boxes.astype(object)
+    objects = boxes.astype(object)
+    if boxes.dtype.kind in "iu":
+        return objects
+    # An object array can hold floats beside integers, so it is converted value by value too.
+    values = map(_exact_value, objects.flat)
+    return np.fromiter(values, dtype=object, count=objects.size).reshape(objects.shape)
+
+
+def _exact_value(value: object) -> object:
+    """Keep NumPy integers and finite floating coordinates exact in object arithmetic."""
+    if isinstance(value, np.integer):
+        return int(value)
+    if isinstance(value, (float, np.floating)) and np.isfinite(value):
+        return Fraction(*value.as_integer_ratio())
+    return value
+
+
+def _round_to_float64(values: np.ndarray) -> np.ndarray:
+    """Round each exact value to float64 and use signed infinity on conversion overflow."""
+    try:
+        return values.astype(np.float64)
+    except OverflowError:
+        # A value slightly above the largest float can still round to it. Only saturate values whose cast raises.
+        rounded = np.empty(values.shape, dtype=np.float64)
+        for index, value in enumerate(values.flat):
+            try:
+                rounded.flat[index] = float(value)
+            except OverflowError:
+                rounded.flat[index] = np.inf if value > 0 else -np.inf
+        return rounded
 
 
 def _float32_safe(boxes: np.ndarray) -> np.ndarray:
@@ -271,7 +299,7 @@ def _prepare_signed_boxes(boxes_1: np.ndarray, boxes_2: np.ndarray) -> tuple[np.
 def _coordinate_difference(right: np.ndarray, left: np.ndarray) -> np.ndarray:
     """Subtract before converting exact coordinates to the working floating type."""
     difference = right - left
-    return difference.astype(np.float64) if difference.dtype.kind == "O" else difference
+    return _round_to_float64(difference) if difference.dtype.kind == "O" else difference
 
 
 def _add_with_error(left: np.ndarray, right: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -290,7 +318,7 @@ def _center_displacement(corners_1: np.ndarray, corners_2: np.ndarray) -> tuple[
     """
     if corners_1.dtype.kind == "O":
         difference = corners_2 - corners_1
-        dx, dy = ((difference[:2] + difference[2:]) / 2).astype(np.float64)
+        dx, dy = _round_to_float64((difference[:2] + difference[2:]) / 2)
         return dx, dy
     # Opposing corner differences of a large size change cancel down to a small center motion, so add back what each
     # step rounded away. Halve the corners first, so no step overflows unless the displacement itself does.

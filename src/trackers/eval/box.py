@@ -15,7 +15,7 @@ from typing import Literal
 import numpy as np
 
 from trackers.eval.constants import EPS
-from trackers.utils.iou import _exact_coordinates, _needs_exact_coordinates
+from trackers.utils.iou import _exact_coordinates, _needs_exact_coordinates, _round_to_float64
 
 BoxFormat = Literal["xyxy", "xywh"]
 
@@ -39,6 +39,12 @@ def _xywh_to_xyxy(boxes: np.ndarray) -> np.ndarray:
 
 def _finite_rows(boxes: np.ndarray) -> np.ndarray:
     """Return which boxes hold finite coordinates only; NaN and inf have no exact value."""
+    if boxes.dtype.kind == "O":
+        # Object rows can contain wide integers. Inspect their floating coordinates without narrowing the row.
+        finite = (
+            all(np.isfinite(value) for value in row if isinstance(value, (float, np.floating))) for row in boxes[:, :4]
+        )
+        return np.fromiter(finite, dtype=bool, count=len(boxes))
     if boxes.dtype.kind != "f":
         return np.ones(len(boxes), dtype=bool)
     return np.isfinite(boxes[:, :4]).all(axis=1)
@@ -198,18 +204,23 @@ def _calculate_box_ious(
     if box_format not in ("xyxy", "xywh"):
         raise ValueError(f"box_format must be 'xyxy' or 'xywh', got '{box_format}'")
     needs_exact = any(_needs_exact_coordinates(boxes[:, :4]) for boxes in (boxes1, boxes2))
+    if not needs_exact:
+        return _float64_overlaps(boxes1, boxes2, do_ioa, box_format)
     finite1, finite2 = _finite_rows(boxes1), _finite_rows(boxes2)
-    if needs_exact and not (finite1.all() and finite2.all()):
+    if not (finite1.all() and finite2.all()):
         # Only the pairs of a NaN or inf box are left in float64; every other pair keeps its exact score.
-        overlaps = _float64_overlaps(boxes1, boxes2, do_ioa, box_format)
+        # Object coordinates beyond float64 range must saturate before approximate arithmetic can run.
+        approximate1 = _round_to_float64(boxes1[:, :4]) if boxes1.dtype.kind == "O" else boxes1
+        approximate2 = _round_to_float64(boxes2[:, :4]) if boxes2.dtype.kind == "O" else boxes2
+        overlaps = _float64_overlaps(approximate1, approximate2, do_ioa, box_format)
         if finite1.any() and finite2.any():
             finite_pairs = np.ix_(finite1, finite2)
             overlaps[finite_pairs] = _calculate_box_ious(
                 boxes1[finite1], boxes2[finite2], box_format=box_format, do_ioa=do_ioa
             )
         return overlaps
-    boxes1 = _to_corners(boxes1, box_format, exact=needs_exact)
-    boxes2 = _to_corners(boxes2, box_format, exact=needs_exact)
+    boxes1 = _to_corners(boxes1, box_format, exact=True)
+    boxes2 = _to_corners(boxes2, box_format, exact=True)
     return _corner_overlaps(boxes1, boxes2, do_ioa)
 
 

@@ -14,6 +14,8 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 
 ## [Unreleased]
 
+- _Fixed:_ **Box overlap scores preserve extreme coordinates** — IoU and IoA keep mixed integer and floating coordinates exact when an input has wide integers, including in object arrays beside non-finite rows. GIoU, DIoU and CIoU handle float64 conversion overflow without changing a neighboring value that can still round to a finite result ([#721](https://github.com/roboflow/trackers/pull/721)).
+
 - _Fixed:_ **`trackers inspect mcbyte` gives each compared mode the channel order it expects** — the mode without a mask manager received RGB frames, so its camera motion compensation read swapped channels; it now receives BGR ([#709](https://github.com/roboflow/trackers/pull/709)).
 
 - _Fixed:_ **Timestamps work when one frame lasts longer than the lost-track budget** — all six trackers removed every track before association in that case, e.g. at 0.5 FPS with the default `lost_track_buffer=30`, so no ID was kept. Before matching, an active track gets 1.5 nominal frame periods when its configured budget is shorter than one period. Tracks that have already missed a prediction step keep their configured budget ([#698](https://github.com/roboflow/trackers/pull/698)).
