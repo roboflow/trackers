@@ -19,8 +19,6 @@ Sections
 
 from __future__ import annotations
 
-from contextlib import nullcontext
-
 import numpy as np
 import pytest
 import supervision as sv
@@ -1513,22 +1511,31 @@ class TestEmptyResultKeepsInputFields:
         assert all(result.tracker_id == -1)
 
 
-@pytest.mark.parametrize("tracker_id", ["botsort", "cbiou", "mcbyte"])
-@pytest.mark.parametrize(
-    "missed, expected_id", [pytest.param(False, 0, id="active"), pytest.param(True, -1, id="missed")]
-)
-@pytest.mark.parametrize("step", [pytest.param(0.0, id="duplicate"), pytest.param(0.04, id="advancing")])
-def test_low_confidence_match_after_timestamp_step(
-    tracker_id: str, missed: bool, expected_id: int, step: float
-) -> None:
-    """Only a still-active track may match a low-confidence detection whether or not time advances."""
+@pytest.fixture(params=[pytest.param((False, 0), id="active"), pytest.param((True, -1), id="missed")])
+def low_confidence_track_history(tracker_id: str, request: pytest.FixtureRequest) -> tuple[BaseTracker, float, int]:
+    """Provide an active or missed track, its last timestamp, and the expected match ID."""
+    missed, expected_id = request.param
     tracker = _warmed_up_tracker(tracker_id)
     timestamp = _WARMUP_TIMESTAMPS[-1]
     if missed:
         timestamp = _NEXT_TIMESTAMP
         tracker.update(sv.Detections.empty(), timestamp=timestamp)
+    return tracker, timestamp, expected_id
 
-    with pytest.warns(UserWarning, match="duplicate timestamp") if step == 0 else nullcontext():
-        result = tracker.update(_detections_with_fields([0.4]), timestamp=timestamp + step)
 
-    np.testing.assert_array_equal(result.tracker_id, [expected_id])
+@pytest.mark.parametrize("tracker_id", ["botsort", "cbiou", "mcbyte"])
+class TestLowConfidenceAssociationTiming:
+    """Check that low-confidence detections match only active tracks."""
+
+    def test_duplicate_timestamp(self, low_confidence_track_history: tuple[BaseTracker, float, int]) -> None:
+        """Only an active track matches at a repeated timestamp, and prediction is skipped with a warning."""
+        tracker, timestamp, expected_id = low_confidence_track_history
+        with pytest.warns(UserWarning, match="duplicate timestamp"):
+            result = tracker.update(_detections_with_fields([0.4]), timestamp=timestamp)
+        np.testing.assert_array_equal(result.tracker_id, [expected_id])
+
+    def test_advancing_timestamp(self, low_confidence_track_history: tuple[BaseTracker, float, int]) -> None:
+        """Only an active track matches after time advances and prediction runs."""
+        tracker, timestamp, expected_id = low_confidence_track_history
+        result = tracker.update(_detections_with_fields([0.4]), timestamp=timestamp + 0.04)
+        np.testing.assert_array_equal(result.tracker_id, [expected_id])
