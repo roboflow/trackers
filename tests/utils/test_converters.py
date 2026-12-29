@@ -178,6 +178,26 @@ class TestXCYCSRConversion:
 
         np.testing.assert_array_equal(state.reshape(-1, 4)[0, :2], [float(center), float(center)])
 
+    @pytest.mark.parametrize(
+        ("dtype", "left", "width", "height"),
+        [
+            pytest.param(np.int64, 0, 2**53 + 1, 3, id="int64-width-rounds"),
+            pytest.param(np.int64, -(2**62), 2**63 + 1025, 3, id="int64-width-overflows"),
+            pytest.param(np.uint64, 0, 2**64 - 1025, 2**64 - 1025, id="uint64-both-round"),
+        ],
+    )
+    @pytest.mark.parametrize("batched", [False, True])
+    def test_area_of_wide_integer_box_is_rounded_once(
+        self, dtype: type[np.number], left: int, width: int, height: int, batched: bool
+    ) -> None:
+        """The area is the float nearest to the exact product although an extent is not exact."""
+        box = np.array([left, 0, left + width, height], dtype=dtype)
+        boxes = box[None, :] if batched else box
+
+        state = xyxy_to_xcycsr(boxes)
+
+        assert state.reshape(-1, 4)[0, 2] == float(width * height)
+
     def test_xyxy_to_xcycsr_zero_height(self) -> None:
         """A zero-height box yields a finite xcycsr (no NaN/Inf) with scale=0."""
         xyxy = np.array([0.0, 0.0, 10.0, 0.0])

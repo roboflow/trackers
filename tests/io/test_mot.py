@@ -425,7 +425,7 @@ class TestLoadMotFile:
         ],
     )
     def test_non_finite_frame_id_or_class_raises(self, tmp_path: Path, row: str, field: str) -> None:
-        """A non-finite or out-of-range frame, id or class raises instead of crashing or casting arbitrarily."""
+        """A non-finite frame, id or class, or an out-of-range id, raises instead of crashing or casting arbitrarily."""
         mot_file = tmp_path / "gt.txt"
         mot_file.write_text(f"1,3,10,20,30,40,1,1,1\n{row}\n", encoding="utf-8")
 

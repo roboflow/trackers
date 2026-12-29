@@ -14,6 +14,7 @@ import numpy as np
 import pytest
 
 from trackers.eval.box import EPS, BoxFormat, box_ioa, box_iou
+from trackers.utils.iou import _exact_coordinates
 
 
 class TestBoxIoU:
@@ -469,6 +470,7 @@ def test_wide_integer_and_float_boxes_match_rational_arithmetic(
     )
     floats = np.array(
         [[2**53 + x, 0.1, third_column + size, 1.7] for x in (-2, 0, 2) for size in (3, 4, 6)]
+        + [[2**53 + x, 0, third_column + size, 2] for x in (-2, 0, 2) for size in (3, 4, 6)]
         + [[0.1, 0.1, 2**53, 1.7]],
         dtype=np.float64,
     )
@@ -479,6 +481,23 @@ def test_wide_integer_and_float_boxes_match_rational_arithmetic(
     corners1, corners2 = _rational_corners(boxes1, box_format), _rational_corners(boxes2, box_format)
     assert result.dtype == np.float64
     np.testing.assert_array_equal(result, _naive_matrix(corners1, corners2, reference).astype(np.float64))
+
+
+@pytest.mark.parametrize("dtype", [pytest.param(np.float64, id="float64"), pytest.param(object, id="object")])
+@pytest.mark.parametrize(
+    ("value", "expected_type"),
+    [
+        pytest.param(2.0**53 + 2, int, id="integral"),
+        pytest.param(float(np.finfo(np.float64).max), int, id="largest"),
+        pytest.param(-0.1, Fraction, id="fractional"),
+    ],
+)
+def test_only_fractional_floats_become_fractions(value: float, expected_type: type, dtype: type[object]) -> None:
+    """Integral floats become integers of the same value, because pairwise fraction arithmetic is far slower."""
+    exact = _exact_coordinates(np.array([[value]], dtype=dtype))[0, 0]
+
+    assert type(exact) is expected_type
+    assert exact == value
 
 
 @pytest.mark.parametrize("value", [np.nan, np.inf])
