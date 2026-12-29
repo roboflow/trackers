@@ -13,7 +13,7 @@ Docs-only guidance (the benchmark-number cross-reference map, one per BENCH-XREF
 ```bash
 uv sync --frozen --group dev --extra tune  # same deps as the CI unit test job (Python >=3.10)
 uv run pytest -m "not integration"  # unit tests
-pre-commit run --all-files          # lint, format, types, license, spelling
+uv run pre-commit run --all-files   # lint, format, types, license, spelling
 ```
 
 Run the full `pre-commit` suite — never a single linter on its own. It wraps ruff, mypy, docformatter, mdformat, and codespell with the exact settings CI uses, so a passing hook run is the only meaningful signal.

@@ -637,6 +637,50 @@ def test_time_since_update_advances_for_unmatched(tracker_id: str) -> None:
     assert tracker.tracks[0].time_since_update == 5, "time_since_update should reflect 5 missed frames"
 
 
+@pytest.mark.parametrize("tracker_id", [*ALL_TRACKER_IDS, "mcbyte"])
+@pytest.mark.parametrize(
+    ("miss_timestamp", "recovery_timestamp"),
+    [
+        pytest.param(6 / 30, 7 / 30, id="distinct-timestamps"),
+        pytest.param(5 / 30, 7 / 30, id="duplicate-on-miss"),
+        pytest.param(6 / 30, 6 / 30, id="duplicate-on-recovery"),
+    ],
+)
+@pytest.mark.filterwarnings("ignore:.*duplicate timestamp:UserWarning")
+def test_miss_restarts_confirmation_streak_with_duplicate_timestamps(
+    tracker_id: str, miss_timestamp: float, recovery_timestamp: float
+) -> None:
+    """Matches before a miss don't count towards the three needed after it, even when prediction is skipped."""
+    tracker = _instantiate(tracker_id, minimum_consecutive_frames=3)
+    detection = _detection((100.0, 100.0, 150.0, 200.0))
+    for frame in range(4):  # leave startup, where some trackers confirm sooner
+        tracker.update(sv.Detections.empty(), timestamp=frame / 30)
+    for frame in range(4, 6):  # one match short of an ID
+        tracker.update(detection, timestamp=frame / 30)
+
+    tracker.update(sv.Detections.empty(), timestamp=miss_timestamp)
+    timestamps = [recovery_timestamp, 8 / 30, 9 / 30]
+    ids = [int(tracker.update(detection, timestamp=timestamp).tracker_id[0]) for timestamp in timestamps]
+
+    assert ids == [-1, -1, 0]
+
+
+@pytest.mark.parametrize("tracker_id", [*ALL_TRACKER_IDS, "mcbyte"])
+@pytest.mark.filterwarnings("ignore:.*duplicate timestamp:UserWarning")
+def test_confirmed_track_keeps_id_after_miss_on_duplicate_timestamp(tracker_id: str) -> None:
+    """A miss that adds no elapsed time leaves a confirmed track alive, even without a lost-track buffer."""
+    tracker = _instantiate(tracker_id, minimum_consecutive_frames=1, lost_track_buffer=0)
+    detection = _detection((100.0, 100.0, 150.0, 200.0))
+    for frame in range(4):
+        tracker.update(detection, timestamp=frame / 30)
+
+    tracker.update(sv.Detections.empty(), timestamp=3 / 30)
+    recovered = tracker.update(detection, timestamp=4 / 30)
+
+    assert recovered.tracker_id is not None
+    assert recovered.tracker_id.tolist() == [0]
+
+
 @pytest.mark.parametrize("tracker_id", ALL_TRACKER_IDS)
 def test_track_survives_short_occlusion(tracker_id: str) -> None:
     """A confirmed track stays alive across a short detection gap."""
@@ -1015,6 +1059,44 @@ def test_bytetrack_consecutive_counter_resets_on_miss() -> None:
     tracker.update(_detection(bbox))
     assert tracker.tracks[0].number_of_successful_consecutive_updates == 1
     assert tracker.tracks[0].tracker_id == -1
+
+
+@pytest.mark.parametrize("miss_timestamp", [pytest.param(1 / 30, id="distinct"), pytest.param(0.0, id="duplicate")])
+@pytest.mark.filterwarnings("ignore:.*duplicate timestamp:UserWarning")
+def test_bytetrack_keeps_track_without_id_on_first_miss(miss_timestamp: float) -> None:
+    """With one required frame, a track matched only once survives one miss and gets its ID on the next match."""
+    tracker = ByteTrackTracker(minimum_consecutive_frames=1)
+    detection = _detection((100.0, 100.0, 200.0, 200.0))
+    tracker.update(detection, timestamp=0.0)
+
+    tracker.update(sv.Detections.empty(), timestamp=miss_timestamp)
+    result = tracker.update(detection, timestamp=2 / 30)
+
+    assert result.tracker_id is not None
+    assert result.tracker_id.tolist() == [0]
+
+
+@pytest.mark.parametrize(
+    "miss_timestamps",
+    [
+        pytest.param((1 / 30, 2 / 30), id="distinct-timestamps"),
+        pytest.param((0.0, 1 / 30), id="duplicate-on-first-miss"),
+        pytest.param((1 / 30, 1 / 30), id="duplicate-on-second-miss"),
+    ],
+)
+@pytest.mark.filterwarnings("ignore:.*duplicate timestamp:UserWarning")
+def test_bytetrack_drops_track_without_id_on_second_miss(miss_timestamps: tuple[float, float]) -> None:
+    """A track matched only once is gone after two misses, so its object starts again without an ID."""
+    tracker = ByteTrackTracker(minimum_consecutive_frames=1)
+    detection = _detection((100.0, 100.0, 200.0, 200.0))
+    tracker.update(detection, timestamp=0.0)
+
+    for timestamp in miss_timestamps:
+        tracker.update(sv.Detections.empty(), timestamp=timestamp)
+    result = tracker.update(detection, timestamp=3 / 30)
+
+    assert result.tracker_id is not None
+    assert result.tracker_id.tolist() == [-1]
 
 
 def test_sort_trackers_property_emits_future_warning() -> None:

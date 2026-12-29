@@ -405,9 +405,11 @@ class McByteTracker(BaseTracker):
 
         This is the main per-frame entry point. If a mask manager is configured and a
         frame is provided, masks are updated before association using tracker lifecycle
-        events stored from the previous call. After association, the method stores the
-        current frame's visible tracklets, newly created tracklets, and explicitly
-        terminated tracklet IDs for the next frame's mask update.
+        events stored from the previous call. A repeated ``timestamp`` skips the mask
+        update, and association uses the masks from the previous call. After
+        association, the method stores the current frame's visible tracklets, newly
+        created tracklets, and explicitly terminated tracklet IDs for the next frame's
+        mask update.
 
         Args:
             detections: Supervision detections for the current frame. Must include

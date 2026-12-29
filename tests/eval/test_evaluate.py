@@ -355,6 +355,49 @@ class TestEvaluateEmptyPredictions:
             evaluate_mot_sequence(gt_path, tmp_path / "missing.txt")
 
 
+@pytest.mark.parametrize(
+    ("tracker_frames", "expected"),
+    [
+        pytest.param((1, 9), 9, id="tracker-ends-later"),
+        pytest.param((1, 7), 7, id="ground-truth-ends-last"),
+        pytest.param((), 7, id="no-predictions"),
+    ],
+)
+def test_frame_count_includes_frames_without_rows(
+    tmp_path: Path, tracker_frames: tuple[int, ...], expected: int
+) -> None:
+    """`CLR_Frames` counts every frame up to the last one, also those that neither file has a row for."""
+    row = "{},1,10,10,30,30,1,1,1\n"
+    (tmp_path / "gt.txt").write_text("".join(row.format(frame) for frame in (1, 7)))
+    (tmp_path / "tracker.txt").write_text("".join(row.format(frame) for frame in tracker_frames))
+
+    result = evaluate_mot_sequence(tmp_path / "gt.txt", tmp_path / "tracker.txt", metrics=["CLEAR"])
+
+    assert result.CLEAR is not None
+    assert result.CLEAR.CLR_Frames == expected
+
+
+class TestEvaluateFrameLimit:
+    """A corrupt frame number ends in an error instead of an evaluation that never finishes."""
+
+    @pytest.mark.parametrize("corrupt", ["gt.txt", "tracker.txt"])
+    def test_error_names_the_file_with_the_corrupt_frame(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], corrupt: str
+    ) -> None:
+        """`trackers eval` prints which file holds the frame number above the limit and returns 1."""
+        # A small limit: if the check is lost, the test fails instead of building billions of frames.
+        monkeypatch.setattr("trackers.io.mot._MAX_INFERRED_FRAMES", 5)
+        row = "1,1,10,10,30,30,1,1,1\n"
+        for name in ("gt.txt", "tracker.txt"):
+            (tmp_path / name).write_text(row + (row.replace("1,", "6,", 1) if name == corrupt else ""))
+
+        exit_code = eval_command(gt=tmp_path / "gt.txt", predictions=tmp_path / "tracker.txt")
+
+        assert exit_code == 1
+        error = capsys.readouterr().err
+        assert f"Error: Invalid frame number in {tmp_path / corrupt}: 6, expected at most 5" in error
+
+
 class TestEvaluateMOTSequencesClassConfig:
     """`class_config` passed to `evaluate_mot_sequences` must reach the per-sequence scoring."""
 

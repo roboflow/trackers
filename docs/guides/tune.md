@@ -149,7 +149,7 @@ Do not copy the `-1` placeholders from the detection layout into ground truth. T
 
 ## Tune a Sequence Subset
 
-Use a seqmap file when you want to tune on a specific subset of sequences.
+Use a seqmap file when you want to tune on a specific subset of sequences. Blank lines, lines starting with `#` (indented or not) and a `name` header line are skipped.
 
 ```text
 # seqmap.txt
@@ -192,6 +192,12 @@ MOT17-09-FRCNN
 Pass an encoder to BoT-SORT and the search adds `reid_config.appearance_threshold` and `reid_config.proximity_threshold`. Tune the two together: a looser proximity gate usually needs a stricter appearance threshold. To search only these two, hold the other search parameters at BoT-SORT's constructor defaults with `fixed_defaults`. `images_dir` is required, because the encoder reads the frames.
 
 Every trial replays the same detections, so `cache_embeddings=True` embeds each one once and reuses it, which saves most of a study's time. The embeddings then stay in memory for the whole study, about 1 GB per 500k detections, which is why it is off by default.
+
+These examples also need the `reid` extra:
+
+```bash
+pip install "trackers[tune,reid]"
+```
 
 === "CLI"
 

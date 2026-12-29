@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import errno
 import locale
+import re
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -941,6 +942,21 @@ class TestRunTrackerOnDetections:
         _run_tracker_on_detections(tracker, det_path, pred_path)
 
         assert pred_path.exists()
+
+    def test_corrupt_frame_number_raises_before_tracking(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A last frame above the limit is reported with its file, and no prediction file is written."""
+        from trackers import SORTTracker
+        from trackers.tune.tuner import _run_tracker_on_detections
+
+        monkeypatch.setattr("trackers.io.mot._MAX_INFERRED_FRAMES", 5)
+        det_path = tmp_path / "seq.txt"
+        pred_path = tmp_path / "pred.txt"
+        det_path.write_text("1,-1,10,20,100,80,0.90,-1,-1,-1\n6,-1,10,20,100,80,0.90,-1,-1,-1\n")
+
+        with pytest.raises(ValueError, match=rf"Invalid frame number in {re.escape(str(det_path))}: 6"):
+            _run_tracker_on_detections(SORTTracker(), det_path, pred_path)
+
+        assert not pred_path.exists()
 
     def test_raises_when_images_dir_set_but_frame_missing(self, tmp_path: Path) -> None:
         from trackers import SORTTracker

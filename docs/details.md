@@ -42,7 +42,7 @@ Contributions are welcome. To get started:
 1. Fork the [repository](https://github.com/roboflow/trackers) and clone it locally.
 2. Install development dependencies with `uv sync --frozen --group dev --extra tune`.
 3. Create a feature branch, make your changes, and add tests.
-4. Run `pre-commit run --all-files` to check formatting, linting, and type checks.
+4. Run `uv run pre-commit run --all-files` to check formatting, linting, and type checks.
 5. Open a pull request against the `develop` branch.
 
 See the [contributing guidelines](contributing.md) for full details on code style, commit conventions, and the review process.

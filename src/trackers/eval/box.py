@@ -30,8 +30,12 @@ def _xywh_to_xyxy(boxes: np.ndarray) -> np.ndarray:
         Array of shape `(N, 4)` in xyxy format `(x0, y0, x1, y1)`.
     """
     # Widen narrow coordinates before addition; 64-bit inputs keep their type.
-    dtype = np.float64 if boxes.dtype.itemsize < 8 else boxes.dtype
-    boxes = boxes.astype(dtype, copy=True)
+    if boxes.dtype.kind == "O":
+        # An object array can hold narrow NumPy numbers beside exact ones such as fractions, which must stay exact.
+        values = [value.item() if isinstance(value, np.generic) else value for value in boxes.flat]
+        boxes = np.fromiter(values, dtype=object, count=boxes.size).reshape(boxes.shape)
+    else:
+        boxes = boxes.astype(np.float64 if boxes.dtype.itemsize < 8 else boxes.dtype, copy=True)
     boxes[:, 2] = boxes[:, 0] + boxes[:, 2]
     boxes[:, 3] = boxes[:, 1] + boxes[:, 3]
     return boxes
@@ -98,6 +102,11 @@ def box_iou(
         ValueError: If box_format is not `"xyxy"` or `"xywh"`, or if the two box
             arrays disagree on column count or have fewer than 4 columns.
 
+    Note:
+        Floating-point boxes are measured in float64. The result is not meaningful once an area or the union of two
+        boxes overflows, as for squares about 1e154 px wide. An `"xywh"` box loses its width when that is less than
+        half the float64 spacing at its position, which is 1 px at `2**52`, and then does not overlap itself.
+
     Examples:
         >>> import numpy as np
         >>> from trackers.eval import box_iou
@@ -144,6 +153,11 @@ def box_ioa(
     Raises:
         ValueError: If box_format is not `"xyxy"` or `"xywh"`, or if the two box
             arrays disagree on column count or have fewer than 4 columns.
+
+    Note:
+        Floating-point boxes are measured in float64. The result is not meaningful once an area or the union of two
+        boxes overflows, as for squares about 1e154 px wide. An `"xywh"` box loses its width when that is less than
+        half the float64 spacing at its position, which is 1 px at `2**52`, and then does not overlap itself.
 
     Examples:
         >>> import numpy as np

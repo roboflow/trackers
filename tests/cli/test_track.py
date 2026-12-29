@@ -731,6 +731,7 @@ class TestTrackCommandInvalidMotFile:
         [
             pytest.param("nan-id.txt", "Error: Invalid id in", id="nan-id"),
             pytest.param("large-class.txt", "Error: Invalid class in", id="out-of-range-class"),
+            pytest.param("nan-box.txt", "Error: Invalid bb_left in", id="nan-box"),
             pytest.param("missing.txt", "Error: MOT file not found", id="missing-file"),
             pytest.param("folder", "Error: ", id="directory"),
         ],
@@ -741,6 +742,7 @@ class TestTrackCommandInvalidMotFile:
         """The command prints the loader's message to stderr and returns the validation exit code."""
         (tmp_path / "nan-id.txt").write_text("1,nan,1,1,2,2,0.9,-1,-1,-1\n", encoding="utf-8")
         (tmp_path / "large-class.txt").write_text("1,1,1,1,2,2,0.9,1e30,-1,-1\n", encoding="utf-8")
+        (tmp_path / "nan-box.txt").write_text("1,1,nan,1,2,2,0.9,-1,-1,-1\n", encoding="utf-8")
         (tmp_path / "folder").mkdir()
 
         exit_code = track_command(
@@ -750,6 +752,25 @@ class TestTrackCommandInvalidMotFile:
 
         assert exit_code == 1
         assert capsys.readouterr().err.startswith(message)
+
+    def test_corrupt_frame_number_stops_before_tracking(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Without a source, a last frame above the limit is reported and no results file is written."""
+        monkeypatch.setattr("trackers.io.mot._MAX_INFERRED_FRAMES", 5)
+        mot_file = tmp_path / "det.txt"
+        mot_file.write_text("1,-1,1,1,2,2,0.9,-1,-1,-1\n6,-1,1,1,2,2,0.9,-1,-1,-1\n", encoding="utf-8")
+        results = tmp_path / "results.txt"
+
+        exit_code = track_command(
+            detection=DetectionOptions(mot_file=mot_file),
+            tracker=TrackerOptions(name="bytetrack"),
+            output=OutputOptions(mot_results=results),
+        )
+
+        assert exit_code == 1
+        assert capsys.readouterr().err.startswith(f"Error: Invalid frame number in {mot_file}: 6")
+        assert not results.exists()
 
 
 class TestTrackCommandFrameChannelOrder:

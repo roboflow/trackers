@@ -293,8 +293,9 @@ def run_manual_mode(
             the next frame. Given as one list,
             ``--add_at='["frame.jpg:10,20,110,220"]'``, or appended one at a
             time with ``--add_at+ frame.jpg:10,20,110,220``.
-        remove_at: Tracklets to remove before propagating to the given frame,
-            each in ``filename:tracklet_id`` format. Given as one list,
+        remove_at: Tracklets to remove after the given frame, each in
+            ``filename:tracklet_id`` format. That frame still shows the mask,
+            and the next one no longer does. Given as one list,
             ``--remove_at='["frame.jpg:3"]'``, or appended one at a time with
             ``--remove_at+ frame.jpg:3``.
         output_root: Directory holding one timestamped run directory per run.
@@ -426,13 +427,12 @@ def run_manual_mode(
             tracklet_id = next_tracklet_id
             next_tracklet_id += 1
 
-            tracklet = TrackletSnapshot(
-                tracker_id=tracklet_id,
-                xyxy=validate_and_clip_xyxy_box(
-                    box=event.xyxy,
-                    image_shape=frame.shape[:2],
-                ),
-            )
+            try:
+                xyxy = validate_and_clip_xyxy_box(box=event.xyxy, image_shape=frame.shape[:2])
+            except ValueError as error:  # a box can only be checked against its own frame
+                print(f"Error: {error}", file=sys.stderr)
+                return 1
+            tracklet = TrackletSnapshot(tracker_id=tracklet_id, xyxy=xyxy)
             active_tracklets[tracklet_id] = tracklet
             new_tracklets_for_next_frame.append(tracklet)
 
@@ -963,10 +963,11 @@ def mask_manager_inspection(
             propagating to the next frame. Given as one list,
             ``--add_at='["frame.jpg:10,20,110,220"]'``, or appended one at a
             time with ``--add_at+ frame.jpg:10,20,110,220``.
-        remove_at: ``manual`` mode. Tracklets to remove before propagating to
-            the given frame, each in ``filename:tracklet_id`` format. Given as
-            one list, ``--remove_at='["frame.jpg:3"]'``, or appended one at a
-            time with ``--remove_at+ frame.jpg:3``.
+        remove_at: ``manual`` mode. Tracklets to remove after the given frame,
+            each in ``filename:tracklet_id`` format. That frame still shows the
+            mask, and the next one no longer does. Given as one list,
+            ``--remove_at='["frame.jpg:3"]'``, or appended one at a time with
+            ``--remove_at+ frame.jpg:3``.
         gt_file: ``gt`` mode. MOT-format ground-truth file to replay.
         start_frame: ``gt`` mode. First frame number to replay.
         end_frame: ``gt`` mode. Last frame number to replay.

@@ -32,7 +32,13 @@ from trackers.eval.evaluate import (
 from trackers.eval.mot_classes import MOTClassConfig, resolve_mot_class_config
 from trackers.eval.results import BenchmarkResult
 from trackers.io.frames import load_mot_frame_image
-from trackers.io.mot import _check_ground_truth_classes, _mot_frame_to_detections, _MOTOutput, load_mot_file
+from trackers.io.mot import (
+    _check_ground_truth_classes,
+    _last_frame,
+    _mot_frame_to_detections,
+    _MOTOutput,
+    load_mot_file,
+)
 from trackers.reid.encoder import _load_reid_encoder
 
 if TYPE_CHECKING:
@@ -596,9 +602,12 @@ def _run_tracker_on_detections(
         pred_path: Destination path for the MOT-format prediction file.
         images_dir: Optional MOT image root for ``{seq}/img1/`` frames.
         seq_name: Sequence name used with ``images_dir``.
+
+    Raises:
+        ValueError: If the detection file is invalid, or its last frame number is above 50 million.
     """
     det_data = load_mot_file(det_path)
-    max_frame = max(det_data.keys())
+    max_frame = _last_frame(det_data, det_path)
 
     with _MOTOutput(pred_path) as mot_out:
         for frame_idx in range(1, max_frame + 1):

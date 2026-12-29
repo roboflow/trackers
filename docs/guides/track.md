@@ -54,7 +54,7 @@ Read frames from video files, webcams, RTSP streams, or image directories. Each 
 
 === "Python"
 
-    While `trackers` focuses on ID assignment, this example uses `inference-models` for detection and `supervision` for format conversion to demonstrate end-to-end usage.
+    While `trackers` focuses on ID assignment, this example uses the `inference` package for detection and `supervision` for format conversion to demonstrate end-to-end usage. The Python examples on this page need `inference`; install it separately with `pip install inference` (it is not part of the base `trackers` install or any of its extras).
 
     ```python
     import cv2
@@ -412,7 +412,7 @@ Most `--tracker.*` flags default to `null` on the CLI — leaving a flag unset m
     </tr>
     <tr>
       <td><code>--detection.mot_file</code></td>
-      <td>Path to a pre-computed MOT-format detector-output file. When set, this takes precedence over <code>--detection.model</code>, which is ignored.</td>
+      <td>Path to a pre-computed MOT-format detector-output file. It cannot be combined with <code>--detection.model</code>: passing both exits with an error. A missing, unreadable or invalid file prints <code>Error: ...</code> and exits with code 1.</td>
       <td>none</td>
     </tr>
     <tr>

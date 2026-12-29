@@ -67,7 +67,7 @@ For more examples, see the [tracking guide](https://trackers.roboflow.com/develo
 
 ## Track from CLI
 
-Prefer the terminal? Point `trackers track` at a video, webcam feed, RTSP stream, or image directory and it handles detection, tracking, and annotated output in one command — no Python script required.
+Prefer the terminal? Point `trackers track` at a video, webcam feed, RTSP stream, or image directory and it handles detection, tracking, and annotated output in one command — no Python script required. The CLI runs detection itself, which needs the `detection` extra: `pip install "trackers[detection]"`.
 
 ```bash
 trackers track \

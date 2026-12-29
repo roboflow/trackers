@@ -15,7 +15,7 @@ import numpy as np
 import supervision as sv
 
 from trackers.io.frames import load_mot_frame_image, resolve_mot_frame_path
-from trackers.io.mot import load_mot_file
+from trackers.io.mot import _last_frame, load_mot_file
 from trackers.reid.encoder import ReIDEncoder, _load_reid_encoder
 
 _NORM_EPS = 1e-12
@@ -124,7 +124,8 @@ def extract_ground_truth_embeddings(
     Raises:
         FileNotFoundError: If no sequence under ``dataset_root`` has a
             ``gt/gt.txt``, or a named sequence is missing one.
-        ValueError: If no crop survived the filters.
+        ValueError: If no crop survived the filters, or if a ``gt/gt.txt`` is invalid, for example because its last
+            frame number is above 50 million.
     """
     if isinstance(model, str):
         model = _load_reid_encoder(model)
@@ -146,9 +147,10 @@ def extract_ground_truth_embeddings(
     identity_by_key: dict[str, int] = {}
 
     for sequence_id, name in enumerate(names):
-        ground_truth = load_mot_file(root / name / "gt" / "gt.txt")
+        ground_truth_path = root / name / "gt" / "gt.txt"
+        ground_truth = load_mot_file(ground_truth_path)
         frame_dir = root / name / "img1"
-        for frame_id in range(1, max(ground_truth) + 1, frame_stride):
+        for frame_id in range(1, _last_frame(ground_truth, ground_truth_path) + 1, frame_stride):
             rows = ground_truth.get(frame_id)
             if rows is None:
                 continue
