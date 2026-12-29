@@ -251,7 +251,9 @@ def _exact_value(value: object) -> object:
     if isinstance(value, np.integer):
         return int(value)
     if isinstance(value, (float, np.floating)) and np.isfinite(value):
-        return Fraction(*value.as_integer_ratio())
+        numerator, denominator = value.as_integer_ratio()
+        # Pairwise arithmetic on fractions is far slower than on integers, so only fractional values pay for it.
+        return numerator if denominator == 1 else Fraction(numerator, denominator)
     return value
 
 

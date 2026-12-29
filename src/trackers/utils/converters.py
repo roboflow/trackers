@@ -99,8 +99,9 @@ def xyxy_to_xcycsr(xyxy: np.ndarray) -> np.ndarray:
                [  5.        ,  10.        , 200.        ,   0.49999998]])
     """
     # Widen before area multiplication. Large 64-bit coordinates also need exact
-    # sums and differences before float64 rounding can move a corner. Up to 2**52,
-    # float64 holds every extent and every half-pixel center exactly.
+    # sums, differences and products before float64 rounding can move a corner or
+    # an area. Up to 2**52, float64 holds every extent and every half-pixel center
+    # exactly.
     limit = 2**52
     integer_geometry = None
     if xyxy.dtype.type is np.float16:
@@ -110,7 +111,8 @@ def xyxy_to_xcycsr(xyxy: np.ndarray) -> np.ndarray:
             lower, upper = xyxy[..., :2], xyxy[..., 2:4]
             centers = np.add(lower, upper, dtype=object) / 2
             extents = np.subtract(upper, lower, dtype=object)
-            integer_geometry = np.concatenate([centers, extents], axis=-1).astype(np.float64)
+            areas = extents[..., :1] * extents[..., 1:]
+            integer_geometry = np.concatenate([centers, extents, areas], axis=-1).astype(np.float64)
         xyxy = xyxy.astype(np.float64)
 
     if integer_geometry is None:
@@ -118,15 +120,16 @@ def xyxy_to_xcycsr(xyxy: np.ndarray) -> np.ndarray:
         h = xyxy[..., 3] - xyxy[..., 1]
         xc = xyxy[..., 0] + w * 0.5
         yc = xyxy[..., 1] + h * 0.5
+        area = w * h
     else:
-        xc, yc, w, h = np.moveaxis(integer_geometry, -1, 0)
+        xc, yc, w, h, area = np.moveaxis(integer_geometry, -1, 0)
 
     if xyxy.ndim == 1:
         return np.array(
             [
                 xc,
                 yc,
-                w * h,
+                area,
                 w / (h + 1e-6),
             ]
         )
@@ -135,7 +138,7 @@ def xyxy_to_xcycsr(xyxy: np.ndarray) -> np.ndarray:
     result = np.empty((xyxy.shape[0], 4), dtype=np.float64)
     result[:, 0] = xc
     result[:, 1] = yc
-    result[:, 2] = w * h
+    result[:, 2] = area
     result[:, 3] = w / (h + 1e-6)
     return result
 
