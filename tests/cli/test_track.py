@@ -11,17 +11,21 @@ from collections.abc import Mapping, Sequence
 from dataclasses import fields
 from pathlib import Path
 from typing import ClassVar
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 
 import cv2
 import numpy as np
 import pytest
 import supervision as sv
+import yaml
 
+from trackers import frames_from_source
+from trackers.cli.__main__ import main
 from trackers.cli._parser import _add_track_arguments, _CLIParser
 from trackers.cli.track import (
     _EXCLUDED_TRACKER_PARAMETERS,
     DetectionOptions,
+    FilterOptions,
     OutputOptions,
     ReIDModelConfig,
     ShowOptions,
@@ -38,10 +42,12 @@ from trackers.cli.track import (
     _resolve_track_id_filter,
     _resolve_tracker_kwargs,
     _tracker_options_as_dict,
+    _uses_frames,
     track_command,
 )
 from trackers.core.base import BaseTracker
 from trackers.core.botsort.tracker import BoTSORTTracker
+from trackers.core.bytetrack.tracker import ByteTrackTracker
 from trackers.io._image import _write_image
 from trackers.reid.config import ReIDConfig
 from trackers.utils.cmc import CMC
@@ -186,10 +192,10 @@ class TestResolveClassFilter:
         assert result == [0, 2]
         assert "unicorn" in capsys.readouterr().err
 
-    def test_all_unknown_names_returns_none(self, capsys: pytest.CaptureFixture) -> None:
-        result = _resolve_class_filter(["unicorn", "dragon"], self.CLASS_NAMES)
-        assert result is None
-        assert "unicorn" in capsys.readouterr().err
+    def test_all_unknown_names_raise(self) -> None:
+        """A filter without one known class is an error, because ``None`` would mean no filter."""
+        with pytest.raises(ValueError, match=r"--filters\.classes: 'unicorn', 'dragon'"):
+            _resolve_class_filter(["unicorn", "dragon"], self.CLASS_NAMES)
 
 
 class TestResolveTrackIdFilter:
@@ -200,7 +206,6 @@ class TestResolveTrackIdFilter:
             pytest.param([], None, id="empty_returns_none"),
             pytest.param([0, 2], [0, 2], id="integer_ids"),
             pytest.param(["0", "2"], [0, 2], id="quoted_integer_ids"),
-            pytest.param(["person", "car"], None, id="words_returns_none"),
             pytest.param(["person", 2, "motorcycle"], [2], id="mixed_names_and_ids"),
             pytest.param([" 1 ", " 3 "], [1, 3], id="whitespace_stripped"),
             pytest.param([99], [99], id="out_of_range_id_kept"),
@@ -219,10 +224,10 @@ class TestResolveTrackIdFilter:
         assert result == [1, 3]
         assert "abc" in capsys.readouterr().err
 
-    def test_all_non_integer_returns_none(self, capsys: pytest.CaptureFixture) -> None:
-        result = _resolve_track_id_filter(["abc", "def"])
-        assert result is None
-        assert "abc" in capsys.readouterr().err
+    def test_all_non_integer_raise(self) -> None:
+        """A filter without one numeric ID is an error, because ``None`` would mean no filter."""
+        with pytest.raises(ValueError, match=r"--filters\.track_ids: 'abc', 'def'"):
+            _resolve_track_id_filter(["abc", "def"])
 
 
 class TestTrackerParameterAbbreviations:
@@ -877,3 +882,480 @@ class TestTrackCommandFrameChannelOrder:
         assert len(motion_frames) == 4
         for frame in motion_frames:
             np.testing.assert_array_equal(frame, frame_bgr)
+
+
+class _FakeCapture:
+    """A ``cv2.VideoCapture`` stand-in that yields some frames and then fails every read."""
+
+    readable_frames: ClassVar[int] = 5
+    frame_count: ClassVar[float] = 0.0
+    opened: ClassVar[bool] = True
+    error_at_end: ClassVar[type[BaseException] | None] = None
+
+    def __init__(self, source: str | int) -> None:
+        self._reads = 0
+
+    def isOpened(self) -> bool:
+        return self.opened
+
+    def get(self, prop: int) -> float:
+        return self.frame_count if prop == cv2.CAP_PROP_FRAME_COUNT else 0.0
+
+    def read(self) -> tuple[bool, np.ndarray | None]:
+        if self._reads == self.readable_frames:
+            if self.error_at_end is not None:
+                raise self.error_at_end
+            return False, None
+        self._reads += 1
+        return True, np.zeros((32, 32, 3), dtype=np.uint8)
+
+    def release(self) -> None:
+        """Match the ``cv2.VideoCapture`` interface."""
+
+
+class _FakeDetectionModel:
+    """A detection model that reports one low and one high confidence box on every frame."""
+
+    class_names: ClassVar[list[str]] = ["person", "car"]
+
+    def __call__(self, frame: np.ndarray) -> list[Mock]:
+        detections = sv.Detections(
+            xyxy=np.array([[2, 2, 10, 10], [16, 16, 28, 28]], dtype=np.float32),
+            confidence=np.array([0.3, 0.9], dtype=np.float32),
+            class_id=np.array([0, 1]),
+        )
+        return [Mock(to_supervision=Mock(return_value=detections))]
+
+
+def _write_mot_file(path: Path, confidences: Sequence[float] = (0.9,), frame_count: int = 5) -> Path:
+    """Write one well separated class-0 box per confidence on every frame."""
+    path.write_text(
+        "".join(
+            f"{frame},-1,{40 * column + 1},1,8,8,{confidence},0,-1,-1\n"
+            for frame in range(1, frame_count + 1)
+            for column, confidence in enumerate(confidences)
+        ),
+        encoding="utf-8",
+    )
+    return path
+
+
+def _write_image_folder(path: Path, frame_count: int = 5) -> Path:
+    """Write black PNG frames numbered from 1."""
+    path.mkdir()
+    for index in range(1, frame_count + 1):
+        assert _write_image(path / f"{index}.png", np.zeros((32, 32, 3), dtype=np.uint8))
+    return path
+
+
+def _fake_window(*, quit_requested: bool) -> MagicMock:
+    """Return a display window stand-in that needs no screen."""
+    window = MagicMock(quit_requested=quit_requested)
+    window.__enter__.return_value = window
+    window.__exit__.return_value = None
+    return window
+
+
+def _written_confidences(results: Path) -> set[float]:
+    """Return the distinct confidence values in a MOT results file."""
+    return {float(line.split(",")[6]) for line in results.read_text(encoding="utf-8").splitlines()}
+
+
+class TestTrackCommandFiltersThatMatchNothing:
+    """A filter without one valid entry stops the run instead of tracking everything."""
+
+    @pytest.mark.parametrize(
+        ("use_mot_file", "filters", "message"),
+        [
+            pytest.param(True, FilterOptions(classes=["person"]), "Only numeric class IDs work", id="mot-class-name"),
+            pytest.param(True, FilterOptions(track_ids=["abc"]), "--filters.track_ids", id="mot-track-id"),
+            pytest.param(False, FilterOptions(classes=["unicorn", "dragon"]), "'unicorn', 'dragon'", id="model-class"),
+        ],
+    )
+    def test_reports_error_and_writes_nothing(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+        use_mot_file: bool,
+        filters: FilterOptions,
+        message: str,
+    ) -> None:
+        """The command names the bad entries, exits 1 and does not create the results file."""
+        monkeypatch.setattr("trackers.cli.track._init_model", lambda *args, **kwargs: _FakeDetectionModel())
+        mot_file = _write_mot_file(tmp_path / "det.txt") if use_mot_file else None
+        results = tmp_path / "results.txt"
+
+        exit_code = track_command(
+            source=str(_write_image_folder(tmp_path / "frames")),
+            detection=DetectionOptions(mot_file=mot_file),
+            filters=filters,
+            output=OutputOptions(mot_results=results),
+        )
+
+        error_lines = [line for line in capsys.readouterr().err.splitlines() if line.startswith("Error: ")]
+        assert exit_code == 1
+        assert len(error_lines) == 1
+        assert message in error_lines[0]
+        assert not results.exists()
+
+    @pytest.mark.parametrize(
+        "filters",
+        [
+            pytest.param(FilterOptions(classes=["person", 0]), id="classes"),
+            pytest.param(FilterOptions(track_ids=["person", 0]), id="track-ids"),
+        ],
+    )
+    def test_partly_valid_filter_warns_and_continues(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], filters: FilterOptions
+    ) -> None:
+        """One valid entry is enough to run; the invalid one is only reported."""
+        results = tmp_path / "results.txt"
+
+        exit_code = track_command(
+            detection=DetectionOptions(mot_file=_write_mot_file(tmp_path / "det.txt")),
+            filters=filters,
+            output=OutputOptions(mot_results=results),
+        )
+
+        assert exit_code == 0
+        assert "Warning: " in capsys.readouterr().err
+        assert _written_confidences(results) == {0.9}
+
+
+class TestTrackCommandLostSource:
+    """A live source that ends by itself is a failure, while a finished recording is a success."""
+
+    @pytest.mark.parametrize("source", ["0", "rtsp://camera/stream", "http://camera/live.mjpg", "udp://127.0.0.1:1234"])
+    @pytest.mark.parametrize("readable_frames", [pytest.param(5, id="drops-later"), pytest.param(0, id="no-frame")])
+    def test_dropped_live_source_exits_with_error(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+        source: str,
+        readable_frames: int,
+    ) -> None:
+        """The run exits 1, reports the loss, and keeps the rows written before it."""
+        monkeypatch.setattr(_FakeCapture, "readable_frames", readable_frames)
+        monkeypatch.setattr(cv2, "VideoCapture", _FakeCapture)
+        results = tmp_path / "results.txt"
+
+        exit_code = track_command(
+            source=source,
+            detection=DetectionOptions(mot_file=_write_mot_file(tmp_path / "det.txt")),
+            output=OutputOptions(mot_results=results),
+        )
+
+        captured = capsys.readouterr()
+        assert exit_code == 1
+        assert f"lost after {readable_frames} frame" in captured.err
+        assert "(source lost)" in captured.out
+        assert len(results.read_text(encoding="utf-8").splitlines()) == readable_frames
+
+    def test_dropped_live_source_leaves_a_playable_video(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """The annotated video is closed properly, so it holds every frame seen before the loss."""
+        video = tmp_path / "out.mp4"
+        with monkeypatch.context() as patch:
+            patch.setattr(cv2, "VideoCapture", _FakeCapture)
+            exit_code = track_command(
+                source="rtsp://camera/stream",
+                detection=DetectionOptions(mot_file=_write_mot_file(tmp_path / "det.txt")),
+                output=OutputOptions(video=video),
+            )
+
+        assert exit_code == 1
+        assert len(list(frames_from_source(video))) == 5
+
+    @pytest.mark.parametrize(
+        ("source", "frame_count"),
+        [
+            pytest.param("https://host/clip.mp4", 5.0, id="http-recording"),
+            pytest.param("clip.mp4", 5.0, id="local-file"),
+            pytest.param("clip.mp4", 0.0, id="local-file-of-unknown-length"),
+        ],
+    )
+    def test_finished_recording_is_a_success(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, source: str, frame_count: float
+    ) -> None:
+        """Reaching the end of a finite video exits 0, also when it is served over HTTP."""
+        monkeypatch.setattr(_FakeCapture, "frame_count", frame_count)
+        monkeypatch.setattr(cv2, "VideoCapture", _FakeCapture)
+
+        exit_code = track_command(
+            source=source,
+            detection=DetectionOptions(mot_file=_write_mot_file(tmp_path / "det.txt")),
+            output=OutputOptions(mot_results=tmp_path / "results.txt"),
+        )
+
+        assert exit_code == 0
+
+    @pytest.mark.parametrize("stop_with", ["quit-key", "ctrl-c", "ctrl-c-while-connecting"])
+    def test_stopping_a_live_source_is_a_success(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], stop_with: str
+    ) -> None:
+        """The quit key and Ctrl+C are user decisions, not a lost source."""
+        monkeypatch.setattr(cv2, "VideoCapture", _FakeCapture)
+        if stop_with == "ctrl-c":
+            monkeypatch.setattr(_FakeCapture, "error_at_end", KeyboardInterrupt)
+        elif stop_with == "ctrl-c-while-connecting":
+            monkeypatch.setattr(_FakeCapture, "isOpened", Mock(side_effect=KeyboardInterrupt))
+        else:
+            monkeypatch.setattr("trackers.cli.track._DisplayWindow", lambda: _fake_window(quit_requested=True))
+
+        exit_code = track_command(
+            source="rtsp://camera/stream",
+            detection=DetectionOptions(mot_file=_write_mot_file(tmp_path / "det.txt")),
+            output=OutputOptions(mot_results=tmp_path / "results.txt"),
+            display=stop_with == "quit-key",
+        )
+
+        assert exit_code == 0
+        assert "lost" not in capsys.readouterr().err
+
+
+class TestTrackCommandWithoutOutput:
+    """A run whose results go nowhere says so."""
+
+    @pytest.mark.parametrize(
+        ("with_source", "kept", "warns"),
+        [
+            pytest.param(True, None, True, id="frames-nothing"),
+            pytest.param(False, None, True, id="mot-only-nothing"),
+            pytest.param(True, "mot_results", False, id="frames-mot-results"),
+            pytest.param(False, "mot_results", False, id="mot-only-mot-results"),
+            pytest.param(True, "video", False, id="frames-video"),
+            pytest.param(True, "display", False, id="frames-display"),
+        ],
+    )
+    def test_warns_only_when_nothing_is_kept(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+        with_source: bool,
+        kept: str | None,
+        warns: bool,
+    ) -> None:
+        """The run still succeeds, and stderr warns only if no output was requested."""
+        monkeypatch.setattr("trackers.cli.track._DisplayWindow", lambda: _fake_window(quit_requested=False))
+
+        exit_code = track_command(
+            source=str(_write_image_folder(tmp_path / "frames")) if with_source else None,
+            detection=DetectionOptions(mot_file=_write_mot_file(tmp_path / "det.txt")),
+            output=OutputOptions(
+                video=tmp_path / "out.mp4" if kept == "video" else None,
+                mot_results=tmp_path / "results.txt" if kept == "mot_results" else None,
+            ),
+            display=kept == "display",
+        )
+
+        assert exit_code == 0
+        assert ("Warning: No output was requested" in capsys.readouterr().err) is warns
+
+    def test_warning_precedes_processing(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The warning is already printed when the first frame reaches the tracker."""
+        monkeypatch.setattr(ByteTrackTracker, "update", Mock(side_effect=RuntimeError("first frame")))
+
+        with pytest.raises(RuntimeError, match="first frame"):
+            track_command(detection=DetectionOptions(mot_file=_write_mot_file(tmp_path / "det.txt")))
+
+        assert "Warning: No output was requested" in capsys.readouterr().err
+
+
+class TestTrackCommandSourceAndOutputMistakes:
+    """A missing source or an existing output ends in an error message instead of a traceback."""
+
+    @pytest.mark.parametrize(
+        ("source", "message"),
+        [
+            pytest.param("missing.mp4", "Error: Cannot open", id="missing-file"),
+            pytest.param("empty", "Error: No supported image files", id="empty-folder"),
+        ],
+    )
+    def test_unreadable_source_stops_before_the_model_loads(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+        source: str,
+        message: str,
+    ) -> None:
+        """The command exits 1 without loading a detection model or creating the results file."""
+        load_model = Mock(return_value=_FakeDetectionModel())
+        monkeypatch.setattr("trackers.cli.track._init_model", load_model)
+        (tmp_path / "empty").mkdir()
+        results = tmp_path / "results.txt"
+
+        exit_code = track_command(source=str(tmp_path / source), output=OutputOptions(mot_results=results))
+
+        assert exit_code == 1
+        assert capsys.readouterr().err.startswith(message)
+        load_model.assert_not_called()
+        assert not results.exists()
+
+    @pytest.mark.parametrize("source", ["7", "rtsp://camera/stream"])
+    def test_unreachable_live_source(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], source: str
+    ) -> None:
+        """A webcam or stream that cannot be opened exits 1 and leaves no empty results file."""
+        monkeypatch.setattr(_FakeCapture, "opened", False)
+        monkeypatch.setattr(cv2, "VideoCapture", _FakeCapture)
+        results = tmp_path / "results.txt"
+
+        exit_code = track_command(
+            source=source,
+            detection=DetectionOptions(mot_file=_write_mot_file(tmp_path / "det.txt")),
+            output=OutputOptions(mot_results=results),
+        )
+
+        assert exit_code == 1
+        assert capsys.readouterr().err.startswith("Error: Cannot open")
+        assert not results.exists()
+
+    @pytest.mark.parametrize("output_name", ["video", "mot_results"])
+    def test_existing_output_is_kept(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], output_name: str
+    ) -> None:
+        """Without the overwrite option the command exits 1 and does not touch the existing file."""
+        existing = tmp_path / "existing.mp4"
+        existing.write_text("keep me", encoding="utf-8")
+
+        exit_code = track_command(
+            source=str(_write_image_folder(tmp_path / "frames")),
+            detection=DetectionOptions(mot_file=_write_mot_file(tmp_path / "det.txt")),
+            output=OutputOptions(
+                video=existing if output_name == "video" else None,
+                mot_results=existing if output_name == "mot_results" else None,
+            ),
+        )
+
+        assert exit_code == 1
+        assert capsys.readouterr().err.startswith(f"Error: Output file '{existing}' already exists")
+        assert existing.read_text(encoding="utf-8") == "keep me"
+
+
+class TestTrackCommandConfidenceThreshold:
+    """The threshold always applies to a model, and to MOT rows only when the user sets it."""
+
+    @pytest.mark.parametrize("with_source", [True, False], ids=["frames", "mot-only"])
+    @pytest.mark.parametrize(
+        ("arguments", "config", "expected"),
+        [
+            pytest.param([], {}, {0.3, 0.5, 0.9}, id="unset"),
+            pytest.param(["--detection.confidence", "0.5"], {}, {0.5, 0.9}, id="explicit-model-default"),
+            pytest.param([], {"confidence": 0.9}, {0.9}, id="config-file"),
+            pytest.param([], {"confidence": None}, {0.3, 0.5, 0.9}, id="config-file-null"),
+        ],
+    )
+    def test_mot_rows_are_filtered_only_on_request(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        with_source: bool,
+        arguments: list[str],
+        config: dict[str, float | None],
+        expected: set[float],
+    ) -> None:
+        """Rows equal to the threshold stay, and a run without the option keeps every row."""
+        config_file = tmp_path / "run.yaml"
+        config_file.write_text(yaml.dump({"detection": config}), encoding="utf-8")
+        mot_file = _write_mot_file(tmp_path / "det.txt", confidences=(0.3, 0.5, 0.9))
+        results = tmp_path / "results.txt"
+        source = ["--source", str(_write_image_folder(tmp_path / "frames"))] if with_source else []
+        outputs = ["--detection.mot_file", str(mot_file), "--output.mot_results", str(results)]
+        monkeypatch.setattr(
+            "sys.argv", ["trackers", "track", "--config", str(config_file), *source, *arguments, *outputs]
+        )
+
+        exit_code = main()
+
+        assert exit_code == 0
+        assert _written_confidences(results) == expected
+
+    @pytest.mark.parametrize(
+        ("confidence", "expected"),
+        [pytest.param(None, {0.9}, id="default"), pytest.param(0.2, {0.3, 0.9}, id="explicit")],
+    )
+    def test_model_detections_use_the_default_threshold(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, confidence: float | None, expected: set[float]
+    ) -> None:
+        """A model run without the option still drops detections below 0.5."""
+        monkeypatch.setattr("trackers.cli.track._init_model", lambda *args, **kwargs: _FakeDetectionModel())
+        results = tmp_path / "results.txt"
+
+        exit_code = track_command(
+            source=str(_write_image_folder(tmp_path / "frames")),
+            detection=DetectionOptions() if confidence is None else DetectionOptions(confidence=confidence),
+            output=OutputOptions(mot_results=results),
+        )
+
+        assert exit_code == 0
+        assert _written_confidences(results) == expected
+
+
+class TestTrackCommandPassesFramesOnlyWhenUsed:
+    """Frames reach a tracker only if one of its enabled features reads them."""
+
+    @pytest.mark.parametrize("tracker_name", BaseTracker._registered_trackers())
+    def test_default_run_has_no_unused_frame_warning(
+        self, tmp_path: Path, recwarn: pytest.WarningsRecorder, tracker_name: str
+    ) -> None:
+        """No tracker complains about a frame that the user never asked to pass."""
+        exit_code = track_command(
+            source=str(_write_image_folder(tmp_path / "frames")),
+            detection=DetectionOptions(mot_file=_write_mot_file(tmp_path / "det.txt")),
+            tracker=TrackerOptions(name=tracker_name),
+            output=OutputOptions(mot_results=tmp_path / "results.txt"),
+        )
+
+        assert exit_code == 0
+        assert not [warning for warning in recwarn if "received a frame argument" in str(warning.message)]
+
+    @pytest.mark.parametrize(
+        ("tracker", "reid", "gets_frame"),
+        [
+            pytest.param(TrackerOptions(name="bytetrack"), None, False, id="bytetrack"),
+            pytest.param(TrackerOptions(name="ocsort"), None, False, id="ocsort-default"),
+            pytest.param(TrackerOptions(name="ocsort", enable_cmc=True), None, True, id="ocsort-cmc"),
+            pytest.param(TrackerOptions(name="botsort", enable_cmc=False), None, False, id="botsort-no-cmc"),
+            pytest.param(
+                TrackerOptions(name="botsort", enable_cmc=False), ReIDModelConfig(enable=True), True, id="botsort-reid"
+            ),
+        ],
+    )
+    def test_enabled_features_decide(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        tracker: TrackerOptions,  # type: ignore[valid-type]
+        reid: ReIDModelConfig | None,
+        gets_frame: bool,
+    ) -> None:
+        """Camera motion compensation and ReID get the frame; a geometry-only run gets ``None``."""
+        monkeypatch.setattr("trackers.cli.track._load_reid_model", lambda reid: Mock())
+        info = BaseTracker._lookup_tracker(tracker.name)  # type: ignore[attr-defined]
+        assert info is not None
+        update = Mock(side_effect=lambda detections, frame: detections)
+        monkeypatch.setattr(info.tracker_class, "update", update)
+
+        track_command(
+            source=str(_write_image_folder(tmp_path / "frames", frame_count=1)),
+            detection=DetectionOptions(mot_file=_write_mot_file(tmp_path / "det.txt")),
+            tracker=tracker,
+            reid=reid,
+            output=OutputOptions(mot_results=tmp_path / "results.txt"),
+        )
+
+        assert (update.call_args.args[1] is not None) is gets_frame
+
+    def test_tracker_from_outside_the_package_gets_the_frame(self) -> None:
+        """A user-registered tracker may read frames in ways this package does not know about."""
+
+        class ExternalTracker(ByteTrackTracker):
+            tracker_id = None  # type: ignore[assignment]
+
+        assert _uses_frames(ExternalTracker())
+        assert not _uses_frames(ByteTrackTracker())

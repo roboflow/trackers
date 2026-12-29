@@ -28,6 +28,8 @@ from typing import Literal
 import numpy as np
 import supervision as sv
 
+from trackers.io._image import IMAGE_EXTENSIONS
+
 __all__ = [
     "IMAGE_EXTENSIONS",
     "DetectionFileFormat",
@@ -37,9 +39,6 @@ __all__ = [
     "load_rgb_frame",
     "read_detection_file",
 ]
-
-IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png", ".bmp", ".webp")
-"""Frame file suffixes tried when locating a frame by number."""
 
 DetectionFileFormat = Literal["mot_tlwh", "mot", "xyxy"]
 """Detection-file column layout.
@@ -57,7 +56,7 @@ _FRAME_NUMBER_WIDTHS = (6, 8)
 #
 # A sequence directory names every frame the same way, so the pair that matched
 # the previous frame matches the next one. Trying it first costs one is_file
-# call in the steady state instead of the ten the full search can reach; a miss
+# call in the steady state instead of one per combination in the full search; a miss
 # just falls through to that search, so the memo can never change which path is
 # returned. Bounded by the number of sequence directories one command touches.
 _FRAME_LAYOUT_HINTS: dict[Path, tuple[int, str]] = {}
