@@ -17,7 +17,7 @@ import pytest
 
 from trackers import CMCMethod
 from trackers.cli._parser import _add_track_arguments, _CLIParser
-from trackers.cli.track import DetectionOptions, ShowOptions, _expand_parameter_name, _init_tracker
+from trackers.cli.track import DEFAULT_CONFIDENCE, DEFAULT_DEVICE, ShowOptions, _expand_parameter_name, _init_tracker
 from trackers.core.base import BaseTracker
 
 # The command builder on the Track Objects page loads this file, so checking it here covers what the page shows.
@@ -94,7 +94,5 @@ class TestCommandBuilderSharedOptions:
 
     def test_defaults_match_the_cli(self) -> None:
         """The builder leaves out values equal to these defaults, so they have to be the CLI defaults."""
-        detection = asdict(DetectionOptions())
-
         assert _DATA["show"] == asdict(ShowOptions())
-        assert _DATA["detection"] == {name: detection[name] for name in _DATA["detection"]}
+        assert _DATA["detection"] == {"confidence": DEFAULT_CONFIDENCE, "device": DEFAULT_DEVICE}
