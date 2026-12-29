@@ -167,6 +167,8 @@ nav:
     - Install Trackers: guides/install.md
     - Track Objects: guides/track.md
     - CLI Reference: guides/cli.md
+    - Count Objects: guides/counting.md
+    - Troubleshooting: guides/troubleshooting.md
   - Tuning:
     - Dynamic Frame Rate: guides/dynamic-frame-rate.md
     - Detection Quality Matters: guides/detection-quality.md

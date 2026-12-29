@@ -18,7 +18,7 @@ trackers track \
     --source source.mp4 \
     --detection.model rfdetr-base \
     --detection.confidence 0.3 \
-    --filters.classes [person,car] \
+    --filters.classes "[person,car]" \
     --tracker sort \
     --tracker.lost_track_buffer 40 \
     --output.video tracked.mp4 \
@@ -63,12 +63,12 @@ As in develop, specify either a model or a precomputed MOT file, not both.
 
 ### List-valued filters
 
-`--filters.classes` and `--filters.track_ids` take lists, matching the list-valued `--metrics` and `--columns` options of `eval` and `tune`. Bracket shorthand needs no quoting, so `--filters.classes [person,car]`, `--filters.classes [0,2]`, and the mixed `--filters.classes [person,2]` all work. Comma-separated strings remain available as a warning-emitting alias.
+`--filters.classes` and `--filters.track_ids` take lists, matching the list-valued `--metrics` and `--columns` options of `eval` and `tune`. Quote the bracket shorthand, because zsh reads unquoted brackets as a file pattern: `--filters.classes "[person,car]"`, `--filters.classes "[0,2]"`, and the mixed `--filters.classes "[person,2]"` all work. Comma-separated strings remain available as a warning-emitting alias.
 
-| Legacy value form              | Current value form               |
-| ------------------------------ | -------------------------------- |
-| `--filters.classes person,car` | `--filters.classes [person,car]` |
-| `--filters.track_ids 1,3,5`    | `--filters.track_ids [1,3,5]`    |
+| Legacy value form              | Current value form                 |
+| ------------------------------ | ---------------------------------- |
+| `--filters.classes person,car` | `--filters.classes "[person,car]"` |
+| `--filters.track_ids 1,3,5`    | `--filters.track_ids "[1,3,5]"`    |
 
 ### Abbreviated tracker parameters
 

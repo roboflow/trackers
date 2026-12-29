@@ -42,6 +42,7 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 - **`supervision` 0.32.0 to 0.32.2 are excluded** — these versions print deprecation warnings on `import trackers` and on every `trackers` command.
 - _Fixed:_ **`MotionAwareTraceAnnotator` forgets finished tracks** — it kept a trail for every ID it had ever seen, so memory grew on long streams. An ID missing for more than `maximum_unseen_frames` calls (default 300) now loses its trail; `None` keeps all trails.
 - _Fixed:_ **A failed ReID or mask call can be retried** — when the ReID encoder of `BoTSORTTracker` or the mask manager of `McByteTracker` raised, the frame count and timestamp were already used, and BoT-SORT had also moved its tracks. Both trackers now keep their own state, so the same `update()` call can be repeated.
+- **New docs pages: Count Objects and Troubleshooting** — plus sections on the detector threshold, several classes, when an ID first appears, MOT `-1` rows and moving from `sv.ByteTrack`. List options in the guides are now quoted, so they work in zsh.
 
 ## [2.7.2] — 2026-12-29
 

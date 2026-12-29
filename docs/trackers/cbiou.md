@@ -10,6 +10,8 @@ description: C-BIoU improves association under fast or irregular motion by match
 
 C-BIoU builds on the same tracking pipeline as [ByteTrack](bytetrack.md) but replaces plain IoU with **Buffered IoU (BIoU)**, expanding boxes before overlap is computed so tracks and detections can still match when motion of the object is fast or boxes barely align. It runs two association passes with a small buffer first and a larger buffer second (`buffer_ratio_first` and `buffer_ratio_second`), so only bounding boxes are required. C-BIoU is a strong fit for sports and dance footage where objects move fast and change direction.
 
+Keep your detector's confidence threshold well below `high_conf_det_threshold` (default 0.6), or the low-confidence stage gets little or nothing to match; see [Detector threshold](../guides/detection-quality.md#detector-threshold).
+
 ## How does C-BIoU compare to other trackers?
 
 For comparisons with other trackers, plus default and tuned parameters, see the [tracker comparison](../evaluations/results.md) page.
