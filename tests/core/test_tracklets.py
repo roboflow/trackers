@@ -246,15 +246,17 @@ _ORU_REMATCH_BBOX = np.array([140.0, 100.0, 190.0, 200.0])
 _ORU_RESIZED_REMATCH_BBOX = np.array([140.0, 100.0, 200.0, 220.0])
 
 
-def _ocsort_tracklet_awaiting_rematch(estimator_class: type[BaseStateEstimator]) -> OCSORTTracklet:
+def _ocsort_tracklet_awaiting_rematch(
+    estimator_class: type[BaseStateEstimator], dtype: str = "float64"
+) -> OCSORTTracklet:
     """Build an OC-SORT tracklet moving right 5 px/frame that missed two frames.
 
     The re-match frame's ``predict()`` has already run, so the next ``update()`` triggers ORU over a three-frame gap.
     """
-    tracklet = OCSORTTracklet(_ORU_START_BBOX.copy(), state_estimator_class=estimator_class)
+    tracklet = OCSORTTracklet(_ORU_START_BBOX.astype(dtype), state_estimator_class=estimator_class)
     for step in range(1, 6):
         tracklet.predict()
-        tracklet.update(_ORU_START_BBOX + np.array([5.0 * step, 0.0, 5.0 * step, 0.0]))
+        tracklet.update((_ORU_START_BBOX + np.array([5.0 * step, 0.0, 5.0 * step, 0.0])).astype(dtype))
     for _ in range(3):  # two missed frames plus the re-match frame
         tracklet.predict()
     return tracklet
@@ -272,6 +274,24 @@ class TestOCSORTOruMeasurementEncoding:
 
         expected = _ORU_REMATCH_BBOX
         np.testing.assert_allclose(tracklet.get_state_bbox(), expected, atol=1.0)
+
+    @pytest.mark.parametrize(
+        ("dtype", "wider_dtype"),
+        [("uint8", "float64"), ("uint16", "float64"), ("uint64", "float64"), ("float16", "float32")],
+    )
+    @pytest.mark.parametrize("estimator_class", _ORU_ESTIMATOR_PARAMS)
+    def test_rematch_to_the_left_matches_wider_boxes(
+        self, estimator_class: type[BaseStateEstimator], dtype: str, wider_dtype: str
+    ) -> None:
+        """Unsigned boxes must not wrap, nor float16 boxes round, when a lost track returns with smaller corners."""
+        rematch_bbox = np.array([90.0, 80.0, 140.0, 180.0])
+        tracklet = _ocsort_tracklet_awaiting_rematch(estimator_class, dtype)
+        reference = _ocsort_tracklet_awaiting_rematch(estimator_class, wider_dtype)
+
+        tracklet.update(rematch_bbox.astype(dtype))
+        reference.update(rematch_bbox.astype(wider_dtype))
+
+        np.testing.assert_array_equal(tracklet.state_estimator.kf.state, reference.state_estimator.kf.state)
 
     @pytest.mark.parametrize("estimator_class", _ORU_ESTIMATOR_PARAMS)
     def test_virtual_observations_use_estimator_measurement_encoding(

@@ -638,7 +638,7 @@ class BaseTracker(ABC):
         the timestamps, so a gap of exactly 1.5 periods keeps the track. Just above 500 FPS the limit stays one float
         step of the timestamp (0.24 us for Unix time) below 3 ms, so that a skipped frame which reads 3 ms expires the
         track. Where 1.5 periods are within a few float steps of 3 ms, a gap of 1.5 periods can then expire it too. The
-        same happens above about a million FPS on a Unix clock, where a period is only a few float steps long.
+        same happens at hundreds of thousands of FPS on a Unix clock, where a period is only a few float steps long.
 
         With timestamps rounded to whole milliseconds, this holds up to about 666 FPS, with exceptions near 500 FPS:
         frame times that start on a half millisecond can read 3 ms for one frame and for two, and just above 500 FPS on

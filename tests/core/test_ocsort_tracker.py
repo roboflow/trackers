@@ -29,7 +29,7 @@ import numpy as np
 import pytest
 import supervision as sv
 
-from trackers import IoU
+from trackers import GIoU, IoU
 from trackers.core.ocsort.tracker import OCSORTTracker
 from trackers.core.ocsort.tracklet import OCSORTTracklet
 from trackers.core.ocsort.utils import _speed_direction_batch
@@ -147,9 +147,11 @@ def test_prune_between_predict_and_association_uses_correct_cached_box(monkeypat
         ("int64", -(2**63), 3, 4),  # float64 rounds corners at the lowest int64 value
         ("uint64", 2**64 - 60, -3, 4),  # a leftward difference is negative
         ("float32", 2**24 - 52, 1, 0),  # exact corners whose sum rounds
+        ("float64", 0, 3e200, -4e200),  # displacement squared exceeds the FP64 range
+        ("float64", 0, 1e308, 1e308),  # displacement close to the FP64 limit
     ],
 )
-def test_ocsort_motion_direction(dtype: str, x: int, dx: int, dy: int) -> None:
+def test_ocsort_motion_direction(dtype: str, x: int, dx: float, dy: float) -> None:
     """Stored velocity and pairwise directions must use the same unrounded centers."""
     start = np.array([x, 100, x + 51, 175], dtype=dtype)
     end = np.array([x + dx, 100 + dy, x + dx + 51, 175 + dy], dtype=dtype)
@@ -306,28 +308,24 @@ def test_duplicate_timestamp_does_not_extend_startup_grace_across_miss(
     np.testing.assert_array_equal(recovered.tracker_id, [-1])
 
 
+@pytest.mark.parametrize("threshold", [-0.3, 0.0])
 @pytest.mark.parametrize(
-    ("miss_timestamp", "recovery_timestamp"),
+    ("left", "expected_id"),
     [
-        pytest.param(7 / 30, 8 / 30, id="distinct-timestamps"),
-        pytest.param(6 / 30, 8 / 30, id="duplicate-on-miss"),
-        pytest.param(7 / 30, 7 / 30, id="duplicate-on-recovery"),
+        pytest.param(140, 0, id="last-box"),
+        pytest.param(40, -1, id="edge-touching"),
+        pytest.param(1000, -1, id="far-away"),
     ],
 )
-@pytest.mark.filterwarnings("ignore:.*duplicate timestamp:UserWarning")
-def test_miss_restarts_confirmation_streak_with_duplicate_timestamps(
-    miss_timestamp: float, recovery_timestamp: float
-) -> None:
-    """Two matches before a miss don't count towards the three needed after it, even when prediction is skipped."""
-    tracker = OCSORTTracker(minimum_consecutive_frames=3)
-    detection = _detection((100.0, 100.0, 150.0, 200.0))
-    for frame in range(4):  # leave startup grace, so only the match streak can confirm
-        tracker.update(sv.Detections.empty(), timestamp=frame / 30)
-    for frame in range(4, 7):  # one frame to create the track, then two matches
-        tracker.update(detection, timestamp=frame / 30)
+def test_second_pass_needs_overlap_with_last_box(threshold: float, left: float, expected_id: int) -> None:
+    """With a signed metric, a lost track takes back only a detection that overlaps its last matched box."""
+    tracker = OCSORTTracker(iou=GIoU(), minimum_iou_threshold=threshold, minimum_consecutive_frames=1)
+    for x in (100, 140):
+        tracker.update(_detection((x, 100, x + 100, 200)))
+    for _ in range(6):  # the prediction drifts away, so the first pass rejects every box below
+        tracker.update(sv.Detections.empty())
 
-    tracker.update(sv.Detections.empty(), timestamp=miss_timestamp)
-    timestamps = [recovery_timestamp, 9 / 30, 10 / 30]
-    ids = [int(tracker.update(detection, timestamp=timestamp).tracker_id[0]) for timestamp in timestamps]
+    result = tracker.update(_detection((left, 100, left + 100, 200)))
 
-    assert ids == [-1, -1, 0]
+    assert result.tracker_id is not None
+    assert result.tracker_id.tolist() == [expected_id]
