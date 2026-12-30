@@ -3608,7 +3608,8 @@ Defaults to "mot17".</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>If no sequences are found, if <code>gt_dir</code> mixes both layouts and no <code>seqmap</code> is given,
+                <p>If no sequences are found, if no <code>seqmap</code> is given and <code>gt_dir</code> has flat files next to a
+nested sequence without a flat file of the same name, because that sequence would be skipped,
 if a <code>seqmap</code> entry is absolute, has a drive or contains <code>..</code>,
 if an unsupported metric family is requested, if <code>class_config</code>
 is neither a supported preset name nor a <code>MOTClassConfig</code>, if a ground-truth row not marked ignored

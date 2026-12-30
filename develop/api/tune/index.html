@@ -2561,9 +2561,10 @@ sets <code>enable_cmc=True</code> or passes a <code>reid_model</code>.</p>
             <td>
               <div class="doc-md-description">
                 <p>Random seed for Optuna's TPE sampler. When set, repeated runs with
-the same data and <code>n_trials</code> sample the same hyperparameters
-(excluding the deterministic baseline trial when
-<code>enqueue_defaults=True</code>). Defaults to <code>None</code> (non-deterministic).</p>
+the same data and <code>n_trials</code> sample the same hyperparameters. The
+defaults in the baseline trial do not depend on the seed, but a
+parameter that this trial samples does (see <code>enqueue_defaults</code>).
+Defaults to <code>None</code> (non-deterministic).</p>
               </div>
             </td>
             <td>
@@ -2599,7 +2600,8 @@ Defaults to <code>0.5</code>.</p>
                 <p>Optional path to a sequence map file. The listed sequences and
 their ground-truth paths are resolved at initialization and used for every trial.
 An entry can include a folder, such as <code>train/seq1</code>, but cannot be an absolute
-path, name a drive or contain <code>..</code>.</p>
+path, name a drive or contain <code>..</code>. Without a map, the sequences are the
+<code>*.txt</code> files directly in <code>detections_dir</code>; hidden files and subfolders are skipped.</p>
               </div>
             </td>
             <td>

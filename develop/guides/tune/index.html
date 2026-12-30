@@ -2628,8 +2628,9 @@
 </span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a>    <span class="n">tracker_id</span><span class="o">=</span><span class="s2">&quot;bytetrack&quot;</span><span class="p">,</span>
 </span><span id="__span-8-6"><a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a>    <span class="n">gt_dir</span><span class="o">=</span><span class="s2">&quot;./data/gt&quot;</span><span class="p">,</span>
 </span><span id="__span-8-7"><a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a>    <span class="n">detections_dir</span><span class="o">=</span><span class="s2">&quot;./data/detections&quot;</span><span class="p">,</span>
-</span><span id="__span-8-8"><a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a>    <span class="n">class_config</span><span class="o">=</span><span class="n">MOTClassConfig</span><span class="p">(</span><span class="n">scored_classes</span><span class="o">=</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">3</span><span class="p">)),</span>  <span class="c1"># or &quot;mot20&quot;</span>
-</span><span id="__span-8-9"><a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a><span class="p">)</span>
+</span><span id="__span-8-8"><a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a>    <span class="n">objective</span><span class="o">=</span><span class="s2">&quot;HOTA&quot;</span><span class="p">,</span>
+</span><span id="__span-8-9"><a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a>    <span class="n">class_config</span><span class="o">=</span><span class="n">MOTClassConfig</span><span class="p">(</span><span class="n">scored_classes</span><span class="o">=</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">3</span><span class="p">)),</span>  <span class="c1"># or &quot;mot20&quot;</span>
+</span><span id="__span-8-10"><a id="__codelineno-8-10" name="__codelineno-8-10" href="#__codelineno-8-10"></a><span class="p">)</span>
 </span></code></pre></div>
 </div>
 <div class="tabbed-block">
@@ -2637,7 +2638,8 @@
 </span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>    --tracker bytetrack \
 </span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>    --gt_dir ./data/gt \
 </span><span id="__span-9-4"><a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a>    --detections_dir ./data/detections \
-</span><span id="__span-9-5"><a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a>    --class_config &#39;{&quot;scored_classes&quot;: [1, 3]}&#39;
+</span><span id="__span-9-5"><a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a>    --objective HOTA \
+</span><span id="__span-9-6"><a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a>    --class_config &#39;{&quot;scored_classes&quot;: [1, 3]}&#39;
 </span></code></pre></div>
 </div>
 </div>
@@ -2680,7 +2682,8 @@
 </div>
 <hr />
 <h2 id="tune-a-sequence-subset">Tune a Sequence Subset</h2>
-<p>Use a seqmap file when you want to tune on a specific subset of sequences. Blank lines, lines starting with <code>#</code> (indented or not) and a <code>name</code> header line are skipped. Every other line is a sequence name, relative to the ground-truth and detection folders. It can include a folder, such as <code>train/MOT17-02-FRCNN</code>. An absolute path, a drive letter or <code>..</code>, as in <code>../MOT17-02-FRCNN</code>, is an error.</p>
+<p>Without a seqmap, the tuner uses every <code>*.txt</code> file directly in the detections folder, except hidden files. It does not search subfolders: beside files at the top level, a nested one such as <code>train/MOT17-02-FRCNN.txt</code> is left out without a message. To tune on nested sequences, list every sequence you want in a seqmap.</p>
+<p>Use a seqmap file as well when you want to tune on a specific subset of sequences. Blank lines, lines starting with <code>#</code> (indented or not) and a <code>name</code> header line are skipped. Every other line is a sequence name, relative to the ground-truth and detection folders. It can include a folder, such as <code>train/MOT17-02-FRCNN</code>. An absolute path, a drive letter or <code>..</code>, as in <code>../MOT17-02-FRCNN</code>, is an error.</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a># seqmap.txt
 </span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a>MOT17-02-FRCNN
 </span><span id="__span-12-3"><a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a>MOT17-04-FRCNN
@@ -2728,9 +2731,10 @@
 </span><span id="__span-16-3"><a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a>    --gt_dir ./data/gt \
 </span><span id="__span-16-4"><a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a>    --detections_dir ./data/detections \
 </span><span id="__span-16-5"><a id="__codelineno-16-5" name="__codelineno-16-5" href="#__codelineno-16-5"></a>    --images_dir ./data/images \
-</span><span id="__span-16-6"><a id="__codelineno-16-6" name="__codelineno-16-6" href="#__codelineno-16-6"></a>    --reid.model fastreid_mot17_sbs50 \
-</span><span id="__span-16-7"><a id="__codelineno-16-7" name="__codelineno-16-7" href="#__codelineno-16-7"></a>    --fixed_defaults &#39;[&quot;lost_track_buffer&quot;, &quot;minimum_consecutive_frames&quot;, &quot;minimum_iou_threshold_first_assoc&quot;, &quot;minimum_iou_threshold_second_assoc&quot;, &quot;minimum_iou_threshold_unconfirmed_assoc&quot;, &quot;high_conf_det_threshold&quot;, &quot;track_activation_threshold&quot;, &quot;cmc_downscale&quot;]&#39; \
-</span><span id="__span-16-8"><a id="__codelineno-16-8" name="__codelineno-16-8" href="#__codelineno-16-8"></a>    --n_trials 20
+</span><span id="__span-16-6"><a id="__codelineno-16-6" name="__codelineno-16-6" href="#__codelineno-16-6"></a>    --objective HOTA \
+</span><span id="__span-16-7"><a id="__codelineno-16-7" name="__codelineno-16-7" href="#__codelineno-16-7"></a>    --reid.model fastreid_mot17_sbs50 \
+</span><span id="__span-16-8"><a id="__codelineno-16-8" name="__codelineno-16-8" href="#__codelineno-16-8"></a>    --fixed_defaults &#39;[&quot;lost_track_buffer&quot;, &quot;minimum_consecutive_frames&quot;, &quot;minimum_iou_threshold_first_assoc&quot;, &quot;minimum_iou_threshold_second_assoc&quot;, &quot;minimum_iou_threshold_unconfirmed_assoc&quot;, &quot;high_conf_det_threshold&quot;, &quot;track_activation_threshold&quot;, &quot;cmc_downscale&quot;]&#39; \
+</span><span id="__span-16-9"><a id="__codelineno-16-9" name="__codelineno-16-9" href="#__codelineno-16-9"></a>    --n_trials 20
 </span></code></pre></div>
 </div>
 <div class="tabbed-block">
@@ -2752,12 +2756,13 @@
 </span><span id="__span-17-16"><a id="__codelineno-17-16" name="__codelineno-17-16" href="#__codelineno-17-16"></a>    <span class="n">gt_dir</span><span class="o">=</span><span class="s2">&quot;./data/gt&quot;</span><span class="p">,</span>
 </span><span id="__span-17-17"><a id="__codelineno-17-17" name="__codelineno-17-17" href="#__codelineno-17-17"></a>    <span class="n">detections_dir</span><span class="o">=</span><span class="s2">&quot;./data/detections&quot;</span><span class="p">,</span>
 </span><span id="__span-17-18"><a id="__codelineno-17-18" name="__codelineno-17-18" href="#__codelineno-17-18"></a>    <span class="n">images_dir</span><span class="o">=</span><span class="s2">&quot;./data/images&quot;</span><span class="p">,</span>
-</span><span id="__span-17-19"><a id="__codelineno-17-19" name="__codelineno-17-19" href="#__codelineno-17-19"></a>    <span class="n">fixed_params</span><span class="o">=</span><span class="p">{</span><span class="s2">&quot;reid_model&quot;</span><span class="p">:</span> <span class="s2">&quot;fastreid_mot17_sbs50&quot;</span><span class="p">},</span>
-</span><span id="__span-17-20"><a id="__codelineno-17-20" name="__codelineno-17-20" href="#__codelineno-17-20"></a>    <span class="n">fixed_defaults</span><span class="o">=</span><span class="n">motion_defaults</span><span class="p">,</span>
-</span><span id="__span-17-21"><a id="__codelineno-17-21" name="__codelineno-17-21" href="#__codelineno-17-21"></a>    <span class="n">n_trials</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span>
-</span><span id="__span-17-22"><a id="__codelineno-17-22" name="__codelineno-17-22" href="#__codelineno-17-22"></a>    <span class="n">cache_embeddings</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-</span><span id="__span-17-23"><a id="__codelineno-17-23" name="__codelineno-17-23" href="#__codelineno-17-23"></a><span class="p">)</span>
-</span><span id="__span-17-24"><a id="__codelineno-17-24" name="__codelineno-17-24" href="#__codelineno-17-24"></a><span class="n">best_params</span> <span class="o">=</span> <span class="n">tuner</span><span class="o">.</span><span class="n">run</span><span class="p">()</span>
+</span><span id="__span-17-19"><a id="__codelineno-17-19" name="__codelineno-17-19" href="#__codelineno-17-19"></a>    <span class="n">objective</span><span class="o">=</span><span class="s2">&quot;HOTA&quot;</span><span class="p">,</span>
+</span><span id="__span-17-20"><a id="__codelineno-17-20" name="__codelineno-17-20" href="#__codelineno-17-20"></a>    <span class="n">fixed_params</span><span class="o">=</span><span class="p">{</span><span class="s2">&quot;reid_model&quot;</span><span class="p">:</span> <span class="s2">&quot;fastreid_mot17_sbs50&quot;</span><span class="p">},</span>
+</span><span id="__span-17-21"><a id="__codelineno-17-21" name="__codelineno-17-21" href="#__codelineno-17-21"></a>    <span class="n">fixed_defaults</span><span class="o">=</span><span class="n">motion_defaults</span><span class="p">,</span>
+</span><span id="__span-17-22"><a id="__codelineno-17-22" name="__codelineno-17-22" href="#__codelineno-17-22"></a>    <span class="n">n_trials</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span>
+</span><span id="__span-17-23"><a id="__codelineno-17-23" name="__codelineno-17-23" href="#__codelineno-17-23"></a>    <span class="n">cache_embeddings</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+</span><span id="__span-17-24"><a id="__codelineno-17-24" name="__codelineno-17-24" href="#__codelineno-17-24"></a><span class="p">)</span>
+</span><span id="__span-17-25"><a id="__codelineno-17-25" name="__codelineno-17-25" href="#__codelineno-17-25"></a><span class="n">best_params</span> <span class="o">=</span> <span class="n">tuner</span><span class="o">.</span><span class="n">run</span><span class="p">()</span>
 </span></code></pre></div>
 </div>
 </div>
@@ -2828,7 +2833,7 @@
 </tr>
 <tr>
 <td><code>--enqueue_defaults</code></td>
-<td>Evaluate the default parameters as the first trial. On by default; <code>--no_enqueue_defaults</code> turns it off.</td>
+<td>Try the defaults first. One outside the search space is sampled instead. On by default; <code>--no_enqueue_defaults</code> turns it off.</td>
 <td>flag</td>
 </tr>
 <tr>
@@ -2858,7 +2863,7 @@
 </tr>
 <tr>
 <td><code>--seqmap</code></td>
-<td>File that lists the sequences to tune on. If omitted, all files in <code>--detections_dir</code> are used.</td>
+<td>File that lists the sequences to tune on. If omitted, all <code>*.txt</code> files directly in <code>--detections_dir</code>, except hidden ones.</td>
 <td>path</td>
 </tr>
 <tr>
@@ -2899,7 +2904,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 30, 2026 15:38:40 UTC">2026-12-30</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 30, 2026 19:27:30 UTC">2026-12-30</span>
   </span>
 
     

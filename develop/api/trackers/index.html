@@ -6681,10 +6681,15 @@ outside 0 to 1.</p>
 
 <details class="note" open>
   <summary>Note</summary>
-  <p>An error raised by the mask manager leaves the tracks, the frame count and the
-timestamp unchanged, so the same call can be repeated. <code>MaskManager</code> then
-makes its masks again if the propagator had failed. A custom manager with its
-own <code>get_updated_masks</code> has to accept the same arguments again.</p>
+  <p>When <code>update()</code> passes on an error of the mask manager, the tracks, the frame
+count and the timestamp are unchanged, so the same call can be repeated.
+<code>MaskManager</code> then makes its masks again if the propagator had failed. A custom
+manager with its own <code>get_updated_masks</code> has to accept the same arguments again.</p>
+<p>An <code>OutOfMemoryError</code>, or an error whose message says "out of memory", is not
+passed on. It is logged, the frame is tracked with IoU only and <code>update()</code>
+returns as usual, so do not repeat that call. After three such errors in a row,
+masks stay off until <code>reset()</code>. Other allocation errors, such as that of the
+PyTorch CPU allocator, are passed on.</p>
 </details>
 
 <p><span class="doc-section-title">Warns:</span></p>
