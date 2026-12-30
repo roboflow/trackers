@@ -108,7 +108,8 @@ def _safe_zip_member_parts(member_name: str, *, windows: bool = False) -> tuple[
             colon is an ordinary character in a file name.
 
     Raises:
-        ValueError: If the name is empty, can lead out of the output directory, or is not valid on Windows.
+        ValueError: If the name is empty, can lead out of the output directory, or has a colon while `windows` is set.
+            Other names that Windows does not allow, such as `file?.txt`, are not checked.
     """
     if not member_name:
         raise ValueError("ZIP archive contains an empty member name")
@@ -168,8 +169,11 @@ def _write_zip_member(
 ) -> None:
     """Write a member to a temporary file beside `target`, then move it into place.
 
-    An interrupted or failed copy leaves an existing `target` as it was. An existing file keeps its mode, and a target
-    that cannot be opened for writing is refused, including a symlink where the platform has `O_NOFOLLOW`.
+    An interrupted or failed copy leaves an existing `target` as it was. A target that cannot be opened for writing is
+    refused, including a symlink where the platform has `O_NOFOLLOW`.
+
+    An existing file is replaced by a new one, not written in place. Only its mode bits are kept. Owner, group, ACL and
+    extended attributes are those that a file newly created there gets.
 
     Args:
         zip_file: Open archive.
@@ -258,9 +262,12 @@ def _extract_zip(zip_path: Path, output_dir: Path) -> None:
     already reached are new and the others are as they were. Extracting again
     completes the directory.
 
+    A replaced file keeps its mode bits, but not its owner, group, ACL or extended
+    attributes. It gets the ones of a new file, as described in `_write_zip_member`.
+
     Raises:
-        ValueError: If any member would extract outside `output_dir`, or has a
-            name that is not valid on Windows when running there.
+        ValueError: If any member has an empty name, would extract outside
+            `output_dir`, or has a colon in its name when running on Windows.
     """
     on_windows = os.name == "nt"
     output_dir = output_dir.resolve()

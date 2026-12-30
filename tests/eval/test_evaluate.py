@@ -359,7 +359,7 @@ class TestEvaluateEmptyPredictions:
     ("tracker_frames", "expected"),
     [
         pytest.param((1, 9), 9, id="tracker-ends-later"),
-        pytest.param((1, 7), 7, id="ground-truth-ends-last"),
+        pytest.param((1, 5), 7, id="ground-truth-ends-last"),
         pytest.param((), 7, id="no-predictions"),
     ],
 )
@@ -375,6 +375,17 @@ def test_frame_count_includes_frames_without_rows(
 
     assert result.CLEAR is not None
     assert result.CLEAR.CLR_Frames == expected
+
+
+def test_ground_truth_without_a_scored_frame_reports_no_frames(tmp_path: Path) -> None:
+    """Rows on frame -1 are not scored, so a file with nothing else gives a count of 0 and not of -1."""
+    (tmp_path / "gt.txt").write_text("-1,1,10,10,30,30,1,1,1\n")
+    (tmp_path / "tracker.txt").write_text("")
+
+    result = evaluate_mot_sequence(tmp_path / "gt.txt", tmp_path / "tracker.txt", metrics=["CLEAR"])
+
+    assert result.CLEAR is not None
+    assert (result.CLEAR.CLR_Frames, result.CLEAR.CLR_FN) == (0, 0)
 
 
 class TestEvaluateFrameLimit:

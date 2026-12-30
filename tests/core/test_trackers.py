@@ -1497,12 +1497,45 @@ class _EstimatorWithoutFrozenState:
         self._wrapped.update(bbox)
 
 
+class _IoUWithoutCallableCompute:
+    """Object whose ``compute`` is a value, not a method."""
+
+    compute = 0.5
+    normalize_for_fusion = 0.5
+
+
 class _StaticIoU:
     """Metric that is used as a class, without an instance."""
 
     @staticmethod
     def compute(boxes_1: np.ndarray, boxes_2: np.ndarray) -> np.ndarray:
         return IoU().compute(boxes_1, boxes_2)
+
+
+class _ComputeFromMetaclass(type):
+    """Metaclass that gives its classes a ``compute`` method that is bound to the class."""
+
+    def compute(cls, boxes_1: np.ndarray, boxes_2: np.ndarray) -> np.ndarray:
+        return IoU().compute(boxes_1, boxes_2)
+
+
+# Metric that is used as a class, with ``compute`` bound by its metaclass.
+_MetaclassIoU = _ComputeFromMetaclass("_MetaclassIoU", (), {})
+
+
+def _plain_compute(boxes_1: np.ndarray, boxes_2: np.ndarray) -> np.ndarray:
+    return IoU().compute(boxes_1, boxes_2)
+
+
+def _plain_normalize(similarity_matrix: np.ndarray) -> np.ndarray:
+    return similarity_matrix
+
+
+class _FunctionIoU:
+    """Metric that is used as a class, with plain functions stored on it."""
+
+    compute = _plain_compute
+    normalize_for_fusion = _plain_normalize
 
 
 class _StaticIoUSubclass(IoU, _StaticIoU):
@@ -1598,6 +1631,8 @@ class TestConstructorSettings:
         ("value", "message"),
         [
             pytest.param(GIoU, r"iou=GIoU\(\)", id="class"),
+            pytest.param(_DuckTypedIoU, r"iou=_DuckTypedIoU\(\)", id="duck-typed-class"),
+            pytest.param(_IoUWithoutCallableCompute(), "without compute", id="compute-is-no-method"),
             pytest.param("giou", "got 'giou'", id="name"),
             pytest.param(0.5, "got 0.5", id="number"),
         ],
@@ -1617,6 +1652,7 @@ class TestConstructorSettings:
         ("value", "message"),
         [
             pytest.param(_StaticIoU(), "without normalize_for_fusion", id="compute-only"),
+            pytest.param(_StaticIoU, "without normalize_for_fusion", id="compute-only-class"),
             pytest.param(_StaticIoUSubclass, r"iou=_StaticIoUSubclass\(\)", id="class-with-static-compute"),
         ],
     )
@@ -1631,6 +1667,7 @@ class TestConstructorSettings:
         [
             pytest.param({"iou": _DuckTypedIoU()}, id="duck-typed-iou"),
             pytest.param({"iou": _TrackingIoU()}, id="iou-subclass"),
+            pytest.param({"iou": _FunctionIoU}, id="class-with-plain-functions"),
             pytest.param({"state_estimator_class": partial(XYXYStateEstimator)}, id="estimator-factory"),
             pytest.param({"state_estimator_class": _ForwardingEstimator}, id="forwarding-estimator"),
             pytest.param({"state_estimator_class": _EstimatorFromNew}, id="estimator-from-new"),
@@ -1656,7 +1693,7 @@ class TestConstructorSettings:
             *[
                 pytest.param(tracker_id, {"iou": iou}, id=f"{tracker_id}-{iou.__name__}")
                 for tracker_id in ("sort", "bytetrack", "ocsort")
-                for iou in (_StaticIoU, _StaticIoUSubclass)
+                for iou in (_StaticIoU, _StaticIoUSubclass, _MetaclassIoU)
             ],
             # SORT and ByteTrack read ``update`` from the class.
             *[

@@ -55,6 +55,10 @@ class _SourceInfo:
         return self.source_type in ("webcam", "stream")
 
 
+class _FrameReadError(Exception):
+    """The source failed while its frames were read, unlike an error of the model or tracker that got them."""
+
+
 def _classify_source(source: str | Path | int) -> _SourceInfo:
     """Classify a frame source and extract metadata.
 
@@ -76,13 +80,16 @@ def _classify_source(source: str | Path | int) -> _SourceInfo:
         return _SourceInfo(source_type="stream")
 
     path = Path(source_str)
-    if path.is_dir():
-        count = sum(1 for p in path.iterdir() if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS)
-        return _SourceInfo(
-            source_type="image_dir",
-            total_frames=count if count > 0 else None,
-            error=None if count > 0 else f"No supported image files found in directory: {path}",
-        )
+    try:
+        if path.is_dir():
+            count = sum(1 for p in path.iterdir() if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS)
+            return _SourceInfo(
+                source_type="image_dir",
+                total_frames=count if count > 0 else None,
+                error=None if count > 0 else f"No supported image files found in directory: {path}",
+            )
+    except OSError as e:  # for example, no permission to list the directory
+        return _SourceInfo(source_type="image_dir", error=f"Cannot read source {path}: {e.strerror or e}")
 
     # Checked after directories, because `frames_from_source` reads an existing directory named `0` as images.
     if isinstance(source, str) and source.isdigit():
@@ -191,10 +198,11 @@ class _TrackingProgress:
 
     def _resolve_final_state(self, exc_type: type[BaseException] | None) -> tuple[str, str]:
         """Return `(icon, suffix)` for the final printed line."""
-        is_real_error = exc_type is not None and not issubclass(exc_type, KeyboardInterrupt)
-
-        if is_real_error or self._source_lost:
+        if self._source_lost or (exc_type is not None and issubclass(exc_type, _FrameReadError)):
             return (_ICON_FAIL, "(source lost)")
+
+        if exc_type is not None and not issubclass(exc_type, KeyboardInterrupt):
+            return (_ICON_FAIL, "(failed)")
 
         was_stopped_early = exc_type is not None or self._interrupted
 

@@ -76,8 +76,7 @@ def constant_velocity_transition_matrix(
 # (~2ms), with ~33% headroom on the ~3ms worst-case sum.
 _NOMINAL_FRAME_STEP_TOLERANCE_SECONDS = 0.004
 
-# Fallback half-width, in frame units, used when no frame_rate is given (e.g.
-# OC-SORT's ORU sub-step replay, which is frame-unit not wall-clock). Fixed in
+# Fallback half-width, in frame units, used when no frame_rate is given. Fixed in
 # frame units while the physical error it absorbs grows with FPS, so this path
 # has a practical ~50fps ceiling; the time-based tolerance above has none.
 _NOMINAL_FRAME_STEP_TOLERANCE = 0.1
@@ -171,8 +170,7 @@ class ScalableProcessNoise:
         - ``frame_rate`` given (the normal tracker path):
           ``tolerance = _NOMINAL_FRAME_STEP_TOLERANCE_SECONDS * frame_rate`` —
           4 ms of wall-clock slack at any FPS.
-        - ``frame_rate`` absent (e.g. OC-SORT ORU sub-steps, which are frame-unit
-          replay steps): the fixed fallback ``_NOMINAL_FRAME_STEP_TOLERANCE``
+        - ``frame_rate`` absent (fixed-rate mode): the fixed fallback ``_NOMINAL_FRAME_STEP_TOLERANCE``
           (0.1 frame units), whose own ~50 FPS ceiling is documented on that
           constant.
 
