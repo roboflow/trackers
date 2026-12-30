@@ -81,7 +81,7 @@ Read frames from video files, webcams, RTSP streams, or image directories. Each 
 
 ## CLI Command Builder
 
-Generate a production-ready `trackers track` command in seconds. Use interactive controls to tune core settings without memorizing flags.
+Choose a model, a tracker and an output, then copy the `trackers track` command. The builder covers the most common options, and each tracker starts from its own default values. The built-in models need the [`detection` extra](install.md#detection), and ReID needs the [`reid` extra](install.md#reid-bot-sort-appearance). McByte runs here without its mask pipeline; see the [McByte page](../trackers/mcbyte.md) to turn it on. All arguments are in the [CLI reference](#cli-reference) below.
 
 <div id="command-builder-widget"></div>
 

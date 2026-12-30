@@ -1,83 +1,123 @@
 /**
  * Track command widget built on top of the reusable CLI builder framework.
+ *
+ * Flags, trackers and defaults come from command_builder.json, which
+ * tests/docs/test_command_builder.py compares with the CLI and the constructors.
  */
-document.addEventListener("DOMContentLoaded", function () {
-  const root = document.getElementById("command-builder-widget");
-  const framework = window.TrackersCLIBuilderFramework;
-  if (!root || !framework || !framework.TerminalCommandBuilder) return;
+(function registerCommandBuilder() {
+  // Read now: document.currentScript is null inside event handlers.
+  const dataUrl = new URL("command_builder.json", document.currentScript.src);
 
-  // Default values for reference
-  const defaults = {
-    source: "source.mp4",
-    confidence: "0.5",
-    classes: "",
-    lostTrackBuffer: "30",
-    trackActivationThreshold: "0.25",
-    minimumConsecutiveFrames: "3",
-    minimumIouThreshold: "0.3",
-    output: "",
-  };
+  document.addEventListener("DOMContentLoaded", async function () {
+    const root = document.getElementById("command-builder-widget");
+    const framework = window.TrackersCLIBuilderFramework;
+    if (!root || !framework || !framework.TerminalCommandBuilder) return;
 
-  // Field configurations for numeric inputs
+    try {
+      const response = await fetch(dataUrl);
+      if (!response.ok) throw new Error(`HTTP ${response.status} for ${dataUrl}`);
+      createTrackCommandBuilder(root, framework, await response.json()).init();
+    } catch (error) {
+      console.error("Command builder failed to load:", error);
+      root.textContent = "The command builder could not load. Use the CLI reference on this page instead.";
+    }
+  });
+})();
+
+function createTrackCommandBuilder(root, framework, data) {
+  const { flags, fields, limits, trackers } = data;
+  const defaultSource = "source.mp4";
+
   const numericFields = {
-    confidence: { step: 0.05, min: 0.05, max: 1, decimals: 2 },
-    trackActivationThreshold: { step: 0.05, min: 0.05, max: 1, decimals: 2 },
-    minimumIouThreshold: { step: 0.05, min: 0.05, max: 1, decimals: 2 },
-    lostTrackBuffer: { step: 1, min: 0, max: 999, decimals: 0 },
-    minimumConsecutiveFrames: { step: 1, min: 1, max: 99, decimals: 0 },
+    confidence: { step: 0.05, min: 0, max: 1, decimals: 2 },
   };
+  Object.entries(fields).forEach(([name, field]) => {
+    if (field.type === "number") numericFields[name] = field;
+  });
 
-  // State
+  // Tracker fields the user changed. Switching tracker leaves these alone.
+  const editedFields = new Set();
+
+  // State. Tracker fields are keyed by their CLI name.
   const initialState = {
     source: "",
     modelType: "detection",
     modelSize: "nano",
-    confidence: "0.5",
-    device: "auto",
+    confidence: String(data.detection.confidence),
+    device: data.detection.device,
     classes: "",
     tracker: "bytetrack",
-    lostTrackBuffer: "30",
-    trackActivationThreshold: "0.25",
-    minimumConsecutiveFrames: "3",
-    minimumIouThreshold: "0.3",
+    reid: false,
+    reid_model: "",
     display: false,
-    showBoxes: true,
-    showMasks: false,
-    showConfidence: false,
-    showLabels: false,
-    showIds: true,
-    showTrajectories: false,
-    output: "",
+    video: "output.mp4",
+    mot_results: "",
     overwrite: false,
     showModelOptions: false,
     showTrackerOptions: false,
   };
+  Object.entries(data.show).forEach(([name, isShown]) => {
+    initialState[showKey(name)] = isShown;
+  });
+  // Fields the first tracker lacks start from any tracker that has them;
+  // selecting that tracker sets its own default.
+  Object.keys(fields).forEach((name) => {
+    const owner = [trackers[initialState.tracker], ...Object.values(trackers)].find((defaults) => name in defaults);
+    initialState[name] = toFieldValue(name, owner[name]);
+  });
 
-  // Validation functions
-  function isValidDecimal01(value, min = 0) {
-    if (value === "") return true;
-    const num = parseFloat(value);
-    return !isNaN(num) && num >= min && num <= 1;
+  function showKey(name) {
+    return `show.${name}`;
   }
 
-  function isValidPositiveInt(value) {
-    if (value === "") return true;
-    const num = parseInt(value, 10);
-    return !isNaN(num) && num > 0 && String(num) === value;
+  function toFieldValue(name, value) {
+    return fields[name].type === "number" ? String(value) : value;
   }
 
-  function isValidNonNegativeInt(value) {
-    if (value === "") return true;
-    const num = parseInt(value, 10);
-    return !isNaN(num) && num >= 0 && String(num) === value;
+  function isTrackerDefault(state, name) {
+    const defaultValue = trackers[state.tracker][name];
+    return fields[name].type === "number" ? Number(state[name]) === defaultValue : state[name] === defaultValue;
   }
 
-  function isValidClasses(value) {
-    return /^[\w,\s]*$/.test(value);
+  // One rule decides both which tracker options are visible and which can
+  // reach the command, so the two cannot disagree.
+  function isOffered(state, name) {
+    if (name === "reid") return data.reid_trackers.includes(state.tracker);
+    if (name === "reid_model") return isOffered(state, "reid") && state.reid;
+    if (!(name in trackers[state.tracker])) return false;
+    return !name.startsWith("cmc_") || state.enable_cmc;
   }
 
-  // Filter options take a list. jsonargparse accepts unquoted bracket
-  // shorthand, so "person, car" becomes "[person,car]".
+  // The limits of a number field, which a tracker can narrow.
+  function getNumberConfig(state, name) {
+    return { ...numericFields[name], ...limits[state.tracker]?.[name] };
+  }
+
+  function isValidNumber(state, name) {
+    const { min, max, decimals } = getNumberConfig(state, name);
+    const number = Number(state[name]);
+    return number >= min && number <= max && (decimals > 0 || Number.isInteger(number));
+  }
+
+  // The CLI rejects "3.0" for a whole number, so a valid number is written in
+  // its shortest form. Any other text stays as it was typed.
+  function toNumberText(state, name) {
+    return isValidNumber(state, name) ? String(Number(state[name])) : state[name];
+  }
+
+  // Quote text the shell would split or expand. Double quotes also work in
+  // Windows shells; single quotes are for text that double quotes would change.
+  // A leading "~/" stays outside so that it still means the home directory. Any
+  // other "~", and in zsh a leading "=", would expand to something else.
+  function shellQuote(text) {
+    if (/^(~$|~\/|(?!=))[\w@%+=:,./-]*$/.test(text)) return text;
+    const home = text.startsWith("~/") ? "~/" : "";
+    const rest = text.slice(home.length);
+    if (!/[$`"!]|\\(\\|$)/.test(rest)) return `${home}"${rest}"`;
+    return `${home}'${rest.replace(/'/g, "'\\''")}'`;
+  }
+
+  // Filter options take a list, so "person, car" becomes "[person,car]".
   function toListLiteral(value) {
     const items = value
       .split(",")
@@ -86,109 +126,134 @@ document.addEventListener("DOMContentLoaded", function () {
     return `[${items.join(",")}]`;
   }
 
+  function getSource(state) {
+    return state.source.trim() || defaultSource;
+  }
+
   // Generate command from state
   function generateCommand(state) {
     const parts = ["trackers track"];
+    // After a space, the CLI would read a value that starts with "-" as a flag.
+    const addValue = (flag, text) => parts.push(`${flag}${text.startsWith("-") ? "=" : " "}${shellQuote(text)}`);
 
-    const sourceValue = state.source.trim() || defaults.source;
-    if (sourceValue) {
-      parts.push(`--source ${sourceValue}`);
-    }
+    addValue(flags.source, getSource(state));
 
     const prefix = state.modelType === "segmentation" ? "rfdetr-seg-" : "rfdetr-";
-    parts.push(`--detection.model ${prefix}${state.modelSize}`);
+    addValue(flags.model, `${prefix}${state.modelSize}`);
 
     if (state.showModelOptions) {
-      if (state.confidence !== defaults.confidence && isValidDecimal01(state.confidence, 0.05)) {
-        parts.push(`--detection.confidence ${state.confidence}`);
+      if (state.confidence !== "" && Number(state.confidence) !== data.detection.confidence) {
+        addValue(flags.confidence, toNumberText(state, "confidence"));
       }
-      if (state.device !== "auto") {
-        parts.push(`--detection.device ${state.device}`);
+      if (state.device !== data.detection.device) {
+        addValue(flags.device, state.device);
       }
-      if (state.classes && isValidClasses(state.classes)) {
-        parts.push(`--filters.classes ${toListLiteral(state.classes)}`);
+      if (toListLiteral(state.classes) !== "[]") {
+        addValue(flags.classes, toListLiteral(state.classes));
       }
     }
 
-    parts.push(`--tracker ${state.tracker}`);
+    addValue(flags.tracker, state.tracker);
 
     if (state.showTrackerOptions) {
-      if (state.lostTrackBuffer !== defaults.lostTrackBuffer && isValidNonNegativeInt(state.lostTrackBuffer)) {
-        parts.push(`--tracker.lost_track_buffer ${state.lostTrackBuffer}`);
-      }
-      if (
-        state.trackActivationThreshold !== defaults.trackActivationThreshold &&
-        isValidDecimal01(state.trackActivationThreshold, 0.05)
-      ) {
-        parts.push(`--tracker.track_activation_threshold ${state.trackActivationThreshold}`);
-      }
-      if (
-        state.minimumConsecutiveFrames !== defaults.minimumConsecutiveFrames &&
-        isValidPositiveInt(state.minimumConsecutiveFrames)
-      ) {
-        parts.push(`--tracker.min_consecutive_frames ${state.minimumConsecutiveFrames}`);
-      }
-      if (
-        state.minimumIouThreshold !== defaults.minimumIouThreshold &&
-        isValidDecimal01(state.minimumIouThreshold, 0.05)
-      ) {
-        parts.push(`--tracker.min_iou_threshold ${state.minimumIouThreshold}`);
+      Object.keys(fields).forEach((name) => {
+        if (isOffered(state, name) && state[name] !== "" && !isTrackerDefault(state, name)) {
+          const text = fields[name].type === "number" ? toNumberText(state, name) : String(state[name]);
+          addValue(`--tracker.${name}`, text);
+        }
+      });
+      if (isOffered(state, "reid_model")) {
+        const model = state.reid_model.trim();
+        if (model) addValue(flags.reid_model, model);
+        else parts.push(flags.reid);
       }
     }
 
-    if (state.display) parts.push("--display");
-    if (!state.showBoxes) parts.push("--show.no_boxes");
-    if (state.showMasks) parts.push("--show.masks");
-    if (state.showConfidence) parts.push("--show.confidence");
-    if (state.showLabels) parts.push("--show.labels");
-    if (!state.showIds) parts.push("--show.no_ids");
-    if (state.showTrajectories) parts.push("--show.trajectories");
+    if (state.display) parts.push(flags.display);
+    Object.entries(data.show).forEach(([name, isShown]) => {
+      if (state[showKey(name)] !== isShown) parts.push(`--show.${isShown ? "no_" : ""}${name}`);
+    });
 
-    const outputValue = state.output.trim();
-    if (outputValue) {
-      parts.push(`--output.video ${outputValue}`);
-      if (state.overwrite) {
-        parts.push("--output.overwrite");
-      }
-    }
+    const video = state.video.trim();
+    const motResults = state.mot_results.trim();
+    if (video) addValue(flags.video, video);
+    if (motResults) addValue(flags.mot_results, motResults);
+    if (state.overwrite && (video || motResults)) parts.push(flags.overwrite);
 
     return parts.join(" \\\n    ");
   }
 
-  // Get validation errors
+  // Get validation errors. The command still carries the values as shown, so
+  // that it never runs with a setting the form does not display.
   function getValidationErrors(state) {
     const errors = [];
-
-    if (state.showModelOptions) {
-      if (state.confidence && !isValidDecimal01(state.confidence, 0.05)) {
-        errors.push("Confidence must be between 0.05 and 1");
+    const checkNumber = (name) => {
+      if (state[name] !== "" && !isValidNumber(state, name)) {
+        const { min, max, decimals } = getNumberConfig(state, name);
+        errors.push(`${name} must be a ${decimals > 0 ? "number" : "whole number"} from ${min} to ${max}`);
       }
-      if (state.classes && !isValidClasses(state.classes)) {
-        errors.push("Classes must contain only names, numbers, commas, and spaces");
-      }
-    }
+    };
 
+    if (state.showModelOptions) checkNumber("confidence");
     if (state.showTrackerOptions) {
-      if (state.lostTrackBuffer && !isValidNonNegativeInt(state.lostTrackBuffer)) {
-        errors.push("lost_track_buffer must be a non-negative integer");
-      }
-      if (state.trackActivationThreshold && !isValidDecimal01(state.trackActivationThreshold, 0.05)) {
-        errors.push("track_activation_threshold must be between 0.05 and 1");
-      }
-      if (state.minimumConsecutiveFrames && !isValidPositiveInt(state.minimumConsecutiveFrames)) {
-        errors.push("min_consecutive_frames must be a positive integer");
-      }
-      if (state.minimumIouThreshold && !isValidDecimal01(state.minimumIouThreshold, 0.05)) {
-        errors.push("min_iou_threshold must be between 0.05 and 1");
-      }
+      Object.keys(fields)
+        .filter((name) => fields[name].type === "number" && isOffered(state, name))
+        .forEach(checkNumber);
+    }
+    const video = state.video.trim();
+    const motResults = state.mot_results.trim();
+    if (video === getSource(state)) errors.push("output.video must differ from the source");
+    if (motResults === getSource(state)) errors.push("output.mot_results must differ from the source");
+    if (video && video === motResults) errors.push("output.video and output.mot_results must be different files");
+    if (!state.display && !video && !motResults) {
+      errors.push("This command saves and shows nothing. Set an output path or turn on display");
     }
 
     return errors;
   }
 
-  const builder = new framework.TerminalCommandBuilder({
+  function updateTrackerOptions(builder) {
+    root.querySelectorAll("[data-tracker-option]").forEach((element) => {
+      element.hidden = !isOffered(builder.state, element.dataset.trackerOption);
+    });
+  }
+
+  function applyTrackerDefaults(builder) {
+    const { state } = builder;
+    Object.entries(trackers[state.tracker]).forEach(([name, defaultValue]) => {
+      const value = editedFields.has(name) ? state[name] : toFieldValue(name, defaultValue);
+      if (fields[name].type === "number") {
+        builder.setNumericField(name, value, defaultValue);
+        const { min, max } = getNumberConfig(state, name);
+        Object.assign(builder.getNumericInputForKey(name).dataset, { min, max });
+      } else if (fields[name].type === "switch") {
+        builder.setCheckboxField(name, value, { refresh: false });
+      } else {
+        state[name] = value;
+        builder.updateSelectorGroup(name, value);
+      }
+    });
+  }
+
+  function trackEdit(state, name) {
+    if (!(name in fields)) return;
+    if (isTrackerDefault(state, name)) editedFields.delete(name);
+    else editedFields.add(name);
+  }
+
+  const inputSanitizers = {
+    classes(value) {
+      return value.replace(/[^\w,\s]/g, "");
+    },
+  };
+  // Removing other characters would turn "-1" into 1, so the check reports them.
+  Object.keys(numericFields).forEach((name) => {
+    inputSanitizers[name] = (value) => value.trim();
+  });
+
+  return new framework.TerminalCommandBuilder({
     root,
-    defaults,
+    defaults: initialState,
     numericFields,
     initialState,
     ids: {
@@ -198,19 +263,31 @@ document.addEventListener("DOMContentLoaded", function () {
     },
     generateCommand,
     getValidationErrors,
-    inputSanitizers: {
-      classes(value) {
-        return value.replace(/[^\w,\s]/g, "");
-      },
-    },
-    onInputChange({ key, value, isCommit, builder: instance }) {
-      if (key !== "output") return;
+    inputSanitizers,
+    onInputChange({ key, value, input, isCommit, state, builder }) {
+      // An emptied number goes back to its default instead of staying blank.
+      if (key in numericFields && isCommit && value === "") {
+        builder.setNumericField(key, input.dataset.default, input.dataset.default);
+      }
+      trackEdit(state, key);
 
-      const hasOutput = value.trim() !== "";
-      instance.setElementVisibleById(instance.ids.overwrite, hasOutput);
-
+      if (key !== "video" && key !== "mot_results") return;
+      const hasOutput = Boolean(state.video.trim() || state.mot_results.trim());
+      builder.setElementVisibleById(builder.ids.overwrite, hasOutput);
       if (isCommit && !hasOutput) {
-        instance.setCheckboxField("overwrite", false, { refresh: false });
+        builder.setCheckboxField("overwrite", false, { refresh: false });
+      }
+    },
+    onCheckboxChange({ key, state, builder }) {
+      trackEdit(state, key);
+      updateTrackerOptions(builder);
+    },
+    onSelectorChange({ group, state, builder }) {
+      if (group === "tracker") {
+        applyTrackerDefaults(builder);
+        updateTrackerOptions(builder);
+      } else {
+        trackEdit(state, group);
       }
     },
     renderBody(code, api) {
@@ -226,11 +303,26 @@ document.addEventListener("DOMContentLoaded", function () {
         createSelectorRow,
       } = api;
 
+      function createSelectorGrid(label, className) {
+        const grid = document.createElement("div");
+        grid.className = `${className} cb-option-indent`;
+        grid.setAttribute("role", "group");
+        grid.setAttribute("aria-label", label);
+        return grid;
+      }
+
+      function createTrackerOption(name) {
+        const { type, choices } = fields[name];
+        const rowClass = "cb-row--wide-label";
+        if (type === "switch") return createCheckbox(name, name, state[name]);
+        if (type === "choice") return createSelectorRow(name, choices, name, state[name], rowClass);
+        return createNumericInputRow(name, name, state[name], getNumberConfig(state, name), rowClass);
+      }
+
       // MODEL Section
       code.appendChild(createHeader("Model"));
 
-      const modelTypeGrid = document.createElement("div");
-      modelTypeGrid.className = "cb-model-type-grid cb-option-indent";
+      const modelTypeGrid = createSelectorGrid("model type", "cb-model-type-grid");
 
       const detectionSelector = createSelector(
         "detection",
@@ -253,8 +345,7 @@ document.addEventListener("DOMContentLoaded", function () {
       modelTypeGrid.appendChild(segmentationSelector);
       code.appendChild(modelTypeGrid);
 
-      const modelSizeGrid = document.createElement("div");
-      modelSizeGrid.className = "cb-model-size-grid cb-option-indent cb-model-size-grid--before-toggle";
+      const modelSizeGrid = createSelectorGrid("model size", "cb-model-size-grid cb-model-size-grid--before-toggle");
       ["nano", "small", "medium", "large"].forEach((size) => {
         modelSizeGrid.appendChild(
           createSelector(size, size, "modelSize", state.modelSize === size)
@@ -264,7 +355,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
       // Model Options
       const modelOptionsToggle = createCheckbox(
-        "options",
+        "model options",
         "showModelOptions",
         state.showModelOptions
       );
@@ -294,32 +385,22 @@ document.addEventListener("DOMContentLoaded", function () {
         )
       );
       modelOptionsContent.appendChild(
-        createTextInputRow("classes", "person, car", "classes", state.classes, "cb-row--anchor-3")
+        createTextInputRow("classes", "all, or e.g. person, car", "classes", state.classes, "cb-row--anchor-3")
       );
       code.appendChild(modelOptionsContent);
 
       // TRACKER Section
       code.appendChild(createHeader("Tracker"));
 
-      const trackerSelectors = document.createElement("div");
-      trackerSelectors.className =
-        "cb-tracker-type-grid cb-option-indent cb-selectors-row--before-toggle";
-      const bytetrackSelector = createSelector(
-        "bytetrack",
-        "bytetrack",
-        "tracker",
-        state.tracker === "bytetrack"
-      );
-      bytetrackSelector.style.gridColumn = "1";
-      const sortSelector = createSelector("sort", "sort", "tracker", state.tracker === "sort");
-      sortSelector.style.gridColumn = "3";
-      trackerSelectors.appendChild(bytetrackSelector);
-      trackerSelectors.appendChild(sortSelector);
+      const trackerSelectors = createSelectorGrid("tracker", "cb-tracker-type-grid cb-selectors-row--before-toggle");
+      Object.keys(trackers).forEach((name) => {
+        trackerSelectors.appendChild(createSelector(name, name, "tracker", state.tracker === name));
+      });
       code.appendChild(trackerSelectors);
 
       // Tracker Options
       const trackerOptionsToggle = createCheckbox(
-        "options",
+        "tracker options",
         "showTrackerOptions",
         state.showTrackerOptions
       );
@@ -330,42 +411,26 @@ document.addEventListener("DOMContentLoaded", function () {
       trackerOptionsContent.className = "cb-options cb-option-indent";
       trackerOptionsContent.dataset.collapsibleFor = "showTrackerOptions";
       trackerOptionsContent.style.display = state.showTrackerOptions ? "block" : "none";
-      trackerOptionsContent.appendChild(
-        createNumericInputRow(
-          "lost_track_buffer",
-          "lostTrackBuffer",
-          state.lostTrackBuffer,
-          numberConfig.lostTrackBuffer,
-          "cb-row--anchor-3"
-        )
+
+      const trackerOptions = Object.keys(fields).map((name) => [name, createTrackerOption(name)]);
+      trackerOptions.push(
+        ["reid", createCheckbox("reid", "reid", state.reid)],
+        [
+          "reid_model",
+          createTextInputRow(
+            "reid.model",
+            "fastreid_mot17_sbs50",
+            "reid_model",
+            state.reid_model,
+            "cb-row--wide-label"
+          ),
+        ]
       );
-      trackerOptionsContent.appendChild(
-        createNumericInputRow(
-          "track_activation_threshold",
-          "trackActivationThreshold",
-          state.trackActivationThreshold,
-          numberConfig.trackActivationThreshold,
-          "cb-row--anchor-3"
-        )
-      );
-      trackerOptionsContent.appendChild(
-        createNumericInputRow(
-          "min_consecutive_frames",
-          "minimumConsecutiveFrames",
-          state.minimumConsecutiveFrames,
-          numberConfig.minimumConsecutiveFrames,
-          "cb-row--anchor-3"
-        )
-      );
-      trackerOptionsContent.appendChild(
-        createNumericInputRow(
-          "min_iou_threshold",
-          "minimumIouThreshold",
-          state.minimumIouThreshold,
-          numberConfig.minimumIouThreshold,
-          "cb-row--anchor-3"
-        )
-      );
+      trackerOptions.forEach(([name, element]) => {
+        element.dataset.trackerOption = name;
+        element.hidden = !isOffered(state, name);
+        trackerOptionsContent.appendChild(element);
+      });
       code.appendChild(trackerOptionsContent);
 
       // VISUALIZATION Section
@@ -373,19 +438,11 @@ document.addEventListener("DOMContentLoaded", function () {
 
       const vizCheckboxes = document.createElement("div");
       vizCheckboxes.className = "cb-checkboxes cb-option-indent";
-
-      const vizOptions = [
-        { key: "display", label: "display", checked: state.display },
-        { key: "showBoxes", label: "boxes", checked: state.showBoxes },
-        { key: "showMasks", label: "masks", checked: state.showMasks },
-        { key: "showConfidence", label: "confidence", checked: state.showConfidence },
-        { key: "showLabels", label: "labels", checked: state.showLabels },
-        { key: "showIds", label: "ids", checked: state.showIds },
-        { key: "showTrajectories", label: "trajectories", checked: state.showTrajectories },
-      ];
-
-      vizOptions.forEach((option) => {
-        vizCheckboxes.appendChild(createCheckbox(option.label, option.key, option.checked));
+      vizCheckboxes.setAttribute("role", "group");
+      vizCheckboxes.setAttribute("aria-label", "visualization");
+      vizCheckboxes.appendChild(createCheckbox("display", "display", state.display));
+      Object.keys(data.show).forEach((name) => {
+        vizCheckboxes.appendChild(createCheckbox(name, showKey(name), state[showKey(name)]));
       });
       code.appendChild(vizCheckboxes);
 
@@ -393,8 +450,8 @@ document.addEventListener("DOMContentLoaded", function () {
       code.appendChild(createHeader("Source"));
       code.appendChild(
         createTextInputRow(
-          "path",
-          "source.mp4",
+          "source",
+          defaultSource,
           "source",
           state.source,
           "cb-option-indent cb-row--anchor-3"
@@ -405,10 +462,19 @@ document.addEventListener("DOMContentLoaded", function () {
       code.appendChild(createHeader("Output"));
       code.appendChild(
         createTextInputRow(
-          "path",
-          "output.mp4",
-          "output",
-          state.output,
+          "output.video",
+          "optional, e.g. output.mp4",
+          "video",
+          state.video,
+          "cb-option-indent cb-row--anchor-3"
+        )
+      );
+      code.appendChild(
+        createTextInputRow(
+          "output.mot_results",
+          "optional, e.g. results.txt",
+          "mot_results",
+          state.mot_results,
           "cb-option-indent cb-row--anchor-3"
         )
       );
@@ -416,11 +482,8 @@ document.addEventListener("DOMContentLoaded", function () {
       const overwriteWrapper = document.createElement("div");
       overwriteWrapper.id = ids.overwrite;
       overwriteWrapper.className = "cb-option-indent";
-      overwriteWrapper.style.display = state.output.trim() ? "block" : "none";
       overwriteWrapper.appendChild(createCheckbox("overwrite", "overwrite", state.overwrite));
       code.appendChild(overwriteWrapper);
     },
   });
-
-  builder.init();
-});
+}
