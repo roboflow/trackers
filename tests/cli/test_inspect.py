@@ -26,7 +26,7 @@ import pytest
 import supervision as sv
 import torch
 
-from trackers.cli._detections import DetectionRecord
+from trackers.cli._detections import DetectionRecord, find_frame_path
 from trackers.cli._legacy import _translate_legacy_args
 from trackers.cli._parser import _SUBCOMMANDS
 from trackers.cli.inspect import INSPECT_COMPONENTS
@@ -340,6 +340,15 @@ class TestInspectCommonHelpers:
 
         assert [path.name for path in selected] == ["000001.jpg", "000002.jpg"]
         assert ".txt" not in IMAGE_EXTENSIONS
+
+    @pytest.mark.parametrize("suffix", [".webp", ".tiff", ".tif"])
+    def test_frame_lookups_accept_less_common_image_types(self, tmp_path: Path, suffix: str) -> None:
+        """Listing a range and finding one frame by number accept the same image types."""
+        frame_path = tmp_path / f"000001{suffix}"
+        frame_path.write_bytes(b"")
+
+        assert list_selected_frame_paths(tmp_path, frame_path.name, frame_path.name) == [frame_path]
+        assert find_frame_path(tmp_path, 1) == frame_path
 
     def test_list_selected_frame_paths_rejects_reversed_range(self, tmp_path: Path) -> None:
         """An end frame before the start frame is an error, not an empty result."""

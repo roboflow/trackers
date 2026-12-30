@@ -212,6 +212,17 @@ class TestFramesFromSourceImageDirectory:
             expected = expected_frame_value(frame_index)
             assert np.all(frame == expected)
 
+    @pytest.mark.parametrize("suffix", [".webp", ".tiff", ".tif"])
+    def test_reads_less_common_image_types(self, image_directory_factory, suffix: str) -> None:
+        """WebP and TIFF folders are read with the expected pixel values."""
+        directory = image_directory_factory(n_frames=3, filename_pattern=f"{{:04d}}{suffix}")
+
+        frames = list(frames_from_source(directory))
+
+        assert len(frames) == 3
+        for frame_id, frame in frames:
+            np.testing.assert_allclose(frame, expected_frame_value(frame_id - 1), atol=VIDEO_COMPRESSION_TOLERANCE)
+
     def test_accepts_path_object(self, image_directory_factory) -> None:
         num_frames = 3
         directory = image_directory_factory(n_frames=num_frames)

@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import itertools
+import re
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,10 +19,13 @@ from rich.console import Console
 from rich.live import Live
 from rich.text import Text
 
-from trackers.io.video import IMAGE_EXTENSIONS
+from trackers.io._image import IMAGE_EXTENSIONS
+from trackers.io.video import _open_capture
 
 _SPINNER_FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
-_STREAM_PREFIXES = ("rtsp://", "http://", "https://")
+# Any URL OpenCV may open over a network, such as `rtsp://`, `rtmp://`, `udp://` or `https://`. A scheme has at
+# least two characters here, so a Windows drive letter never matches.
+_NETWORK_URL = re.compile(r"(?!file:)[a-z][a-z0-9+.-]+://", re.IGNORECASE)
 _ICON_OK = "✓"
 _ICON_FAIL = "✗"
 
@@ -36,11 +40,19 @@ class _SourceInfo:
         total_frames: Total frame count when known, `None` for unbounded
             sources such as webcams and network streams.
         fps: Source frame-rate when known, `None` otherwise.
+        error: Why a file or directory cannot be read, `None` when it can.
+            Live sources are not opened here, so theirs is always `None`.
     """
 
     source_type: Literal["video", "image_dir", "webcam", "stream"]
     total_frames: int | None = None
     fps: float | None = None
+    error: str | None = None
+
+    @property
+    def is_live(self) -> bool:
+        """Whether frames come from a webcam or over the network rather than from a file or directory."""
+        return self.source_type in ("webcam", "stream")
 
 
 def _classify_source(source: str | Path | int) -> _SourceInfo:
@@ -55,12 +67,12 @@ def _classify_source(source: str | Path | int) -> _SourceInfo:
     Returns:
         A `_SourceInfo` describing the source.
     """
-    if isinstance(source, int) or (isinstance(source, str) and source.isdigit()):
+    if isinstance(source, int):
         return _SourceInfo(source_type="webcam")
 
     source_str = str(source)
 
-    if any(source_str.lower().startswith(p) for p in _STREAM_PREFIXES):
+    if _NETWORK_URL.match(source_str):
         return _SourceInfo(source_type="stream")
 
     path = Path(source_str)
@@ -69,13 +81,17 @@ def _classify_source(source: str | Path | int) -> _SourceInfo:
         return _SourceInfo(
             source_type="image_dir",
             total_frames=count if count > 0 else None,
+            error=None if count > 0 else f"No supported image files found in directory: {path}",
         )
 
-    cap = cv2.VideoCapture(source_str)
-    if not cap.isOpened():
-        # Cannot open; still classify as video - the real error will come
-        # from frames_from_source later.
-        return _SourceInfo(source_type="video")
+    # Checked after directories, because `frames_from_source` reads an existing directory named `0` as images.
+    if isinstance(source, str) and source.isdigit():
+        return _SourceInfo(source_type="webcam")
+
+    try:
+        cap = _open_capture(source_str)
+    except ValueError as e:
+        return _SourceInfo(source_type="video", error=str(e))
 
     try:
         total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
@@ -121,6 +137,7 @@ class _TrackingProgress:
         self._spinner = itertools.cycle(_SPINNER_FRAMES)
         self._live: Live | None = None
         self._interrupted = False
+        self._source_lost = False
 
     def update(self) -> None:
         """Record one processed frame and refresh the display."""
@@ -129,7 +146,7 @@ class _TrackingProgress:
         if self._live is not None:
             self._live.update(self._build_line(icon))
 
-    def complete(self, *, interrupted: bool = False) -> None:
+    def complete(self, *, interrupted: bool = False, source_lost: bool = False) -> None:
         """Signal that the processing loop has ended.
 
         Must be called before leaving the `with` block so that `__exit__`
@@ -138,8 +155,10 @@ class _TrackingProgress:
         Args:
             interrupted: `True` when the loop was terminated early (e.g.
                 display-quit).
+            source_lost: `True` when a live source stopped delivering frames.
         """
         self._interrupted = interrupted
+        self._source_lost = source_lost
 
     def __enter__(self) -> _TrackingProgress:
         self._start_time = time.monotonic()
@@ -174,7 +193,7 @@ class _TrackingProgress:
         """Return `(icon, suffix)` for the final printed line."""
         is_real_error = exc_type is not None and not issubclass(exc_type, KeyboardInterrupt)
 
-        if is_real_error:
+        if is_real_error or self._source_lost:
             return (_ICON_FAIL, "(source lost)")
 
         was_stopped_early = exc_type is not None or self._interrupted

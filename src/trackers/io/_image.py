@@ -14,6 +14,9 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+# Image suffixes accepted as frames. Ordered, because a lookup by frame number returns the first match.
+IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff")
+
 
 def _is_non_ascii_windows_path(path: str | Path) -> bool:
     """Return whether OpenCV would read the path in the ANSI code page instead of Unicode."""

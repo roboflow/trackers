@@ -35,12 +35,35 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 - _Fixed:_ **Inspect rejects boxes too thin for float32** — a box such as `1000.00001,0,1000.00002,10` passed the size check and then reached SAM with zero width. `trackers inspect sam`, `cutie` and `mask-manager --mode manual` now reject it. An invalid `--add_at` box also exits 1 instead of ending in a traceback ([#726](https://github.com/roboflow/trackers/pull/726)).
 
 - _Fixed:_ **`xyxy_to_xywh` and `xywh` overlaps handle narrow and wide box types** — `xyxy_to_xywh` keeps the center of 64-bit integer boxes beyond `2**52` exact until it is rounded to float64, and batches of int16 or float16 boxes no longer overflow the width or round the center in the narrow type. `box_iou` and `box_ioa` widen object arrays of narrow NumPy integers before adding the width, so an int16 box ending above 32767 no longer scores 0 against itself ([#725](https://github.com/roboflow/trackers/pull/725)).
+
+- **`--detection.confidence` applies to `--detection.mot_file` rows when you set it** — it was ignored for MOT files. A run that leaves it out keeps every row, and a detection model still uses 0.5. A saved `--config` file that contains `confidence: 0.5` counts as set, so it now filters MOT rows ([#732](https://github.com/roboflow/trackers/pull/732)).
+
+- **`trackers track` warns when no output is requested** — without `--output.video`, `--output.mot_results` or `--display` it processed everything and discarded the results without saying so ([#732](https://github.com/roboflow/trackers/pull/732)).
+
+- **Image folders accept the same file types in more places** — `frames_from_source` and `trackers track` now also read `.webp`, and `trackers inspect` and `trackers benchmark mcbyte` also read `.tif` and `.tiff`. A folder that mixes `.webp` with other image types now yields the `.webp` files as frames too ([#732](https://github.com/roboflow/trackers/pull/732)).
+
+- _Fixed:_ **A filter whose entries are all invalid stops `trackers track`** — a mistyped `--filters.classes` or `--filters.track_ids`, or a class name used with `--detection.mot_file`, tracked everything and exited 0. It now prints `Error: ...` and exits 1 before writing output. A partly valid list still warns and continues, and an empty list such as `--filters.classes=[]` still means no filter ([#732](https://github.com/roboflow/trackers/pull/732)).
+
+- _Fixed:_ **`trackers track` reports a lost live source** — a webcam or network stream that stopped sending frames ended with a check mark and exit code 0. It now prints an error, keeps the output written so far and exits 1. Videos that report their length, also over HTTP, still end normally. If fewer frames arrive over the network than reported, a warning gives both numbers and the exit code stays 0, because the reported number can be approximate. `rtmp://`, `rtsps://`, `udp://` and other network URLs now count as streams ([#732](https://github.com/roboflow/trackers/pull/732)).
+
+- _Fixed:_ **A missing source or an existing output no longer ends in a traceback** — `trackers track` prints `Error: ...` and exits 1, and a missing file is reported before the detection model loads. The same applies when reading a frame fails during the run, for example on a corrupt image in a folder, and output written so far is kept ([#732](https://github.com/roboflow/trackers/pull/732)).
+
+- _Fixed:_ **`trackers track` no longer overwrites its own input** — with `--output.overwrite`, an output path equal to `--source` or `--detection.mot_file` replaced that file, and the same path for `--output.video` and `--output.mot_results` lost one of the two results, also without the option. Both cases now print `Error: ...` and exit 1 before anything is written. Links to the same file are recognized ([#732](https://github.com/roboflow/trackers/pull/732)).
+
+- _Fixed:_ **No unused-frame warning in default `trackers track` runs** — frames are passed to a built-in tracker only when camera motion compensation, ReID or masks are enabled ([#732](https://github.com/roboflow/trackers/pull/732)).
+
 - **`trackers tune` scores with a chosen class configuration** — `Tuner(class_config=...)` and `trackers tune --class_config` accept the same values as `trackers eval`: `mot17` (default), `mot20` or a custom `MOTClassConfig` ([#731](https://github.com/roboflow/trackers/pull/731)).
+
 - _Fixed:_ **`trackers tune` can no longer overwrite its input** — a `seqmap` line with the path of a detection file made the tuner write its predictions over that file. `Tuner` now raises `ValueError` for an absolute path, a drive letter or `..` there. Names with a folder, such as `train/MOT17-02-FRCNN`, still work ([#731](https://github.com/roboflow/trackers/pull/731)).
+
 - _Fixed:_ **Evaluation no longer skips sequences in a mixed ground-truth folder** — with `A.txt` beside `B/gt/gt.txt`, only `A` was scored and nothing said so. `evaluate_mot_sequences` and `trackers eval` now raise an error that names both layouts. A `seqmap` that selects sequences of one layout still works ([#731](https://github.com/roboflow/trackers/pull/731)).
+
 - _Fixed:_ **`Tuner` keeps the first trial inside a custom search range** — a tracker default outside the requested range was tried anyway and could be returned as the best value, and a `choice` list without the default stopped the run. That parameter is now sampled, with a warning ([#731](https://github.com/roboflow/trackers/pull/731)).
+
 - _Fixed:_ **`randint` search ranges need whole-number limits** — a limit such as `30.5` was cut to `30`, so the tuner could try and return a value outside the range. Such a `search_space` entry now raises `ValueError`, in `Tuner` and in a tracker class. `10.0` is still valid ([#731](https://github.com/roboflow/trackers/pull/731)).
+
 - _Fixed:_ **An interrupted dataset extraction leaves each existing file complete** — `download_dataset` and `trackers download` emptied a file before writing its new copy. Each file is now replaced only when its new copy is complete. This holds for each file, not for the whole archive: after an interruption the folder can hold both new and old files, and running the command again completes it ([#731](https://github.com/roboflow/trackers/pull/731)).
+
 - _Security:_ **Dataset extraction on Windows stays inside the output folder** — a ZIP member with a drive in a later part, such as `a/C:/x`, or an existing junction below the output folder could redirect a write. Extraction now stops with `ValueError` in both cases, and for any other colon in a member name ([#731](https://github.com/roboflow/trackers/pull/731)).
 
 ## [2.7.2] — 2026-12-29

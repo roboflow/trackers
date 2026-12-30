@@ -12,6 +12,7 @@ from __future__ import annotations
 import math
 import sys
 import warnings
+from collections.abc import Iterator
 from contextlib import nullcontext, suppress
 from dataclasses import dataclass, fields, make_dataclass
 from pathlib import Path
@@ -27,8 +28,14 @@ from trackers.cli._progress import _classify_source, _SourceInfo, _TrackingProgr
 from trackers.core.base import BaseTracker, ParameterInfo
 from trackers.core.mcbyte.tracker import McByteTracker
 from trackers.io.mot import _last_frame, _mot_frame_to_detections, _MOTOutput, load_mot_file
-from trackers.io.paths import _resolve_video_output_path, _validate_output_path
-from trackers.io.video import _DEFAULT_OUTPUT_FPS, _DisplayWindow, _VideoOutput
+from trackers.io.paths import _is_same_file, _resolve_video_output_path, _validate_output_path
+from trackers.io.video import (
+    _DEFAULT_OUTPUT_FPS,
+    _DisplayWindow,
+    _iter_capture_frames,
+    _open_capture,
+    _VideoOutput,
+)
 from trackers.reid.encoder import _load_reid_encoder
 from trackers.utils.device import _best_device
 from trackers.utils.iou import variant_from_name
@@ -57,7 +64,8 @@ class DetectionOptions:
             Ignored when ``mot_file`` is set.
         mot_file: Path to a pre-computed MOT-format detector-output file.
             Mutually exclusive with ``model``; supply one or the other.
-        confidence: Detection confidence threshold.
+        confidence: Detection confidence threshold. When omitted, a model
+            uses ``0.5`` and every row of ``mot_file`` is kept.
         device: Inference device: ``auto``, ``cpu``, ``cuda``, ``cuda:0``,
             ``mps``.
         api_key: Roboflow API key (required for private custom models).
@@ -65,7 +73,7 @@ class DetectionOptions:
 
     model: str = DEFAULT_MODEL
     mot_file: Path | None = None
-    confidence: float = DEFAULT_CONFIDENCE
+    confidence: float | None = None
     device: str = DEFAULT_DEVICE
     api_key: str | None = None
 
@@ -378,7 +386,8 @@ def track_command(
         show: Annotation elements to draw on each frame.
 
     Returns:
-        Exit code: ``0`` on success, ``1`` on validation error.
+        Exit code: ``0`` on success, ``1`` on validation error, when a live
+        source (webcam or network stream) is lost, or when reading a frame fails.
     """
     if detection is None:
         detection = DetectionOptions()
@@ -413,11 +422,6 @@ def track_command(
         )
         return 1
 
-    if output.video:
-        _validate_output_path(_resolve_video_output_path(output.video), overwrite=output.overwrite)
-    if output.mot_results:
-        _validate_output_path(output.mot_results, overwrite=output.overwrite)
-
     # Classified before the tracker so the source's real FPS (when known) can
     # seed the tracker's ``frame_rate`` instead of leaving it on the
     # constructor's hardcoded 30.0 default. `_classify_source` only reads
@@ -425,6 +429,20 @@ def track_command(
     # a frame, so probing here costs nothing extra; `_run_with_source` reuses
     # this same `_SourceInfo` rather than reclassifying.
     source_info = _classify_source(source) if source is not None else None
+    if source_info is not None and source_info.error is not None:
+        print(f"Error: {source_info.error}", file=sys.stderr)
+        return 1
+
+    try:
+        _reject_shared_output_paths(source, source_info, detection.mot_file, output)
+        track_id_filter = _resolve_track_id_filter(filters.track_ids)
+        if output.video:
+            _validate_output_path(_resolve_video_output_path(output.video), overwrite=output.overwrite)
+        if output.mot_results:
+            _validate_output_path(output.mot_results, overwrite=output.overwrite)
+    except (OSError, ValueError) as e:
+        print(f"Error: {e}", file=sys.stderr)
+        return 1
 
     # Built before the detection model so an unknown tracker ID is rejected
     # without first paying for a model download and load.
@@ -438,6 +456,7 @@ def track_command(
         print(f"Error: {e}", file=sys.stderr)
         return 1
 
+    confidence = detection.confidence
     if detection.mot_file is not None:
         model_obj: AnyModel | None = None
         try:
@@ -450,32 +469,49 @@ def track_command(
         model_obj = _init_model(detection.model, device=detection.device, api_key=detection.api_key)
         detections_data = None
         class_names = getattr(model_obj, "class_names", [])
+        if confidence is None:
+            confidence = DEFAULT_CONFIDENCE
 
-    class_filter = _resolve_class_filter(filters.classes, class_names)
-    track_id_filter = _resolve_track_id_filter(filters.track_ids)
+    try:
+        class_filter = _resolve_class_filter(filters.classes, class_names)
+    except ValueError as e:
+        print(f"Error: {e}", file=sys.stderr)
+        return 1
+
+    if not needs_frames and output.mot_results is None:
+        print(
+            "Warning: No output was requested, so the tracking results are neither saved nor shown. "
+            "Add --output.video, --output.mot_results or --display.",
+            file=sys.stderr,
+        )
 
     if source is not None:
         # source_info was classified above precisely when source is not None,
         # so this narrows what mypy cannot infer across the two variables.
-        return _run_with_source(
-            source=source,
-            source_info=cast(_SourceInfo, source_info),
-            model=model_obj,
-            confidence=detection.confidence,
-            detections_data=detections_data,
-            class_names=class_names,
-            class_filter=class_filter,
-            track_id_filter=track_id_filter,
-            tracker=tracker_obj,
-            output=output.video,
-            mot_results=output.mot_results,
-            display=display,
-            show=show,
-        )
+        try:
+            return _run_with_source(
+                source=source,
+                source_info=cast(_SourceInfo, source_info),
+                model=model_obj,
+                confidence=confidence,
+                detections_data=detections_data,
+                class_names=class_names,
+                class_filter=class_filter,
+                track_id_filter=track_id_filter,
+                tracker=tracker_obj,
+                output=output.video,
+                mot_results=output.mot_results,
+                display=display,
+                show=show,
+            )
+        except _FrameReadError as e:
+            print(f"Error: {e}\nAny output written so far is kept.", file=sys.stderr)
+            return 1
 
     return _run_frameless(
         detections_data=detections_data,
         mot_file=cast(Path, detection.mot_file),  # checked above: required when there is no source
+        confidence=confidence,
         class_filter=class_filter,
         track_id_filter=track_id_filter,
         tracker=tracker_obj,
@@ -483,10 +519,45 @@ def track_command(
     )
 
 
+def _reject_shared_output_paths(
+    source: str | None, source_info: _SourceInfo | None, mot_file: Path | None, output: OutputOptions
+) -> None:
+    """Check that no output would replace an input of the same run or the other output.
+
+    Args:
+        source: Source accepted by :func:`frames_from_source`, if any.
+        source_info: Classification of the same source.
+        mot_file: Detections read by the run, if any.
+        output: Output paths.
+
+    Raises:
+        ValueError: If two of the paths lead to the same file.
+    """
+    used: dict[str, Path] = {}
+    if source is not None and source_info is not None and not source_info.is_live:
+        # OpenCV also opens local files by URL, and FFmpeg only strips the scheme from it.
+        used["--source"] = Path(source.removeprefix("file:"))
+    if mot_file is not None:
+        used["--detection.mot_file"] = mot_file
+
+    outputs = {
+        "--output.video": _resolve_video_output_path(output.video) if output.video else None,
+        "--output.mot_results": output.mot_results,
+    }
+    for option, path in outputs.items():
+        if path is None:
+            continue
+        for other_option, other_path in used.items():
+            if _is_same_file(path, other_path):
+                raise ValueError(f"{option} and {other_option} are the same file: '{path}'. Use another output path.")
+        used[option] = path
+
+
 def _run_frameless(
     *,
     detections_data: dict | None,
     mot_file: Path,
+    confidence: float | None,
     class_filter: list[int] | None,
     track_id_filter: list[int] | None,
     tracker: BaseTracker,
@@ -508,7 +579,7 @@ def _run_frameless(
         with _MOTOutput(mot_results) as mot, _TrackingProgress(source_info) as progress:
             for frame_idx in range(1, total_frames + 1):
                 if frame_idx in detections_data:
-                    dets = _mot_frame_to_detections(detections_data[frame_idx])
+                    dets = _filter_by_confidence(_mot_frame_to_detections(detections_data[frame_idx]), confidence)
                 else:
                     dets = sv.Detections.empty()
 
@@ -530,12 +601,68 @@ def _run_frameless(
     return 0
 
 
+class _FrameReadError(Exception):
+    """The source failed while its frames were read, unlike an error of the model or tracker that got them."""
+
+
+def _read_frames(frames: Iterator[tuple[int, np.ndarray]]) -> Iterator[tuple[int, np.ndarray]]:
+    """Yield ``frames`` and mark every error raised by reading them.
+
+    Errors of the code that consumes the frames do not pass through this generator, so they keep their type.
+
+    Raises:
+        _FrameReadError: If the source can no longer be opened or a frame cannot be read.
+    """
+    try:
+        yield from frames
+    except (OSError, ValueError, RuntimeError, cv2.error) as e:
+        cause = f" ({str(e.__cause__).strip()})" if e.__cause__ is not None else ""
+        raise _FrameReadError(f"{e}{cause}") from e
+
+
+def _open_frames(source: str, source_info: _SourceInfo) -> tuple[Iterator[tuple[int, np.ndarray]], int | None]:
+    """Return the frames of a source and the length reported by a network recording.
+
+    A live source is opened here, so an unreachable one fails before any output file is created. Its length is read
+    from the same connection that delivers the frames, because some cameras and URLs accept only one.
+
+    Args:
+        source: Source accepted by :func:`frames_from_source`.
+        source_info: Classification of the same source.
+
+    Returns:
+        ``(frames, reported_frames)``. ``reported_frames`` is the number of frames that a recording served over a
+        network reports. It is ``None`` for files and directories, and for a live source, which reports none and can
+        only end because it was lost.
+
+    Raises:
+        ValueError: If a live source cannot be opened.
+    """
+    if not source_info.is_live:
+        return _read_frames(frames_from_source(source)), None
+    capture = _open_capture(source)
+    frame_count = capture.get(cv2.CAP_PROP_FRAME_COUNT)
+    is_recording = source_info.source_type == "stream" and frame_count > 0
+    return _read_frames(_iter_capture_frames(capture, source)), int(frame_count) if is_recording else None
+
+
+def _uses_frames(tracker: BaseTracker) -> bool:
+    """Return whether an enabled tracker feature reads the video frame.
+
+    Camera motion compensation, ReID, and the McByte mask pipeline do; association on boxes alone does not. A tracker
+    registered from outside this package always gets the frame, because its own features are not known here.
+    """
+    if not type(tracker).__module__.startswith("trackers."):
+        return True
+    return any(getattr(tracker, name, None) is not None for name in ("cmc", "reid_model", "mask_manager"))
+
+
 def _run_with_source(
     *,
     source: str,
     source_info: _SourceInfo,
     model: AnyModel | None,
-    confidence: float,
+    confidence: float | None,
     detections_data: dict | None,
     class_names: list[str],
     class_filter: list[int] | None,
@@ -552,9 +679,10 @@ def _run_with_source(
         source_info: Metadata already classified by the caller (``track_command``),
             which needs it before the tracker is built to seed ``frame_rate``.
             Reused here instead of calling :func:`_classify_source` a second time.
-    """
-    frame_gen = frames_from_source(source)
 
+    Raises:
+        _FrameReadError: If the source fails while its frames are read. The outputs are closed by then.
+    """
     annotators, label_annotator = _init_annotators(show)
     trace_annotator = (
         sv.TraceAnnotator(color=COLOR_PALETTE, color_lookup=sv.ColorLookup.TRACK) if show.trajectories else None
@@ -563,8 +691,17 @@ def _run_with_source(
     # SAM and Cutie read frames as RGB, while `frames_from_source` yields BGR. Decided once, because McByte drops its
     # mask manager after repeated out-of-memory failures and the channel order must not change mid-run.
     needs_rgb = isinstance(tracker, McByteTracker) and tracker.mask_manager is not None
+    uses_frames = _uses_frames(tracker)
+    frame_idx = 0
+    source_lost = False
+    ended_early = False
 
     with suppress(KeyboardInterrupt):
+        try:
+            frame_gen, reported_frames = _open_frames(source, source_info)
+        except ValueError as e:
+            print(f"Error: {e}", file=sys.stderr)
+            return 1
         with (
             _VideoOutput(output, fps=source_info.fps or _DEFAULT_OUTPUT_FPS) as video,
             _MOTOutput(mot_results) as mot,
@@ -576,7 +713,7 @@ def _run_with_source(
                 if model is not None:
                     dets = _run_model(model, frame, confidence)
                 elif detections_data is not None and frame_idx in detections_data:
-                    dets = _mot_frame_to_detections(detections_data[frame_idx])
+                    dets = _filter_by_confidence(_mot_frame_to_detections(detections_data[frame_idx]), confidence)
                 else:
                     dets = sv.Detections.empty()
 
@@ -584,7 +721,8 @@ def _run_with_source(
                     mask = np.isin(dets.class_id, class_filter)
                     dets = dets[mask]  # type: ignore[assignment]
 
-                tracked = tracker.update(dets, cv2.cvtColor(frame, cv2.COLOR_BGR2RGB) if needs_rgb else frame)
+                tracker_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB) if needs_rgb else frame
+                tracked = tracker.update(dets, tracker_frame if uses_frames else None)
 
                 if track_id_filter is not None and len(tracked) > 0 and tracked.tracker_id is not None:
                     mask = np.isin(tracked.tracker_id.astype(int), track_id_filter)
@@ -611,9 +749,24 @@ def _run_with_source(
                         if display_win.quit_requested:
                             interrupted = True
                             break
+            else:
+                source_lost = source_info.is_live and reported_frames is None
+                ended_early = reported_frames is not None and frame_idx < reported_frames
 
-            progress.complete(interrupted=interrupted)
+            progress.complete(interrupted=interrupted, source_lost=source_lost)
 
+    if source_lost:
+        print(
+            f"Error: The live source was lost after {frame_idx} frame(s). Any output written so far is kept.",
+            file=sys.stderr,
+        )
+        return 1
+    if ended_early:
+        print(
+            f"Warning: The network source ended after {frame_idx} of {reported_frames} reported frames. "
+            "The reported number can be approximate, but frames may be missing.",
+            file=sys.stderr,
+        )
     return 0
 
 
@@ -629,7 +782,10 @@ def _resolve_track_id_filter(track_ids_arg: list[str | int] | None) -> list[int]
             ``None`` or empty means no filter.
 
     Returns:
-        List of integer track IDs, or ``None`` when no valid filter remains.
+        List of integer track IDs, or ``None`` when no filter was given.
+
+    Raises:
+        ValueError: If a filter was given but none of its tokens is valid.
     """
     if not track_ids_arg:
         return None
@@ -641,7 +797,16 @@ def _resolve_track_id_filter(track_ids_arg: list[str | int] | None) -> list[int]
             track_ids.append(int(token))
         except ValueError:
             print(f"Warning: '{token}' is not a valid track ID, skipping.", file=sys.stderr)
-    return track_ids or None
+    if not track_ids:
+        raise ValueError(
+            f"No valid track ID in --filters.track_ids: {_quote_tokens(track_ids_arg)}. Use numeric IDs, e.g. [1,3,5]."
+        )
+    return track_ids
+
+
+def _quote_tokens(tokens: list[str | int]) -> str:
+    """Return filter tokens as a quoted, comma-separated list for an error message."""
+    return ", ".join(repr(str(token)) for token in tokens)
 
 
 def _resolve_class_filter(classes_arg: list[str | int] | None, class_names: list[str]) -> list[int] | None:
@@ -660,7 +825,10 @@ def _resolve_class_filter(classes_arg: list[str | int] | None, class_names: list
             class ID (as provided by the model).
 
     Returns:
-        List of integer class IDs, or ``None`` when no valid filter remains.
+        List of integer class IDs, or ``None`` when no filter was given.
+
+    Raises:
+        ValueError: If a filter was given but none of its tokens is valid.
     """
     if not classes_arg:
         return None
@@ -676,7 +844,14 @@ def _resolve_class_filter(classes_arg: list[str | int] | None, class_names: list
                 class_filter.append(name_to_id[token])
             else:
                 print(f"Warning: class '{token}' not found in model class list, skipping.", file=sys.stderr)
-    return class_filter or None
+    if not class_filter:
+        hint = (
+            "Use class names of the detection model or numeric class IDs"
+            if class_names
+            else "Only numeric class IDs work with --detection.mot_file or a model without class names"
+        )
+        raise ValueError(f"No valid class in --filters.classes: {_quote_tokens(classes_arg)}. {hint}, e.g. [0,2].")
+    return class_filter
 
 
 def _init_model(model_id: str, *, device: str = DEFAULT_DEVICE, api_key: str | None = None) -> AnyModel:
@@ -705,16 +880,20 @@ def _init_model(model_id: str, *, device: str = DEFAULT_DEVICE, api_key: str | N
     return AutoModel.from_pretrained(model_id, api_key=api_key, device=resolved_device)
 
 
-def _run_model(model: AnyModel, frame: np.ndarray, confidence: float) -> sv.Detections:
+def _filter_by_confidence(detections: sv.Detections, threshold: float | None) -> sv.Detections:
+    """Keep detections at or above ``threshold``; ``None`` keeps all of them."""
+    if threshold is None or len(detections) == 0 or detections.confidence is None:
+        return detections
+    return cast(sv.Detections, detections[detections.confidence >= threshold])
+
+
+def _run_model(model: AnyModel, frame: np.ndarray, confidence: float | None) -> sv.Detections:
     """Run model inference, filter by confidence, return ``sv.Detections``."""
     predictions = model(frame)
     if not predictions:
         return sv.Detections.empty()
 
-    dets = predictions[0].to_supervision()
-    if len(dets) > 0 and dets.confidence is not None:
-        dets = dets[dets.confidence >= confidence]
-    return dets
+    return _filter_by_confidence(predictions[0].to_supervision(), confidence)
 
 
 def _tracker_options_as_dict(params: TrackerOptions | None) -> dict[str, Any]:  # type: ignore[valid-type]
