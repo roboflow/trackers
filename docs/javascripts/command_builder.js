@@ -2,7 +2,7 @@
  * Track command widget built on top of the reusable CLI builder framework.
  *
  * Flags, trackers and defaults come from command_builder.json, which
- * tests/docs/test_command_builder.py compares with the CLI and the constructors.
+ * docs/_tests/test_command_builder.py compares with the CLI and the constructors.
  */
 (function registerCommandBuilder() {
   // Read now: document.currentScript is null inside event handlers.
