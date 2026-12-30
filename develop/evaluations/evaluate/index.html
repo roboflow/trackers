@@ -1522,13 +1522,30 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#score-arrays-directly" class="md-nav__link">
+  <a href="#evaluate-from-python" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Score Arrays Directly
+        Evaluate from Python
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Evaluate from Python">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#score-arrays-directly" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Score arrays directly
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -2069,6 +2086,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../api/tune/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tune
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../api/io/" class="md-nav__link">
         
   
@@ -2389,13 +2434,30 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#score-arrays-directly" class="md-nav__link">
+  <a href="#evaluate-from-python" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Score Arrays Directly
+        Evaluate from Python
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Evaluate from Python">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#score-arrays-directly" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Score arrays directly
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -2523,20 +2585,48 @@
 </span></code></pre></div>
 <p>Use <code>--output</code> to save the full results to a JSON file for later analysis.</p>
 <hr />
-<h2 id="score-arrays-directly">Score Arrays Directly</h2>
-<p><code>compute_clear_metrics</code>, <code>compute_hota_metrics</code>, and <code>compute_identity_metrics</code> score per-frame arrays without MOT files. Each takes three lists with one entry per frame: ground-truth IDs, tracker IDs, and a similarity matrix of shape <code>(num_gt, num_tracker)</code>.</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
-</span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>
-</span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">trackers.eval</span><span class="w"> </span><span class="kn">import</span> <span class="n">compute_clear_metrics</span>
-</span><span id="__span-10-4"><a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a>
-</span><span id="__span-10-5"><a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="n">gt_ids</span> <span class="o">=</span> <span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">]),</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">])]</span>
-</span><span id="__span-10-6"><a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a><span class="n">tracker_ids</span> <span class="o">=</span> <span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">]),</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([],</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">int</span><span class="p">)]</span>  <span class="c1"># nothing tracked in the second frame</span>
-</span><span id="__span-10-7"><a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a><span class="n">similarity_scores</span> <span class="o">=</span> <span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="mf">0.9</span><span class="p">,</span> <span class="mf">0.1</span><span class="p">],</span> <span class="p">[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.8</span><span class="p">]]),</span> <span class="n">np</span><span class="o">.</span><span class="n">empty</span><span class="p">((</span><span class="mi">2</span><span class="p">,</span> <span class="mi">0</span><span class="p">))]</span>
-</span><span id="__span-10-8"><a id="__codelineno-10-8" name="__codelineno-10-8" href="#__codelineno-10-8"></a>
-</span><span id="__span-10-9"><a id="__codelineno-10-9" name="__codelineno-10-9" href="#__codelineno-10-9"></a><span class="n">result</span> <span class="o">=</span> <span class="n">compute_clear_metrics</span><span class="p">(</span><span class="n">gt_ids</span><span class="p">,</span> <span class="n">tracker_ids</span><span class="p">,</span> <span class="n">similarity_scores</span><span class="p">)</span>
-</span><span id="__span-10-10"><a id="__codelineno-10-10" name="__codelineno-10-10" href="#__codelineno-10-10"></a><span class="nb">print</span><span class="p">(</span><span class="n">result</span><span class="p">[</span><span class="s2">&quot;MOTA&quot;</span><span class="p">])</span>  <span class="c1"># 0.5</span>
+<h2 id="evaluate-from-python">Evaluate from Python</h2>
+<p>Use the Python functions to score inside a notebook or a CI job. <code>evaluate_mot_sequence</code> takes one ground-truth file and one predictions file. <code>evaluate_mot_sequences</code> takes two directories, like <code>--gt_dir</code> and <code>--predictions_dir</code>. Both compute only CLEAR unless you pass <code>metrics</code>.</p>
+<p>This example writes a two-frame sequence, so you can run it as it is:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
+</span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">tempfile</span><span class="w"> </span><span class="kn">import</span> <span class="n">TemporaryDirectory</span>
+</span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a>
+</span><span id="__span-10-4"><a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">trackers.eval</span><span class="w"> </span><span class="kn">import</span> <span class="n">evaluate_mot_sequence</span><span class="p">,</span> <span class="n">evaluate_mot_sequences</span>
+</span><span id="__span-10-5"><a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a>
+</span><span id="__span-10-6"><a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a><span class="n">tmp</span> <span class="o">=</span> <span class="n">TemporaryDirectory</span><span class="p">()</span>  <span class="c1"># keeps the example away from your own files</span>
+</span><span id="__span-10-7"><a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a><span class="n">gt_dir</span><span class="p">,</span> <span class="n">results_dir</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">tmp</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="s2">&quot;gt&quot;</span><span class="p">),</span> <span class="n">Path</span><span class="p">(</span><span class="n">tmp</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="s2">&quot;results&quot;</span><span class="p">)</span>
+</span><span id="__span-10-8"><a id="__codelineno-10-8" name="__codelineno-10-8" href="#__codelineno-10-8"></a><span class="n">gt_file</span><span class="p">,</span> <span class="n">results_file</span> <span class="o">=</span> <span class="n">gt_dir</span> <span class="o">/</span> <span class="s2">&quot;seq-01/gt/gt.txt&quot;</span><span class="p">,</span> <span class="n">results_dir</span> <span class="o">/</span> <span class="s2">&quot;seq-01.txt&quot;</span>
+</span><span id="__span-10-9"><a id="__codelineno-10-9" name="__codelineno-10-9" href="#__codelineno-10-9"></a><span class="n">gt_file</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</span><span id="__span-10-10"><a id="__codelineno-10-10" name="__codelineno-10-10" href="#__codelineno-10-10"></a><span class="n">results_dir</span><span class="o">.</span><span class="n">mkdir</span><span class="p">()</span>
+</span><span id="__span-10-11"><a id="__codelineno-10-11" name="__codelineno-10-11" href="#__codelineno-10-11"></a><span class="n">gt_file</span><span class="o">.</span><span class="n">write_text</span><span class="p">(</span><span class="s2">&quot;1,1,100,200,50,80,1,1,1.0</span><span class="se">\n</span><span class="s2">2,1,105,198,50,80,1,1,1.0</span><span class="se">\n</span><span class="s2">&quot;</span><span class="p">)</span>
+</span><span id="__span-10-12"><a id="__codelineno-10-12" name="__codelineno-10-12" href="#__codelineno-10-12"></a><span class="n">results_file</span><span class="o">.</span><span class="n">write_text</span><span class="p">(</span><span class="s2">&quot;1,7,100,200,50,80,1,-1,-1,-1</span><span class="se">\n</span><span class="s2">&quot;</span><span class="p">)</span>
+</span><span id="__span-10-13"><a id="__codelineno-10-13" name="__codelineno-10-13" href="#__codelineno-10-13"></a>
+</span><span id="__span-10-14"><a id="__codelineno-10-14" name="__codelineno-10-14" href="#__codelineno-10-14"></a><span class="n">metrics</span> <span class="o">=</span> <span class="p">[</span><span class="s2">&quot;CLEAR&quot;</span><span class="p">,</span> <span class="s2">&quot;HOTA&quot;</span><span class="p">,</span> <span class="s2">&quot;Identity&quot;</span><span class="p">]</span>
+</span><span id="__span-10-15"><a id="__codelineno-10-15" name="__codelineno-10-15" href="#__codelineno-10-15"></a>
+</span><span id="__span-10-16"><a id="__codelineno-10-16" name="__codelineno-10-16" href="#__codelineno-10-16"></a><span class="n">one</span> <span class="o">=</span> <span class="n">evaluate_mot_sequence</span><span class="p">(</span><span class="n">gt_file</span><span class="p">,</span> <span class="n">results_file</span><span class="p">,</span> <span class="n">metrics</span><span class="o">=</span><span class="n">metrics</span><span class="p">)</span>
+</span><span id="__span-10-17"><a id="__codelineno-10-17" name="__codelineno-10-17" href="#__codelineno-10-17"></a><span class="nb">print</span><span class="p">(</span><span class="n">one</span><span class="o">.</span><span class="n">CLEAR</span><span class="o">.</span><span class="n">MOTA</span><span class="p">,</span> <span class="n">one</span><span class="o">.</span><span class="n">Identity</span><span class="o">.</span><span class="n">IDF1</span><span class="p">)</span>  <span class="c1"># 0.5 0.6666666666666666</span>
+</span><span id="__span-10-18"><a id="__codelineno-10-18" name="__codelineno-10-18" href="#__codelineno-10-18"></a>
+</span><span id="__span-10-19"><a id="__codelineno-10-19" name="__codelineno-10-19" href="#__codelineno-10-19"></a><span class="n">benchmark</span> <span class="o">=</span> <span class="n">evaluate_mot_sequences</span><span class="p">(</span><span class="n">gt_dir</span><span class="p">,</span> <span class="n">results_dir</span><span class="p">,</span> <span class="n">metrics</span><span class="o">=</span><span class="n">metrics</span><span class="p">)</span>
+</span><span id="__span-10-20"><a id="__codelineno-10-20" name="__codelineno-10-20" href="#__codelineno-10-20"></a><span class="nb">print</span><span class="p">(</span><span class="n">benchmark</span><span class="o">.</span><span class="n">sequences</span><span class="p">[</span><span class="s2">&quot;seq-01&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">HOTA</span><span class="o">.</span><span class="n">HOTA</span><span class="p">)</span>  <span class="c1"># 0.5</span>
+</span><span id="__span-10-21"><a id="__codelineno-10-21" name="__codelineno-10-21" href="#__codelineno-10-21"></a><span class="nb">print</span><span class="p">(</span><span class="n">benchmark</span><span class="o">.</span><span class="n">aggregate</span><span class="o">.</span><span class="n">CLEAR</span><span class="o">.</span><span class="n">MOTA</span><span class="p">)</span>  <span class="c1"># 0.5</span>
+</span><span id="__span-10-22"><a id="__codelineno-10-22" name="__codelineno-10-22" href="#__codelineno-10-22"></a><span class="nb">print</span><span class="p">(</span><span class="n">benchmark</span><span class="o">.</span><span class="n">table</span><span class="p">(</span><span class="n">columns</span><span class="o">=</span><span class="p">[</span><span class="s2">&quot;MOTA&quot;</span><span class="p">,</span> <span class="s2">&quot;HOTA&quot;</span><span class="p">,</span> <span class="s2">&quot;IDF1&quot;</span><span class="p">]))</span>
 </span></code></pre></div>
-<p>A frame needs its matrix also when one side is empty: <code>(num_gt, 0)</code> without tracker detections, <code>(0, num_tracker)</code> without ground truth, and <code>(0, 0)</code> without either. <code>np.array([])</code> has shape <code>(0,)</code> and is rejected. All three functions raise <code>ValueError</code> when the lists differ in length or a matrix has the wrong shape for its frame.</p>
+<p>The scores are fractions, while the printed table shows them as percentages. <code>benchmark.save("results.json")</code> writes the same JSON file as <code>--output</code>.</p>
+<p>If the ground-truth directory mixes <code>&lt;seq&gt;.txt</code> files and <code>&lt;seq&gt;/gt/gt.txt</code> folders, so that a nested sequence would be skipped, <code>evaluate_mot_sequences</code> and <code>trackers eval</code> raise an error. Keep one layout, or pass a <code>seqmap</code> that lists sequences of one layout.</p>
+<h3 id="score-arrays-directly">Score arrays directly</h3>
+<p><code>compute_clear_metrics</code>, <code>compute_hota_metrics</code>, and <code>compute_identity_metrics</code> score per-frame arrays without MOT files. Each takes three lists with one entry per frame: ground-truth IDs, tracker IDs, and a similarity matrix of shape <code>(num_gt, num_tracker)</code>.</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+</span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a>
+</span><span id="__span-11-3"><a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">trackers.eval</span><span class="w"> </span><span class="kn">import</span> <span class="n">compute_clear_metrics</span>
+</span><span id="__span-11-4"><a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a>
+</span><span id="__span-11-5"><a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a><span class="n">gt_ids</span> <span class="o">=</span> <span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">]),</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">])]</span>
+</span><span id="__span-11-6"><a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a><span class="n">tracker_ids</span> <span class="o">=</span> <span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">]),</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([],</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">int</span><span class="p">)]</span>  <span class="c1"># nothing tracked in the second frame</span>
+</span><span id="__span-11-7"><a id="__codelineno-11-7" name="__codelineno-11-7" href="#__codelineno-11-7"></a><span class="n">similarity_scores</span> <span class="o">=</span> <span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="mf">0.9</span><span class="p">,</span> <span class="mf">0.1</span><span class="p">],</span> <span class="p">[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.8</span><span class="p">]]),</span> <span class="n">np</span><span class="o">.</span><span class="n">empty</span><span class="p">((</span><span class="mi">2</span><span class="p">,</span> <span class="mi">0</span><span class="p">))]</span>
+</span><span id="__span-11-8"><a id="__codelineno-11-8" name="__codelineno-11-8" href="#__codelineno-11-8"></a>
+</span><span id="__span-11-9"><a id="__codelineno-11-9" name="__codelineno-11-9" href="#__codelineno-11-9"></a><span class="n">result</span> <span class="o">=</span> <span class="n">compute_clear_metrics</span><span class="p">(</span><span class="n">gt_ids</span><span class="p">,</span> <span class="n">tracker_ids</span><span class="p">,</span> <span class="n">similarity_scores</span><span class="p">)</span>
+</span><span id="__span-11-10"><a id="__codelineno-11-10" name="__codelineno-11-10" href="#__codelineno-11-10"></a><span class="nb">print</span><span class="p">(</span><span class="n">result</span><span class="p">[</span><span class="s2">&quot;MOTA&quot;</span><span class="p">])</span>  <span class="c1"># 0.5</span>
+</span></code></pre></div>
+<p>A frame needs its matrix also when one side is empty: <code>(num_gt, 0)</code> without tracker detections, <code>(0, num_tracker)</code> without ground truth, and <code>(0, 0)</code> without either. <code>np.array([])</code> has shape <code>(0,)</code> and is rejected. All three functions raise <code>ValueError</code> when the lists differ in length or a matrix has the wrong shape for its frame. <code>box_iou</code> and <code>box_ioa</code> from <code>trackers.eval</code> build similarity matrices from boxes, and the <a href="../../api/evals/#metrics-from-arrays">Evals API</a> lists all the signatures.</p>
 <hr />
 <h2 id="cli-reference">CLI Reference</h2>
 <p>All arguments accepted by <code>trackers eval</code>.</p>
@@ -2628,7 +2718,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 30, 2026 13:37:20 UTC">2026-12-30</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 30, 2026 15:02:03 UTC">2026-12-30</span>
   </span>
 
     

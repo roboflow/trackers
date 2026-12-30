@@ -26,6 +26,7 @@
 - [Motion API](https://trackers.roboflow.com/latest/api/motion/)
 - [ReID API](https://trackers.roboflow.com/latest/api/reid/)
 - [Evals API](https://trackers.roboflow.com/latest/api/evals/)
+- [Tune API](https://trackers.roboflow.com/latest/api/tune/)
 - [Datasets API](https://trackers.roboflow.com/latest/api/datasets/)
 - [I/O API](https://trackers.roboflow.com/latest/api/io/)
 

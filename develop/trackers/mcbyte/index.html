@@ -2086,6 +2086,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../api/tune/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tune
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../api/io/" class="md-nav__link">
         
   
@@ -2619,7 +2647,7 @@ mf^{i,j} = \frac{|\mathrm{mask}(tracklet_i) \cap bbox_j|}{|bbox_j|}
 <p>The original ByteTrack/BoT-SORT/McByte formulate association over a <strong>cost</strong> matrix and subtract the mask evidence (<code>costs[i,j] -= mf</code>). Trackers uses a <strong>similarity</strong> matrix instead, so the equivalent update is an <strong>increase</strong>: <code>similarities[i,j] += mf</code>.</p>
 </div>
 <p><strong>Mask lifecycle.</strong> With mask management enabled, masks for frame <code>t</code> are prepared <em>before</em> association on frame <code>t</code>, using the tracker state from frame <code>t-1</code>: <code>MaskManager</code> initializes masks for newly created tracklets with SAM and propagates existing masks forward with Cutie. Temporarily lost (but still alive) tracklets keep their masks; masks are only dropped once a tracklet is pruned. This means a frame is required both for CMC and for mask updates — when no frame is passed to <code>update()</code>, both are skipped and McByte behaves as pure clear-match-locking IoU association. A repeated <code>timestamp</code> is the exception for masks: the mask step is skipped and the previous mask output is reused, even without a frame.</p>
-<p><strong>Track lifecycle.</strong> New tracks are created from unmatched high-confidence detections and confirmed after <code>minimum_consecutive_frames</code> consecutive matches. Unmatched unconfirmed tracks are removed; confirmed tracks unmatched for more than <code>lost_track_buffer</code> frames are deleted.</p>
+<p><strong>Track lifecycle.</strong> New tracks are created from unmatched high-confidence detections. A new track is confirmed after <code>minimum_consecutive_frames</code> consecutive detections, counting the one that created it. A new track gets its ID on a match, so not on the frame that created it, except on the first frame. Unmatched unconfirmed tracks are removed; confirmed tracks unmatched for more than <code>lost_track_buffer</code> frames are deleted.</p>
 <h2 id="key-parameters">Key Parameters</h2>
 <table>
 <thead>
@@ -2652,8 +2680,8 @@ mf^{i,j} = \frac{|\mathrm{mask}(tracklet_i) \cap bbox_j|}{|bbox_j|}
 <tr>
 <td><code>minimum_consecutive_frames</code></td>
 <td><code>2</code></td>
-<td>Consecutive matches required before confirming a new track.</td>
-<td>1 for immediate activation; 2-3 improves robustness against flicker and false positives.</td>
+<td>Consecutive detections required to confirm a new track, counting the one that created it.</td>
+<td>With 1, the first match gives the ID, not the creating frame (except on the first frame, see <code>instant_first_frame_activation</code>); 2-3 filters false positives.</td>
 </tr>
 <tr>
 <td><code>instant_first_frame_activation</code></td>
@@ -2665,25 +2693,25 @@ mf^{i,j} = \frac{|\mathrm{mask}(tracklet_i) \cap bbox_j|}{|bbox_j|}
 <td><code>minimum_iou_threshold_first_assoc</code></td>
 <td><code>0.1</code></td>
 <td>Minimum association similarity for the first pass (high-confidence detections vs. confirmed and lost tracks).</td>
-<td>Intentionally lower than in BoT-SORT: it only rejects clearly implausible pairs, leaving a broader candidate set for mask-conditioned association to resolve.</td>
+<td>Intentionally lower than in BoT-SORT: it only rejects clearly implausible pairs, leaving a broader candidate set for mask-conditioned association to resolve. Must be from 0 to 1, or <code>update()</code> raises <code>ValueError</code> when that association pass runs.</td>
 </tr>
 <tr>
 <td><code>minimum_iou_threshold_second_assoc</code></td>
 <td><code>0.5</code></td>
 <td>Minimum association similarity for the second pass (low-confidence detections vs. remaining tracked tracks).</td>
-<td>Typically set higher than the first-pass threshold: this pass has no confidence fusion, so a stricter geometric threshold guards against over-matching low-confidence detections.</td>
+<td>Typically set higher than the first-pass threshold: this pass has no confidence fusion, so a stricter geometric threshold guards against over-matching low-confidence detections. Must be from 0 to 1, or <code>update()</code> raises <code>ValueError</code> when that association pass runs.</td>
 </tr>
 <tr>
 <td><code>minimum_iou_threshold_unconfirmed_assoc</code></td>
 <td><code>0.3</code></td>
 <td>Minimum association similarity when associating unconfirmed tracks.</td>
-<td>Higher values make tentative tracks harder to confirm spuriously; lower values help short-lived or noisy objects survive.</td>
+<td>Higher values make tentative tracks harder to confirm spuriously; lower values help short-lived or noisy objects survive. Must be from 0 to 1, or <code>update()</code> raises <code>ValueError</code> when that association pass runs.</td>
 </tr>
 <tr>
 <td><code>high_conf_det_threshold</code></td>
 <td><code>0.6</code></td>
 <td>Confidence split between stage-1 and stage-2 detections.</td>
-<td>0.5-0.7 common. Higher shifts more detections to the recovery stage; lower gives stage-1 broader coverage.</td>
+<td>0.5-0.7 common. Higher shifts more detections to the recovery stage; lower gives stage-1 broader coverage. Must be above 0.1, or the constructor raises <code>ValueError</code>.</td>
 </tr>
 <tr>
 <td><code>enable_cmc</code></td>
@@ -2744,6 +2772,24 @@ mf^{i,j} = \frac{|\mathrm{mask}(tracklet_i) \cap bbox_j|}{|bbox_j|}
 <td><code>3</code></td>
 <td>Consecutive visible frames a confirmed tracklet needs before its mask is created (SAM prompt + Cutie <code>add_masks</code>).</td>
 <td><code>1</code> creates masks on a tracklet's first visible frame (immediate-creation timing). Higher values defer the per-appearance mask encode for short-lived tracklets, at the cost of IoU-only association until the mask exists.</td>
+</tr>
+<tr>
+<td><code>state_estimator_class</code></td>
+<td><code>XCYCWHStateEstimator</code></td>
+<td>Kalman state representation, see the <a href="../../guides/state-estimators/">state estimators guide</a>.</td>
+<td>Keep the default unless you compare representations.</td>
+</tr>
+<tr>
+<td><code>iou</code></td>
+<td><code>None</code></td>
+<td>IoU metric used for association, see the <a href="../../guides/iou/">IoU variants guide</a>.</td>
+<td>Standard <code>IoU</code> when omitted.</td>
+</tr>
+<tr>
+<td><code>mask_manager</code></td>
+<td><code>None</code></td>
+<td>Custom mask manager used instead of the built-in SAM + Cutie pipeline.</td>
+<td>Setting it turns masks on without <code>enable_mask_manager</code>. Cannot be combined with <code>mask_config</code>.</td>
 </tr>
 </tbody>
 </table>
@@ -2890,7 +2936,7 @@ mf^{i,j} = \frac{|\mathrm{mask}(tracklet_i) \cap bbox_j|}{|bbox_j|}
 </span></code></pre></div>
 <div class="admonition warning">
 <p class="admonition-title">A frame is required for masks to propagate</p>
-<p>Masks (and CMC) update only when a frame is supplied, so keep passing <code>frame=frame_rgb</code> to <code>update()</code>. When <code>update()</code> is called without a frame, McByte silently falls back to pure clear-match-locking IoU association. The exception is a repeated <code>timestamp</code>: that call skips the mask step, with or without a frame, and reuses the previous mask output.</p>
+<p>Masks (and CMC) update only when a frame is supplied, so keep passing <code>frame=frame_rgb</code> to <code>update()</code>. When <code>update()</code> is called without a frame, McByte falls back to pure clear-match-locking IoU association. With <code>enable_cmc=True</code>, the default, the tracker also warns once that camera motion compensation is skipped. The exception is a repeated <code>timestamp</code>: that call skips the mask step, with or without a frame, and reuses the previous mask output.</p>
 </div>
 <h2 id="performance-and-optimization">Performance and optimization</h2>
 <p>The mask pipeline is the expensive part of McByte. <strong>Cutie</strong>, the temporal mask propagator, is the heaviest component: it stores all masks as one <code>(N, H, W)</code> tensor (<code>N</code> ≈ number of tracklets, <code>H</code>×<code>W</code> = frame resolution) and recomputes the whole tensor on every frame, so cost grows with both the number of tracked objects and the frame size. <strong>SAM</strong>, the initial mask creator, is lighter because it only runs when new tracklets appear. The mask-free configuration (<code>enable_mask_manager=False</code>) has none of this overhead.</p>
@@ -2931,7 +2977,7 @@ mf^{i,j} = \frac{|\mathrm{mask}(tracklet_i) \cap bbox_j|}{|bbox_j|}
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 30, 2026 14:57:58 UTC">2026-12-30</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 30, 2026 15:02:03 UTC">2026-12-30</span>
   </span>
 
     

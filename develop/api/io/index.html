@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="Python API reference for I/O utilities in Roboflow Trackers — video frame reading, MOT-format file reading and writing, and webcam/RTSP stream support.">
+        <meta name="description" content="Python API reference for I/O utilities in Roboflow Trackers — video frame reading, MOT-format file loading, and webcam/RTSP stream support.">
       
       
         <meta name="author" content="Roboflow">
@@ -15,7 +15,7 @@
         <link rel="canonical" href="https://trackers.roboflow.com/latest/api/io/">
       
       
-        <link rel="prev" href="../evals/">
+        <link rel="prev" href="../tune/">
       
       
         <link rel="next" href="../../guides/migration_cli/">
@@ -133,7 +133,7 @@
   "@context": "https://schema.org",
   "@type": "TechArticle",
   "headline": "I/O",
-  "description": "Python API reference for I/O utilities in Roboflow Trackers — video frame reading, MOT-format file reading and writing, and webcam/RTSP stream support.",
+  "description": "Python API reference for I/O utilities in Roboflow Trackers — video frame reading, MOT-format file loading, and webcam/RTSP stream support.",
   "url": "https://trackers.roboflow.com/latest/api/io/",
   "mainEntityOfPage": {
     "@type": "WebPage",
@@ -160,7 +160,7 @@
       ".md-content p:first-of-type"
     ]
   },
-  "dateModified": "2026-04-21",
+  "dateModified": "2026-12-30",
   "datePublished": "2026-02-10"
 }
 </script>
@@ -201,7 +201,7 @@
 <meta property="og:site_name" content="Roboflow Trackers" />
 <meta property="og:url" content="https://trackers.roboflow.com/latest/api/io/" />
 <meta property="og:title" content="I/O — Roboflow Trackers" />
-<meta property="og:description" content="Python API reference for I/O utilities in Roboflow Trackers — video frame reading, MOT-format file reading and writing, and webcam/RTSP stream support." />
+<meta property="og:description" content="Python API reference for I/O utilities in Roboflow Trackers — video frame reading, MOT-format file loading, and webcam/RTSP stream support." />
 <meta property="og:image" content="https://trackers.roboflow.com/assets/logo-trackers-violet.svg" />
 <meta property="og:image:alt" content="Roboflow Trackers logo" />
 
@@ -213,7 +213,7 @@
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:site" content="@roboflow" />
 <meta name="twitter:title" content="I/O — Roboflow Trackers" />
-<meta name="twitter:description" content="Python API reference for I/O utilities in Roboflow Trackers — video frame reading, MOT-format file reading and writing, and webcam/RTSP stream support." />
+<meta name="twitter:description" content="Python API reference for I/O utilities in Roboflow Trackers — video frame reading, MOT-format file loading, and webcam/RTSP stream support." />
 <meta name="twitter:image" content="https://trackers.roboflow.com/assets/logo-trackers-violet.svg" />
 
 
@@ -1931,6 +1931,34 @@
                 
   
   
+  
+  
+    <li class="md-nav__item">
+      <a href="../tune/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tune
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
     
   
   
@@ -1998,6 +2026,28 @@
     <span class="md-ellipsis">
       
         <code class="doc-symbol doc-symbol-toc doc-symbol-function"></code>&nbsp;frames_from_source
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mot-files" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        MOT files
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#trackers.io.mot.load_mot_file" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-function"></code>&nbsp;load_mot_file
       
     </span>
   </a>
@@ -2256,6 +2306,28 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#mot-files" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        MOT files
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#trackers.io.mot.load_mot_file" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-function"></code>&nbsp;load_mot_file
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -2405,6 +2477,154 @@ names such as <code>2.jpg</code> and <code>10.jpg</code> are read in numeric ord
 
     </div>
 
+</div><h2 id="mot-files">MOT files</h2>
+<p><code>load_mot_file</code> returns a dictionary from frame number (1-based, as in the file) to the rows of that frame. Each value has the NumPy arrays <code>ids</code>, <code>boxes</code> (<code>left, top, width, height</code>), <code>confidences</code> and <code>classes</code>. There is no public function that writes MOT files; <code>trackers track --output.mot_results</code> writes them.</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">tempfile</span><span class="w"> </span><span class="kn">import</span> <span class="n">TemporaryDirectory</span>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">trackers</span><span class="w"> </span><span class="kn">import</span> <span class="n">load_mot_file</span>
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="n">tmp</span> <span class="o">=</span> <span class="n">TemporaryDirectory</span><span class="p">()</span>  <span class="c1"># keeps the example away from your own files</span>
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="n">path</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">tmp</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="s2">&quot;example.txt&quot;</span><span class="p">)</span>
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="n">path</span><span class="o">.</span><span class="n">write_text</span><span class="p">(</span><span class="s2">&quot;1,1,100,200,50,80,1,-1,-1,-1</span><span class="se">\n</span><span class="s2">2,1,105,198,50,80,1,-1,-1,-1</span><span class="se">\n</span><span class="s2">&quot;</span><span class="p">)</span>
+</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>
+</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="n">frames</span> <span class="o">=</span> <span class="n">load_mot_file</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
+</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="nb">print</span><span class="p">(</span><span class="nb">sorted</span><span class="p">(</span><span class="n">frames</span><span class="p">))</span>  <span class="c1"># [1, 2]</span>
+</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="nb">print</span><span class="p">(</span><span class="n">frames</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span><span class="o">.</span><span class="n">ids</span><span class="p">,</span> <span class="n">frames</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span><span class="o">.</span><span class="n">boxes</span><span class="p">)</span>  <span class="c1"># [1] [[105. 198.  50.  80.]]</span>
+</span></code></pre></div>
+
+
+<div class="doc doc-object doc-function">
+
+
+<h2 id="trackers.io.mot.load_mot_file" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">trackers</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">mot</span><span class="o">.</span><span class="n">load_mot_file</span><span class="p">(</span><span class="n">path</span><span class="p">)</span></code>
+
+</h2>
+
+
+    <div class="doc doc-contents first">
+
+        <p>Load a MOT Challenge format file.</p>
+<p>Parse a text file in the standard MOT format where each line represents
+one detection with comma-separated values:
+<code>&lt;frame&gt;, &lt;id&gt;, &lt;bb_left&gt;, &lt;bb_top&gt;, &lt;bb_width&gt;, &lt;bb_height&gt;, &lt;conf&gt;, ...</code></p>
+<p>Values are parsed as 64-bit floats, so ids and classes beyond ±2**53 may be rounded.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>path</code>
+            </td>
+            <td>
+                  <code><span title="str">str</span> | <span title="pathlib.Path">Path</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Path to the MOT format text file.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+    <p><span class="doc-section-title">Returns:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="dict">dict</span>[<span title="int">int</span>, <span title="trackers.io.mot._MOTFrameData">_MOTFrameData</span>]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Dictionary mapping frame numbers (1-based, as in the file) to</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="dict">dict</span>[<span title="int">int</span>, <span title="trackers.io.mot._MOTFrameData">_MOTFrameData</span>]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p><code>_MOTFrameData</code> containing all detections for that frame.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<p><span class="doc-section-title">Raises:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="FileNotFoundError">FileNotFoundError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If the file does not exist.</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="ValueError">ValueError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If the file is empty or has invalid format, if a frame, id, box value or class
+is not finite, or if an id or class does not fit the integer range.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<p><span class="doc-section-title">Examples:</span></p>
+    <div class="language-pycon highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">trackers</span><span class="w"> </span><span class="kn">import</span> <span class="n">load_mot_file</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="gp">&gt;&gt;&gt;</span>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">gt_data</span> <span class="o">=</span> <span class="n">load_mot_file</span><span class="p">(</span><span class="s2">&quot;data/gt/MOT17-02/gt/gt.txt&quot;</span><span class="p">)</span>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="gp">&gt;&gt;&gt;</span>
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="gp">&gt;&gt;&gt; </span><span class="nb">len</span><span class="p">(</span><span class="n">gt_data</span><span class="p">)</span>
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="go">600</span>
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="gp">&gt;&gt;&gt;</span>
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="gp">&gt;&gt;&gt; </span><span class="nb">len</span><span class="p">(</span><span class="n">gt_data</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">ids</span><span class="p">)</span>
+</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="go">12</span>
+</span></code></pre></div>
+
+
+    </div>
+
 </div>
 
 
@@ -2428,7 +2648,7 @@ names such as <code>2.jpg</code> and <code>10.jpg</code> are read in numeric ord
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="April 21, 2026 13:12:13 UTC">2026-04-21</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 30, 2026 15:02:03 UTC">2026-12-30</span>
   </span>
 
     
@@ -2469,7 +2689,7 @@ names such as <code>2.jpg</code> and <code>10.jpg</code> are read in numeric ord
       <nav class="md-footer__inner md-grid" aria-label="Footer" >
         
           
-          <a href="../evals/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Evals">
+          <a href="../tune/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Tune">
             <div class="md-footer__button md-icon">
               
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
@@ -2479,7 +2699,7 @@ names such as <code>2.jpg</code> and <code>10.jpg</code> are read in numeric ord
                 Previous
               </span>
               <div class="md-ellipsis">
-                Evals
+                Tune
               </div>
             </div>
           </a>

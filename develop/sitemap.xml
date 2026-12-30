@@ -49,6 +49,10 @@
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
+         <loc>https://trackers.roboflow.com/latest/api/tune/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
          <loc>https://trackers.roboflow.com/latest/evaluations/benchmark-runner/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
