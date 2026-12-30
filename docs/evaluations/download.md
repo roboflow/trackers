@@ -219,6 +219,8 @@ datasets/
 
 Every downloaded ZIP is saved to `~/.cache/trackers` and verified with an MD5 checksum. Future runs skip the download and extract directly from the cache.
 
+Extraction replaces files one at a time, each only when its new copy is complete. If it is interrupted, the output folder can therefore hold both new and old files. Run the same command again to complete it.
+
 === "CLI"
 
     Use `--cache_dir` to store ZIPs in a custom location.

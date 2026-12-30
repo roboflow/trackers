@@ -15,6 +15,9 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from trackers.cli.track import DEFAULT_REID_MODEL, ReIDModelConfig, _load_reid_model, _reid_requested
+
+# jsonargparse resolves ``tune_command``'s annotations when it builds the parser, as in ``trackers.cli.eval``.
+from trackers.eval.mot_classes import MOTClassConfig, MOTClassPreset
 from trackers.reid.config import ReIDConfig
 
 
@@ -54,6 +57,7 @@ def tune_command(
     reid: ReIDModelConfig | None = None,
     search_space: dict | None = None,
     fixed_defaults: list[str] | None = None,
+    class_config: MOTClassPreset | MOTClassConfig = "mot17",
 ) -> int:
     """Tune tracker hyperparameters using Optuna.
 
@@ -88,6 +92,8 @@ def tune_command(
         search_space: Entries that replace or add to the tracker's search
             space for this run, e.g. a narrower ``reid_config.appearance_threshold``
             range for an encoder whose useful distances are small.
+        class_config: MOT class preset ("mot17", "mot20") or custom config.
+            Defaults to "mot17".
 
     Returns:
         Exit code: ``0`` on success, ``1`` on error.
@@ -123,6 +129,7 @@ def tune_command(
             enqueue_defaults=enqueue_defaults,
             seed=seed,
             search_space=search_space,
+            class_config=class_config,
         )
     except (ValueError, ImportError, FileNotFoundError) as e:
         print(str(e), file=sys.stderr)

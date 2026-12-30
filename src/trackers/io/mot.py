@@ -608,7 +608,7 @@ def _check_ground_truth_classes(
             f"{source} has classes {unnamed_classes} in column 8, which the class configuration does not name, so "
             "those rows would not be scored. Fix the file, or score them alongside the current scored classes: "
             f"class_config=MOTClassConfig({python_args}) in Python, or "
-            f"--class_config '{{{cli_args}}}' with `trackers eval`."
+            f"--class_config '{{{cli_args}}}' with `trackers eval` or `trackers tune`."
         )
 
 
