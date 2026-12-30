@@ -599,12 +599,17 @@ def _reject_escaping_sequence_names(names: list[str], seqmap_path: str | Path) -
         seqmap_path: Sequence map file, named in the error.
 
     Raises:
-        ValueError: If a name is absolute, has a drive or `..` in any part, or names no file, as `.` does.
+        ValueError: If a name is absolute, has a drive or a part of only dots and spaces, or names no file, as `.` does.
     """
     for name in names:
         # Windows rules split at both slashes. A drive is checked in every part, because joining one resets the path.
+        # Windows also ignores spaces and dots at the end of a part, so `.. ` can lead to the parent folder like `..`.
         path = PureWindowsPath(name)
-        if not path.parts or path.root or any(part == ".." or PureWindowsPath(part).drive for part in path.parts):
+        if (
+            not path.parts
+            or path.root
+            or any(not part.rstrip(" .") or PureWindowsPath(part).drive for part in path.parts)
+        ):
             raise ValueError(
                 f"Sequence map {seqmap_path} lists {name!r}, which can lead out of the data folders. Use sequence "
                 "names relative to them, without a leading slash, drive letters or '..'."
