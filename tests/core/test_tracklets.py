@@ -166,10 +166,7 @@ def test_bytetrack_tracklet_starts_with_one_successful_consecutive_update(
 
 
 def test_ocsort_oru_triggers_on_single_frame_gap(bbox: np.ndarray) -> None:
-    """ORU unfreeze fires correctly after exactly one missed frame.
-
-    ``predict()`` saves the state of the last match. ``update()`` replays from it only if a frame was missed.
-    """
+    """A direct tracklet update replays a missed frame even without an explicit miss notification."""
     tracklet = OCSORTTracklet(bbox)
 
     # Provide a second observation so last_observation / velocity are set.
@@ -177,18 +174,20 @@ def test_ocsort_oru_triggers_on_single_frame_gap(bbox: np.ndarray) -> None:
     tracklet.predict()
     tracklet.update(second_bbox)
     assert tracklet._observed is True
+    assert tracklet._frozen_state is None
 
-    # Miss exactly one frame — predict advances the clock but no update follows.
     last_match_state = tracklet.state_estimator.get_state()["state"]
+    # No association notification follows this direct prediction.
     tracklet.predict()
     assert tracklet._observed is True
-    assert tracklet._frozen_state is not None
-    np.testing.assert_array_equal(tracklet._frozen_state["state"], last_match_state)
+    assert tracklet._frozen_state is None
 
-    # Re-match frame: the saved state is kept, then update() unfreezes.
+    # Re-match frame: predict() fires the freeze at its very start
+    # (time_since_update > 0 AND _observed), then update() unfreezes.
     re_match_bbox = np.array([20.0, 30.0, 40.0, 50.0])
     tracklet.predict()
     assert tracklet._observed is False
+    assert tracklet._frozen_state is not None
     np.testing.assert_array_equal(tracklet._frozen_state["state"], last_match_state)
 
     tracklet.update(re_match_bbox)
@@ -344,6 +343,19 @@ class TestOCSORTOruUnevenGaps:
 
         np.testing.assert_allclose(actual["state"], expected["state"], rtol=1e-9)
         np.testing.assert_allclose(actual["state_covariance"], expected["state_covariance"], rtol=1e-9)
+
+    @pytest.mark.parametrize("estimator_class", _ORU_ESTIMATOR_PARAMS)
+    def test_replay_uses_tracker_frame_rate(self, estimator_class: type[BaseStateEstimator]) -> None:
+        """Replayed predicts get the frame rate, which sets how close to one frame counts as nominal."""
+        tracklet = OCSORTTracklet(_ORU_START_BBOX, state_estimator_class=estimator_class)
+        for _ in range(2):
+            tracklet.predict(PredictTiming(frame_step=1.15, elapsed_seconds=1.15 / 60, frame_rate=60.0))
+
+        with patch.object(tracklet.state_estimator, "predict", wraps=tracklet.state_estimator.predict) as spy:
+            # A repeated timestamp has no frame rate of its own
+            tracklet.update(_ORU_REMATCH_BBOX, PredictTiming(frame_step=0.0, elapsed_seconds=0.0))
+
+        np.testing.assert_allclose([call.args for call in spy.call_args_list], [(1.15, 60.0)] * 2)
 
 
 def test_ocsort_replay_and_forward_prediction_use_timestamp_noise(bbox: np.ndarray) -> None:
