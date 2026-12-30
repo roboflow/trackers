@@ -120,7 +120,7 @@ class OutputOptions:
 
     Attributes:
         video: Annotated-video output path.
-        mot_results: MOT-format predictions output path.
+        mot_results: MOT-format predictions output path. Only tracks with non-negative IDs are written.
         overwrite: Overwrite existing output files without prompting.
     """
 
