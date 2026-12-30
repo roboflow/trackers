@@ -10,6 +10,8 @@ description: McByte extends BoT-SORT-style association with temporally propagate
 
 McByte extends a [BoT-SORT](botsort.md)-style tracking-by-detection pipeline with an optional mask-conditioned association stage. Instead of relying only on IoU and detection confidence, McByte can use a temporally propagated segmentation mask per track as extra evidence when an IoU-based match is ambiguous. Clear, unambiguous matches are locked before mask evidence is considered, so masks only influence genuinely uncertain pairs (and, optionally, isolated low-IoU candidates). Because the mask evidence comes from general-purpose, pre-trained segmentation models, McByte requires no per-video or per-dataset tuning. Mask management is optional and disabled by default: without it, McByte behaves as a clear-match-locking, reduced-assignment variant of the ByteTrack/BoT-SORT association pipeline using IoU alone.
 
+Keep your detector's confidence threshold well below `high_conf_det_threshold` (default 0.6), or the low-confidence stage gets little or nothing to match; see [Detector threshold](../guides/detection-quality.md#detector-threshold).
+
 McByte was originally developed by [Tomasz Stańczyk](https://www.linkedin.com/in/tomasz-stanczyk/) at [Inria](https://team.inria.fr/stars/), in the STARS (Spatio-Temporal Activity Recognition of Social interactions) team. The Trackers implementation is a clean-room adaptation of the [original McByte code](https://github.com/tstanczyk95/McByte) and [paper](https://arxiv.org/abs/2506.01373).
 
 !!! note "Optional heavyweight dependencies"

@@ -68,7 +68,7 @@ Run ByteTrack with default parameters three times, changing only the detection m
         --source ./data/mot17/val/MOT17-13-FRCNN/img1 \
         --detection.model yolo26n-640 \
         --tracker bytetrack \
-        --filters.classes [person] \
+        --filters.classes "[person]" \
         --output.mot_results results/yolo26n/MOT17-13-FRCNN.txt
     ```
 
@@ -80,7 +80,7 @@ Run ByteTrack with default parameters three times, changing only the detection m
             --source ./data/mot17/val/$seq/img1 \
             --detection.model yolo26n-640 \
             --tracker bytetrack \
-            --filters.classes [person] \
+            --filters.classes "[person]" \
             --output.mot_results results/yolo26n/$seq.txt
     done
     ```
@@ -99,7 +99,7 @@ Run ByteTrack with default parameters three times, changing only the detection m
         --source ./data/mot17/val/MOT17-13-FRCNN/img1 \
         --detection.model rfdetr-nano \
         --tracker bytetrack \
-        --filters.classes [person] \
+        --filters.classes "[person]" \
         --output.mot_results results/rfdetr-nano/MOT17-13-FRCNN.txt
     ```
 
@@ -111,7 +111,7 @@ Run ByteTrack with default parameters three times, changing only the detection m
             --source ./data/mot17/val/$seq/img1 \
             --detection.model rfdetr-nano \
             --tracker bytetrack \
-            --filters.classes [person] \
+            --filters.classes "[person]" \
             --output.mot_results results/rfdetr-nano/$seq.txt
     done
     ```
@@ -130,7 +130,7 @@ Run ByteTrack with default parameters three times, changing only the detection m
         --source ./data/mot17/val/MOT17-13-FRCNN/img1 \
         --detection.model rfdetr-medium \
         --tracker bytetrack \
-        --filters.classes [person] \
+        --filters.classes "[person]" \
         --output.mot_results results/rfdetr-medium/MOT17-13-FRCNN.txt
     ```
 
@@ -142,7 +142,7 @@ Run ByteTrack with default parameters three times, changing only the detection m
             --source ./data/mot17/val/$seq/img1 \
             --detection.model rfdetr-medium \
             --tracker bytetrack \
-            --filters.classes [person] \
+            --filters.classes "[person]" \
             --output.mot_results results/rfdetr-medium/$seq.txt
     done
     ```
@@ -225,6 +225,62 @@ Same tracker, same data, same parameters. The only difference is the detector.
 | RF-DETR Medium | **29.141** | **38.637** | **41.950** |
 
 RF-DETR Medium leads across every metric, showing that a stronger detector directly lifts tracking quality.
+
+---
+
+## Detector threshold
+
+The detector removes boxes below its confidence threshold before the tracker sees them. ByteTrack, BoT-SORT, C-BIoU and McByte match in two stages, and the second stage exists to keep tracks alive with low-confidence boxes, for example while an object is partly hidden. It can only use boxes that the detector lets through.
+
+With default settings the confidence bands are:
+
+| Detection confidence | Use in the four two-stage trackers                                                           |
+| -------------------- | -------------------------------------------------------------------------------------------- |
+| 0.7 and higher       | First stage. Can start a new track (`track_activation_threshold`).                           |
+| 0.6 to below 0.7     | First stage. Can continue a track, cannot start one.                                         |
+| Below 0.6            | Second stage only (`high_conf_det_threshold`). BoT-SORT, C-BIoU and McByte drop 0.1 or less. |
+
+`trackers track` runs a detection model with `--detection.confidence 0.5` by default, so the second stage only receives boxes from 0.5 to below 0.6. A detector threshold of 0.6 or higher leaves it nothing. Keep the detector threshold well below `high_conf_det_threshold`.
+
+=== "CLI"
+
+    ```bash
+    trackers track \
+        --source source.mp4 \
+        --tracker bytetrack \
+        --detection.confidence 0.1 \
+        --output.video output.mp4
+    ```
+
+=== "Python"
+
+    This uses the `inference` package (`pip install inference`).
+
+    ```python
+    import cv2
+
+    import supervision as sv
+    from inference import get_model
+    from trackers import ByteTrackTracker
+
+    model = get_model("rfdetr-nano")
+    tracker = ByteTrackTracker()
+
+    cap = cv2.VideoCapture("source.mp4")
+    while True:
+        ret, frame = cap.read()
+        if not ret:
+            break
+
+        result = model.infer(frame, confidence=0.1)[0]
+        detections = sv.Detections.from_inference(result)
+        tracked = tracker.update(detections)
+        tracked = tracked[tracked.tracker_id != -1]
+
+    cap.release()
+    ```
+
+The trade-off: more false positives reach the tracker. A low-confidence box cannot start a track, but the second stage can attach a wrong one to an existing track. Low-confidence boxes that match no track come back with `tracker_id == -1`, so `update()` returns more `-1` rows. `--output.mot_results` leaves them out. The effect on tracking metrics was not measured, so compare thresholds on your own video. OC-SORT and SORT do not have this low-confidence stage.
 
 ---
 

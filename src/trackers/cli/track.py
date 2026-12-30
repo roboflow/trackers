@@ -113,9 +113,10 @@ class FilterOptions:
     """Detection and track filters.
 
     Both fields are lists, matching the list-valued options of ``eval`` and
-    ``tune``. On the command line they accept bracket shorthand, so
-    ``--filters.classes=[person,car]`` and ``--filters.track_ids=[1,3,5]``
-    need no quoting.
+    ``tune``. On the command line they accept bracket shorthand. Quote it, as
+    in ``--filters.classes="[person,car]"`` and
+    ``--filters.track_ids="[1,3,5]"``, because shells such as zsh read
+    unquoted brackets as a file pattern.
 
     Attributes:
         classes: Class names or IDs to keep (e.g. ``[person,car]``, ``[0,2]``,
