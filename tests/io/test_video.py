@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
+from enum import Enum
 from pathlib import Path
+from unittest import mock
 
 import cv2
 import numpy as np
@@ -248,6 +250,67 @@ class TestFramesFromSourceErrors:
     def test_corrupted_image_raises_os_error(self, directory_with_corrupted_image) -> None:
         with pytest.raises(OSError, match="Failed to read image"):
             list(frames_from_source(directory_with_corrupted_image))
+
+
+class _Feed(str, Enum):
+    FRONT = "rtsp://viewer@camera.local/live"
+
+
+@pytest.mark.parametrize(
+    ("source", "shown"),
+    [
+        pytest.param("rtsp://camera.local:554/live/main", "'rtsp://camera.local:554/...'", id="port"),
+        pytest.param("https://camera.local/live.m3u8?profile=2#main", "'https://camera.local/...'", id="query"),
+        pytest.param("RTSP://viewer@camera.local/live", "'RTSP://camera.local/...'", id="user"),
+        pytest.param("rtsp://viewer/2@camera.local/live", "'rtsp://...'", id="unclear-host"),
+        pytest.param("udp://[ff02::1]:1234", "'udp://[ff02::1]:1234/...'", id="ipv6"),
+        pytest.param(Path("rtsp://camera.local/live"), "'rtsp://camera.local/...'", id="path-object"),
+        pytest.param("rtspsrc location=rtsp://camera.local/live ! appsink", "'rtsp://camera.local/...'", id="pipeline"),
+        pytest.param("rtspsrc location=rtsp://camera.local ! appsink", "'rtsp://...'", id="pipeline-unclear-host"),
+        pytest.param("clip.mp4", "'clip.mp4'", id="file"),
+        pytest.param("C:/videos/clip.mp4", "'C:/videos/clip.mp4'", id="drive-letter"),
+        pytest.param("file:///videos/clip.mp4", "'file:///videos/clip.mp4'", id="file-url"),
+        pytest.param("rtsp:///first/live", "'rtsp://...'", id="empty-host"),
+        pytest.param("/videos/Camera:/clip.mp4", "'/videos/Camera:/clip.mp4'", id="colon-folder"),
+        pytest.param(_Feed.FRONT, "'rtsp://camera.local/...'", id="str-enum"),
+    ],
+)
+class TestFramesFromSourceMessages:
+    @mock.patch("trackers.io.video.cv2.VideoCapture", autospec=True)
+    def test_failed_open_names_source(self, capture: mock.Mock, source: str | Path, shown: str) -> None:
+        """A source that does not open is named by scheme and host for a URL, and in full otherwise."""
+        capture.return_value.isOpened.return_value = False
+
+        with pytest.raises(ValueError, match="Cannot open") as error:
+            list(frames_from_source(source))
+
+        assert str(error.value) == f"Cannot open video/capture source: {shown}"
+
+    @mock.patch("trackers.io.video.cv2.VideoCapture", autospec=True)
+    def test_failed_read_names_source(self, capture: mock.Mock, source: str | Path, shown: str) -> None:
+        """A source that fails during a read is named in the same way as one that does not open."""
+        capture.return_value.isOpened.return_value = True
+        capture.return_value.read.side_effect = cv2.error("decoder failed")
+
+        with pytest.raises(RuntimeError, match="Failed while reading") as error:
+            list(frames_from_source(source))
+
+        assert str(error.value) == f"Failed while reading from capture source {shown}"
+
+
+@pytest.mark.parametrize(
+    "quoted", ["rtsp://viewer@camera.local/live", "rtsp:/viewer@camera.local/live"], ids=["url", "one-slash"]
+)
+@mock.patch("trackers.io.video.cv2.VideoCapture", autospec=True)
+def test_failed_read_cause_holds_no_url(capture: mock.Mock, quoted: str) -> None:
+    """A decoder error that quotes a URL does not reach the chained cause."""
+    capture.return_value.isOpened.return_value = True
+    capture.return_value.read.side_effect = cv2.error(f"cannot read {quoted}")
+
+    with pytest.raises(RuntimeError, match="Failed while reading") as error:
+        list(frames_from_source("rtsp://camera.local/live"))
+
+    assert "viewer" not in str(error.value.__cause__)
 
 
 class TestVideoOutputFPS:
