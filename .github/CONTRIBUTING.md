@@ -142,7 +142,7 @@ A plain `uv run pytest` runs both unit and integration tests.
 
 ## Writing Tests
 
-- Tests mirror the package: code in `src/trackers/io/` is tested in `tests/io/`.
+- Tests mirror the package: code in `src/trackers/io/` is tested in `tests/io/`. Tests of the docs site, such as its build hooks, the command builder and the API pages, live in `docs/_tests/`.
 - A bug fix needs a test that fails without the fix. A feature needs tests for its main use and its edge cases, such as empty detections, a single detection, and values equal to a threshold.
 - Add a test only when it can fail on its own. Assert the values that matter, such as IDs and boxes, and not only shapes or that nothing was raised.
 - Give each test one setup, one action and one group of assertions. Group related tests in a class.
