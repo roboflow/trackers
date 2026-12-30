@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
+from enum import Enum
 from pathlib import Path
 from unittest import mock
 
@@ -251,6 +252,10 @@ class TestFramesFromSourceErrors:
             list(frames_from_source(directory_with_corrupted_image))
 
 
+class _Feed(str, Enum):
+    FRONT = "rtsp://viewer@camera.local/live"
+
+
 @pytest.mark.parametrize(
     ("source", "shown"),
     [
@@ -265,6 +270,9 @@ class TestFramesFromSourceErrors:
         pytest.param("clip.mp4", "'clip.mp4'", id="file"),
         pytest.param("C:/videos/clip.mp4", "'C:/videos/clip.mp4'", id="drive-letter"),
         pytest.param("file:///videos/clip.mp4", "'file:///videos/clip.mp4'", id="file-url"),
+        pytest.param("rtsp:///first/live", "'rtsp://...'", id="empty-host"),
+        pytest.param("/videos/Camera:/clip.mp4", "'/videos/Camera:/clip.mp4'", id="colon-folder"),
+        pytest.param(_Feed.FRONT, "'rtsp://camera.local/...'", id="str-enum"),
     ],
 )
 class TestFramesFromSourceMessages:
@@ -288,6 +296,18 @@ class TestFramesFromSourceMessages:
             list(frames_from_source(source))
 
         assert str(error.value) == f"Failed while reading from capture source {shown}"
+
+
+@mock.patch("trackers.io.video.cv2.VideoCapture", autospec=True)
+def test_failed_read_cause_holds_no_url(capture: mock.Mock) -> None:
+    """A decoder error that quotes a URL does not reach the chained cause."""
+    capture.return_value.isOpened.return_value = True
+    capture.return_value.read.side_effect = cv2.error("cannot read rtsp://viewer@camera.local/live")
+
+    with pytest.raises(RuntimeError, match="Failed while reading") as error:
+        list(frames_from_source("rtsp://camera.local/live"))
+
+    assert "://" not in str(error.value.__cause__)
 
 
 class TestVideoOutputFPS:
