@@ -679,3 +679,35 @@ class TestRealCameraMotionEndToEnd:
         assert ids[1] != -1
         assert ids[1:] == [ids[1]] * 5
         np.testing.assert_allclose(recorder.track_boxes[-1], box, atol=3.0)
+
+
+class _OpaqueEstimator(XCYCSRStateEstimator):
+    """Wrap the estimator snapshot to exercise its opaque state contract."""
+
+    def get_state(self) -> dict:
+        return {"saved": super().get_state()}
+
+    def set_state(self, state: dict) -> None:
+        super().set_state(state["saved"])
+
+
+def _track_with_camera_motion(estimator: type[XCYCSRStateEstimator]) -> OCSORTTracker:
+    """Track a continuous match and a subsequent recovery under camera translation."""
+    tracker = OCSORTTracker(enable_cmc=True, minimum_consecutive_frames=1, state_estimator_class=estimator)
+    tracker.cmc = _ScriptedMotion([_IDENTITY, _shift(-20.0), _shift(-20.0), _shift(-20.0)])  # type: ignore[assignment]
+    tracker.update(_detection(300.0), frame=_FRAME)
+    tracker.update(_detection(280.0), frame=_FRAME)
+    tracklet = tracker.tracks[0]
+    tracker.update(sv.Detections.empty(), frame=_FRAME)
+    tracker.update(_detection(240.0), frame=_FRAME)
+    assert tracker.tracks == [tracklet]
+    return tracker
+
+
+def test_camera_motion_preserves_opaque_estimator_snapshots() -> None:
+    """Continuous and recovered tracks agree with the built-in estimator under camera motion."""
+    expected = _track_with_camera_motion(XCYCSRStateEstimator).tracks[0]
+    actual = _track_with_camera_motion(_OpaqueEstimator).tracks[0]
+
+    np.testing.assert_allclose(actual.get_state_bbox(), expected.get_state_bbox())
+    np.testing.assert_allclose(actual.state_estimator.kf.state_covariance, expected.state_estimator.kf.state_covariance)

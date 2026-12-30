@@ -981,3 +981,77 @@ def test_xcycsr_shrinking_box_survives_timestamp_gap_without_nan(
     assert len(tracker.tracks) > 0, "Tracker lost all tracks after timestamp gap"
     for tracklet in tracker.tracks:
         assert np.all(np.isfinite(tracklet.get_state_bbox()))
+
+
+def test_ocsort_keeps_speed_when_lost_track_returns_on_repeated_timestamp() -> None:
+    """A track matched on a repeated timestamp replays the time it was lost, not a zero step."""
+    tracker = OCSORTTracker(frame_rate=30.0)
+
+    def box_at(frame: int) -> sv.Detections:
+        return _make_detections([[100.0 + 5 * frame, 100.0, 160.0 + 5 * frame, 280.0]])
+
+    for frame in range(30):
+        tracker.update(box_at(frame), timestamp=frame / 30)
+    for frame in (30, 31, 39):
+        tracker.update(_make_detections([]), timestamp=frame / 30)
+    with pytest.warns(UserWarning, match="duplicate timestamp"):
+        tracker.update(box_at(39), timestamp=39 / 30)
+
+    before = tracker.tracks[0].get_state_bbox().copy()
+    after = tracker.tracks[0].predict()
+    np.testing.assert_allclose(after - before, [5.0, 0.0, 5.0, 0.0], atol=0.05)
+
+
+def _ocsort_before_occlusion() -> OCSORTTracker:
+    """Return a mature track moving five pixels per frame."""
+    tracker = OCSORTTracker(frame_rate=30.0, minimum_consecutive_frames=1)
+    for frame in range(30):
+        x1 = 100.0 + 5.0 * frame
+        tracker.update(_make_detections([[x1, 100.0, x1 + 120.0, 280.0]]), timestamp=frame / 30)
+    return tracker
+
+
+def test_ocsort_duplicate_rematch_replays_single_timed_miss() -> None:
+    """A repeated-timestamp recovery has the posterior of an equally long advancing recovery."""
+    duplicate = _ocsort_before_occlusion()
+    advancing = _ocsort_before_occlusion()
+    duplicate_tracklet = duplicate.tracks[0]
+    detection = _make_detections([[250.0, 100.0, 370.0, 280.0]])
+    duplicate.update(sv.Detections.empty(), timestamp=33 / 30)
+    advancing.update(sv.Detections.empty(), timestamp=30 / 30)
+
+    with pytest.warns(UserWarning, match="duplicate timestamp"):
+        result = duplicate.update(detection, timestamp=33 / 30)
+    expected_result = advancing.update(detection, timestamp=33 / 30)
+
+    assert duplicate.tracks[0] is duplicate_tracklet
+    np.testing.assert_array_equal(result.tracker_id, expected_result.tracker_id)
+    actual = duplicate_tracklet.state_estimator.get_state()
+    expected = advancing.tracks[0].state_estimator.get_state()
+    np.testing.assert_allclose(actual["state"], expected["state"])
+    np.testing.assert_allclose(actual["state_covariance"], expected["state_covariance"])
+
+
+@pytest.mark.parametrize(
+    ("rematch_frame", "duplicate_rematch"),
+    [pytest.param(29, True, id="same-time"), pytest.param(30, False, id="advancing-time")],
+)
+def test_ocsort_duplicate_only_miss_adds_no_replay(rematch_frame: int, duplicate_rematch: bool) -> None:
+    """A zero-duration miss preserves the posterior on a repeated or advancing rematch."""
+    missed = _ocsort_before_occlusion()
+    direct = _ocsort_before_occlusion()
+    detection = _make_detections([[251.0, 100.0, 371.0, 280.0]])
+    with pytest.warns(UserWarning, match="duplicate timestamp"):
+        missed.update(sv.Detections.empty(), timestamp=29 / 30)
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        missed.update(detection, timestamp=rematch_frame / 30)
+        direct.update(detection, timestamp=rematch_frame / 30)
+
+    assert sum("duplicate timestamp" in str(warning.message) for warning in caught) == 2 * duplicate_rematch
+
+    actual = missed.tracks[0].state_estimator.get_state()
+    expected = direct.tracks[0].state_estimator.get_state()
+    np.testing.assert_array_equal(actual["state"], expected["state"])
+    np.testing.assert_array_equal(actual["state_covariance"], expected["state_covariance"])
