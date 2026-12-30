@@ -321,104 +321,25 @@ tracker = ByteTrackTracker(**best_params)
 
 All arguments accepted by `trackers tune`.
 
-<table>
-  <colgroup>
-    <col style="width: 40%">
-    <col style="width: 40%">
-    <col style="width: 20%">
-  </colgroup>
-  <thead>
-    <tr>
-      <th>Argument</th>
-      <th>Description</th>
-      <th>Default</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td><code>--tracker</code></td>
-      <td>Tracker name to tune: <code>sort</code>, <code>bytetrack</code>, <code>ocsort</code>, <code>botsort</code>, or <code>cbiou</code>. <code>mcbyte</code> has no search space and cannot be tuned.</td>
-      <td>—</td>
-    </tr>
-    <tr>
-      <td><code>--gt_dir</code></td>
-      <td>Directory with ground-truth MOT files (<code>{sequence}.txt</code> or <code>{sequence}/gt/gt.txt</code>).</td>
-      <td>—</td>
-    </tr>
-    <tr>
-      <td><code>--detections_dir</code></td>
-      <td>Directory with detection MOT files (<code>{sequence}.txt</code>), one file per sequence.</td>
-      <td>—</td>
-    </tr>
-    <tr>
-      <td><code>--objective</code></td>
-      <td>Metric to maximize: <code>MOTA</code>, <code>HOTA</code>, or <code>IDF1</code>.</td>
-      <td><code>HOTA</code></td>
-    </tr>
-    <tr>
-      <td><code>--n_trials</code></td>
-      <td>Number of Optuna trials to run.</td>
-      <td><code>100</code></td>
-    </tr>
-    <tr>
-      <td><code>--fixed_params</code></td>
-      <td>Tracker constructor kwargs held constant across every trial (JSON object). Applied on top of, and taking priority over, any overlapping <code>search_space</code> key; also merged into the returned best-parameter dict.</td>
-      <td>None</td>
-    </tr>
-    <tr>
-      <td><code>--fixed_defaults</code></td>
-      <td>Tracker constructor parameter names held at their defaults across every trial (JSON list). Explicit <code>fixed_params</code> values take priority.</td>
-      <td>None</td>
-    </tr>
-    <tr>
-      <td><code>--images_dir</code></td>
-      <td>MOT-style image root for frame-based features such as CMC. Frames are read from <code>{images_dir}/{sequence}/img1/</code>.</td>
-      <td>None</td>
-    </tr>
-    <tr>
-      <td><code>--reid.model</code></td>
-      <td>ReID encoder for BoT-SORT: alias, <code>hf://</code> or <code>http(s)://</code> URL, or local path. See the <a href="https://reid.roboflow.com/guides/loading/"><code>reid</code> loading guide</a> for more. Adds <code>reid_config.appearance_threshold</code> and <code>reid_config.proximity_threshold</code> to the search. Requires <code>--images_dir</code>. Also accepts <code>--reid.device</code> and <code>--reid.architecture</code>.</td>
-      <td>None</td>
-    </tr>
-    <tr>
-      <td><code>--search_space</code></td>
-      <td>Search-space entries that replace or extend the tracker's own for this run (JSON object, same format as the tracker's <code>search_space</code>).</td>
-      <td>None</td>
-    </tr>
-    <tr>
-      <td><code>--enqueue_defaults</code></td>
-      <td>Evaluate the tracker's default parameters as the first trial before Optuna sampling begins. Negate with <code>--no_enqueue_defaults</code>.</td>
-      <td><code>true</code></td>
-    </tr>
-    <tr>
-      <td><code>--metrics</code></td>
-      <td>Metric families to compute: <code>CLEAR</code>, <code>HOTA</code>, <code>Identity</code>. The family required by <code>--objective</code> is added automatically.</td>
-      <td><code>CLEAR</code></td>
-    </tr>
-    <tr>
-      <td><code>--threshold</code></td>
-      <td>IoU threshold used during evaluation matching for <code>CLEAR</code> and <code>Identity</code>. Higher values make scoring stricter, lower values make it more permissive.</td>
-      <td><code>0.5</code></td>
-    </tr>
-    <tr>
-      <td><code>--class_config</code></td>
-      <td>MOT ground-truth class handling, with the same values as <code>trackers eval --class_config</code>. Presets: <code>mot17</code> and <code>mot20</code> (lowercase only). Also accepts an inline JSON object, e.g. <code>--class_config '{"scored_classes": [1, 3]}'</code>.</td>
-      <td><code>mot17</code></td>
-    </tr>
-    <tr>
-      <td><code>--seqmap</code></td>
-      <td>Optional path to a sequence map file. When set, only listed sequences are tuned.</td>
-      <td>all files in <code>--detections_dir</code></td>
-    </tr>
-    <tr>
-      <td><code>--seed</code></td>
-      <td>Random seed for Optuna's TPE sampler (reproducible sampled trials).</td>
-      <td>None</td>
-    </tr>
-    <tr>
-      <td><code>--output</code></td>
-      <td>Path to save best parameters as JSON.</td>
-      <td>None</td>
-    </tr>
-  </tbody>
-</table>
+| Argument             | Description                                                                                                                          | Values                                              |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------- |
+| `--tracker`          | **Required.** Tracker to tune. `mcbyte` has no search space and cannot be tuned.                                                     | `sort`, `bytetrack`, `ocsort`, `botsort`, `cbiou`   |
+| `--gt_dir`           | **Required.** Ground-truth MOT files, as `{sequence}.txt` or `{sequence}/gt/gt.txt`.                                                 | path                                                |
+| `--detections_dir`   | **Required.** Detection MOT files, one `{sequence}.txt` per sequence.                                                                | path                                                |
+| `--objective`        | Metric to maximize. If omitted, `HOTA`.                                                                                              | `MOTA`, `HOTA`, `IDF1`                              |
+| `--n_trials`         | Number of Optuna trials. If omitted, `100`.                                                                                          | int, `1` or more                                    |
+| `--search_space`     | Entries that replace or extend the search space of the tracker, in the same format.                                                  | JSON object                                         |
+| `--fixed_params`     | Tracker parameters held at these values in every trial. They win over `--search_space` and are part of the returned best parameters. | JSON object                                         |
+| `--fixed_defaults`   | Tracker parameters held at their defaults in every trial. `--fixed_params` wins over it.                                             | JSON list of names                                  |
+| `--enqueue_defaults` | Evaluate the default parameters as the first trial. On by default; `--no_enqueue_defaults` turns it off.                             | flag                                                |
+| `--images_dir`       | Image root for features that need frames, such as CMC. Frames are read from `{images_dir}/{sequence}/img1/`.                         | path                                                |
+| `--reid.model`       | ReID model for BoT-SORT. Requires `--images_dir`. See the notes below.                                                               | model alias, `hf://` or `http(s)://` URL, or path   |
+| `--metrics`          | Metric families to compute. If omitted, `CLEAR`. The family that `--objective` needs is added automatically.                         | list of `CLEAR`, `HOTA`, `Identity`                 |
+| `--threshold`        | IoU needed for a match in `CLEAR` and `Identity`. If omitted, `0.5`. Higher values make scoring stricter.                            | float, `0` to `1`                                   |
+| `--class_config`     | How ground-truth classes are handled, as in `trackers eval`. If omitted, `mot17`.                                                    | `mot17`, `mot20` (lowercase only), or a JSON object |
+| `--seqmap`           | File that lists the sequences to tune on. If omitted, all files in `--detections_dir` are used.                                      | path                                                |
+| `--seed`             | Random seed, to sample the same trials again.                                                                                        | int, `0` or more                                    |
+| `--output`           | Save the best parameters as JSON.                                                                                                    | path                                                |
+
+- `--reid.model` adds `reid_config.appearance_threshold` and `reid_config.proximity_threshold` to the search. `--reid.device` and `--reid.architecture` work too. See the [`reid` loading guide](https://reid.roboflow.com/guides/loading/).
+- Quote JSON values: `--class_config '{"scored_classes": [1, 3]}'`.

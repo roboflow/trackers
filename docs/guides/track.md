@@ -489,279 +489,110 @@ Most `--tracker.*` flags default to `null` on the CLI — leaving a flag unset m
 
 ### All arguments
 
-<table>
-  <colgroup>
-    <col style="width: 40%">
-    <col style="width: 40%">
-    <col style="width: 20%">
-  </colgroup>
-  <thead>
-    <tr>
-      <th>Argument</th>
-      <th>Description</th>
-      <th>Default</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td><code>--config</code></td>
-      <td>Path to a configuration file with the same settings as the flags.</td>
-      <td>none</td>
-    </tr>
-    <tr>
-      <td><code>--print_config</code></td>
-      <td>Print the configuration after all other arguments are applied, then exit.</td>
-      <td>—</td>
-    </tr>
-    <tr>
-      <td><code>--source</code></td>
-      <td>Input source. Accepts file paths (<code>.mp4</code>, <code>.avi</code>), device indices (<code>0</code>, <code>1</code>), stream URLs (such as <code>rtsp://</code>, <code>rtmp://</code>, <code>udp://</code> or <code>http://</code>), or image directories. A source that cannot be opened prints <code>Error: ...</code> and exits with code 1. A webcam or network stream that stops sending frames is reported as lost: output written so far is kept, and the command exits with code 1. It does not reconnect. A network source that reports its number of frames, such as a video file at an <code>http://</code> or <code>https://</code> URL, is not reported as lost. If it ends early, the command prints a warning with the received and reported number of frames and exits with code 0.</td>
-      <td>—</td>
-    </tr>
-    <tr>
-      <td><code>--output.video</code></td>
-      <td>Path for output video. If a directory is given, saves as <code>output.mp4</code> inside it. A path equal to an input, to an image in the <code>--source</code> folder or to <code>--output.mot_results</code> is an error. A run without <code>--output.video</code>, <code>--output.mot_results</code> or <code>--display</code> prints a warning, because its results are neither saved nor shown.</td>
-      <td>none</td>
-    </tr>
-    <tr>
-      <td><code>--output.overwrite</code></td>
-      <td>Allow overwriting existing output files. Without this flag, an existing file prints <code>Error: ...</code> and the command exits with code 1.</td>
-      <td><code>false</code></td>
-    </tr>
-    <tr>
-      <td><code>--output.mot_results</code></td>
-      <td>Path to write MOT-format predictions. Only confirmed tracks (IDs starting at 0) are written. Boxes without an assigned ID are omitted. A path equal to an input, to an image in the <code>--source</code> folder or to <code>--output.video</code> is an error.</td>
-      <td>none</td>
-    </tr>
-    <tr>
-      <td><code>--detection.model</code></td>
-      <td>Model identifier. Pretrained: <code>rfdetr-nano</code>, <code>rfdetr-small</code>, <code>rfdetr-medium</code>, <code>rfdetr-large</code>. Segmentation: <code>rfdetr-seg-*</code>.</td>
-      <td><code>rfdetr-nano</code></td>
-    </tr>
-    <tr>
-      <td><code>--detection.confidence</code></td>
-      <td>Minimum confidence threshold. Lower values increase recall but may add noise. Rows from <code>--detection.mot_file</code> are filtered only when you set this option.</td>
-      <td><code>0.5</code> for a model, all rows for a MOT file</td>
-    </tr>
-    <tr>
-      <td><code>--detection.device</code></td>
-      <td>Compute device. Options: <code>auto</code>, <code>cpu</code>, <code>cuda</code>, <code>cuda:0</code>, <code>mps</code>.</td>
-      <td><code>auto</code></td>
-    </tr>
-    <tr>
-      <td><code>--detection.api_key</code></td>
-      <td>Roboflow API key for custom hosted models.</td>
-      <td>none</td>
-    </tr>
-    <tr>
-      <td><code>--detection.mot_file</code></td>
-      <td>Path to a pre-computed MOT-format detector-output file. It cannot be combined with <code>--detection.model</code>: passing both exits with an error. A missing, unreadable or invalid file prints <code>Error: ...</code> and exits with code 1.</td>
-      <td>none</td>
-    </tr>
-    <tr>
-      <td><code>--filters.classes</code></td>
-      <td>List of class names or IDs to track. Example: <code>"[person,car]"</code>, <code>"[0,2]"</code>, or the mixed <code>"[person,2]"</code>. Keep the quotes: zsh needs them. With <code>--detection.mot_file</code>, only numeric IDs work. Unknown names are skipped with a warning. Numeric IDs are not checked against the class list of the model: an unknown ID gives no warning, and if no detection has a listed ID, every detection is removed. If no entry is valid, the command prints <code>Error: ...</code> and exits with code 1.</td>
-      <td>all</td>
-    </tr>
-    <tr>
-      <td><code>--filters.track_ids</code></td>
-      <td>List of track IDs to keep in the output. Example: <code>"[1,3,5]"</code>. Entries that are not numbers are skipped with a warning. If no entry is valid, the command prints <code>Error: ...</code> and exits with code 1.</td>
-      <td>all</td>
-    </tr>
-    <tr>
-      <td><code>--tracker</code></td>
-      <td>Tracking algorithm. Options: <code>bytetrack</code>, <code>sort</code>, <code>ocsort</code>, <code>botsort</code>, <code>cbiou</code>, <code>mcbyte</code>.</td>
-      <td><code>bytetrack</code></td>
-    </tr>
-    <tr>
-      <td><code>--tracker.frame_rate</code></td>
-      <td>Video frame rate used to scale the lost track buffer to time-like behavior. Must be positive. When unset and the source is a video with a readable FPS, that FPS is used instead of the tracker's own default; sources with no FPS to read (webcam, stream, image directory, or a <code>--detection.mot_file</code>-only run) still fall back to the tracker default.</td>
-      <td><code>null</code> (source FPS if readable, else tracker default)</td>
-    </tr>
-    <tr>
-      <td><code>--tracker.lost_track_buffer</code></td>
-      <td>Frames to retain a track without detections. Higher values improve occlusion handling but risk ID drift.</td>
-      <td><code>null</code> (tracker default)</td>
-    </tr>
-    <tr>
-      <td><code>--tracker.track_activation_threshold</code></td>
-      <td>Minimum confidence to start a new track. Lower values catch more objects but increase false positives. Not used by OC-SORT.</td>
-      <td><code>null</code> (tracker default)</td>
-    </tr>
-    <tr>
-      <td><code>--tracker.min_consecutive_frames</code></td>
-      <td>Successful matched detections required before a track is confirmed. Whether a miss resets this count depends on the selected tracker.</td>
-      <td><code>null</code> (tracker default)</td>
-    </tr>
-    <tr>
-      <td><code>--tracker.min_iou_threshold</code></td>
-      <td>Minimum IoU overlap to match a detection to an existing track. Higher values require tighter alignment.</td>
-      <td><code>null</code> (tracker default)</td>
-    </tr>
-    <tr>
-      <td><code>--tracker.min_iou_threshold_first_assoc</code></td>
-      <td>Minimum score-fused geometric similarity for first-pass association. BoT-SORT and McByte use IoU; C-BIoU uses buffered IoU. McByte may further condition association with masks.</td>
-      <td><code>null</code> (tracker default)</td>
-    </tr>
-    <tr>
-      <td><code>--tracker.min_iou_threshold_second_assoc</code></td>
-      <td>Minimum geometric similarity for second-pass association without detection-score fusion. BoT-SORT and McByte use IoU; C-BIoU uses buffered IoU. McByte may further condition association with masks.</td>
-      <td><code>null</code> (tracker default)</td>
-    </tr>
-    <tr>
-      <td><code>--tracker.min_iou_threshold_unconfirmed_assoc</code></td>
-      <td>Minimum score-fused geometric similarity for matching unconfirmed tracks to remaining high-confidence detections. BoT-SORT and McByte use IoU; C-BIoU uses buffered IoU. McByte may further condition association with masks.</td>
-      <td><code>null</code> (tracker default)</td>
-    </tr>
-    <tr>
-      <td><code>--tracker.high_conf_det_threshold</code></td>
-      <td>Confidence threshold splitting detections into high- and low-confidence sets for two-stage association.</td>
-      <td><code>null</code> (tracker default)</td>
-    </tr>
-    <tr>
-      <td><code>--tracker.direction_consistency_weight</code></td>
-      <td>Weight for direction consistency in the association cost. Higher values prioritize angle alignment between motion and association direction. <code>ocsort</code> only.</td>
-      <td><code>null</code> (tracker default)</td>
-    </tr>
-    <tr>
-      <td><code>--tracker.delta_t</code></td>
-      <td>Number of past frames used for velocity estimation. Higher values give more stable direction estimates during occlusion. <code>ocsort</code> only.</td>
-      <td><code>null</code> (tracker default)</td>
-    </tr>
-    <tr>
-      <td><code>--tracker.iou_variant</code></td>
-      <td>IoU similarity metric for data association. Options: <code>iou</code>, <code>giou</code>, <code>diou</code>, <code>ciou</code>, <code>biou</code>. Applies to trackers with an <code>iou</code> parameter; <code>cbiou</code> uses its own buffered IoU, warns and ignores it.</td>
-      <td><code>iou</code></td>
-    </tr>
-    <tr>
-      <td><code>--tracker.enable_cmc</code></td>
-      <td>Camera motion compensation toggle. <code>botsort</code>, <code>mcbyte</code> and <code>ocsort</code> (off by default for <code>ocsort</code>).</td>
-      <td><code>null</code> (tracker default)</td>
-    </tr>
-    <tr>
-      <td><code>--tracker.cmc_method</code></td>
-      <td>CMC method. Options: <code>orb</code>, <code>sift</code>, <code>sparseOptFlow</code>, <code>ecc</code>. <code>botsort</code>, <code>mcbyte</code> and <code>ocsort</code>.</td>
-      <td><code>null</code> (tracker default)</td>
-    </tr>
-    <tr>
-      <td><code>--tracker.cmc_downscale</code></td>
-      <td>Downscale factor used inside CMC for speed/robustness. <code>botsort</code>, <code>mcbyte</code> and <code>ocsort</code>.</td>
-      <td><code>null</code> (tracker default)</td>
-    </tr>
-    <tr>
-      <td><code>--tracker.instant_first_frame_activation</code></td>
-      <td>If <code>true</code>, tracks spawned on the very first frame receive a real track ID immediately. If <code>false</code>, they start unconfirmed (<code>-1</code>) and must survive <code>min_consecutive_frames</code> like any other track.</td>
-      <td><code>null</code> (tracker default)</td>
-    </tr>
-    <tr>
-      <td><code>--tracker.state_estimator_class</code></td>
-      <td>State estimator used by newly created tracks, given as a dotted class path (e.g. <code>trackers.utils.state_representations.XCYCWHStateEstimator</code>).</td>
-      <td><code>null</code> (tracker default)</td>
-    </tr>
-    <tr>
-      <td><code>--tracker.buffer_ratio_first</code></td>
-      <td>Box buffer scale for the first association pass. <code>cbiou</code> only.</td>
-      <td><code>null</code> (tracker default)</td>
-    </tr>
-    <tr>
-      <td><code>--tracker.buffer_ratio_second</code></td>
-      <td>Box buffer scale for the second association pass. <code>cbiou</code> only.</td>
-      <td><code>null</code> (tracker default)</td>
-    </tr>
-    <tr>
-      <td><code>--reid.enable</code>, <code>--reid.no_enable</code></td>
-      <td>Turn appearance association on or off. Setting a non-default <code>--reid.model</code>, <code>--reid.architecture</code> or <code>--reid.device</code> also turns it on. <code>--reid.no_enable</code> wins over a device or architecture setting, and cannot be combined with <code>--reid.model</code>. <code>botsort</code> only, needs <code>--source</code> and the <a href="../install/#reid-bot-sort-appearance"><code>reid</code> extra</a>.</td>
-      <td><code>null</code></td>
-    </tr>
-    <tr>
-      <td><code>--reid.model</code></td>
-      <td>Checkpoint: a model alias, an <code>hf://</code> or <code>http(s)://</code> URL, or a local path. See the <a href="../reid/">ReID guide</a>.</td>
-      <td><code>null</code> (<code>fastreid_mot17_sbs50</code> when ReID is on)</td>
-    </tr>
-    <tr>
-      <td><code>--reid.device</code></td>
-      <td>ReID compute device: <code>auto</code>, <code>cpu</code>, <code>cuda</code>, <code>mps</code>.</td>
-      <td><code>auto</code></td>
-    </tr>
-    <tr>
-      <td><code>--reid.architecture</code></td>
-      <td>Network architecture for a bare <code>.pth</code> or <code>.safetensors</code> weights file, for example <code>osnet_x1_0</code>. Needs <code>--reid.model</code>.</td>
-      <td>none</td>
-    </tr>
-    <tr>
-      <td><code>--tracker.reid_config.*</code></td>
-      <td>Appearance matching and fusion settings. Run <code>trackers track --tracker.reid_config.help</code>. <code>botsort</code> only, with ReID on.</td>
-      <td>tracker default</td>
-    </tr>
-    <tr>
-      <td><code>--tracker.enable_mask_manager</code></td>
-      <td>Enable McByte's SAM + Cutie mask pipeline. <code>mcbyte</code> only; see <code>--tracker.mask.*</code> below.</td>
-      <td><code>false</code></td>
-    </tr>
-    <tr>
-      <td><code>--tracker.mask.*</code></td>
-      <td>Backend settings for the mcbyte mask pipeline — SAM/Cutie device and checkpoints. Run <code>trackers track --tracker.mask.help</code> for the full sub-option list.</td>
-      <td>—</td>
-    </tr>
-    <tr>
-      <td><code>--tracker.min_mask_average_confidence</code></td>
-      <td>Minimum average confidence of a mask before it can influence matching. <code>mcbyte</code> only.</td>
-      <td><code>null</code> (tracker default)</td>
-    </tr>
-    <tr>
-      <td><code>--tracker.min_mask_coverage</code></td>
-      <td>Minimum share of the visible track mask that must be inside a detection box. <code>mcbyte</code> only.</td>
-      <td><code>null</code> (tracker default)</td>
-    </tr>
-    <tr>
-      <td><code>--tracker.min_mask_fill_ratio</code></td>
-      <td>Minimum share of a detection box that the track mask must fill. <code>mcbyte</code> only.</td>
-      <td><code>null</code> (tracker default)</td>
-    </tr>
-    <tr>
-      <td><code>--tracker.enable_isolated_mask_matching</code></td>
-      <td>Let mask evidence match an isolated candidate with low similarity. <code>mcbyte</code> only.</td>
-      <td><code>null</code> (tracker default)</td>
-    </tr>
-    <tr>
-      <td><code>--tracker.min_mask_creation_frames</code></td>
-      <td>Frames before a mask is created for a track. <code>mcbyte</code> only.</td>
-      <td><code>null</code> (tracker default)</td>
-    </tr>
-    <tr>
-      <td><code>--display</code></td>
-      <td>Opens a live preview window. Press <code>q</code> or <code>ESC</code> to quit.</td>
-      <td><code>false</code></td>
-    </tr>
-    <tr>
-      <td><code>--show.boxes</code></td>
-      <td>Draw bounding boxes around tracked objects.</td>
-      <td><code>true</code></td>
-    </tr>
-    <tr>
-      <td><code>--show.masks</code></td>
-      <td>Draw segmentation masks. Only available with <code>rfdetr-seg-*</code> models.</td>
-      <td><code>false</code></td>
-    </tr>
-    <tr>
-      <td><code>--show.confidence</code></td>
-      <td>Show detection confidence scores in labels.</td>
-      <td><code>false</code></td>
-    </tr>
-    <tr>
-      <td><code>--show.labels</code></td>
-      <td>Show class names in labels.</td>
-      <td><code>false</code></td>
-    </tr>
-    <tr>
-      <td><code>--show.ids</code></td>
-      <td>Show tracker IDs in labels.</td>
-      <td><code>true</code></td>
-    </tr>
-    <tr>
-      <td><code>--show.trajectories</code></td>
-      <td>Draw motion trails showing recent positions of each track. The trails do not follow camera motion; for a moving camera, use <a href="../../api/motion/#motionawaretraceannotator"><code>MotionAwareTraceAnnotator</code></a> in Python.</td>
-      <td><code>false</code></td>
-    </tr>
-  </tbody>
-</table>
+The **Values** columns show the type and the useful range or the options. Most ranges are not checked: a value outside them can give poor results instead of an error. A `flag` needs no value. Except for `--print_config`, it has a `no_` form that turns it off, such as `--show.no_boxes`.
+
+#### Input and detection
+
+| Argument                 | Description                                                                                                                                | Values                                                                                                 |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
+| `--config`               | Configuration file with the same settings as the flags.                                                                                    | path                                                                                                   |
+| `--print_config`         | Print the configuration after all other arguments are applied, then exit.                                                                  | flag                                                                                                   |
+| `--source`               | Video, webcam, stream or folder of images to track. See the notes below.                                                                   | path, URL or device index such as `0`                                                                  |
+| `--detection.model`      | Detection model. If omitted, `rfdetr-nano`. Models with `seg` in the name also give masks.                                                 | `rfdetr-nano`, `rfdetr-small`, `rfdetr-medium`, `rfdetr-large`, `rfdetr-seg-*`, or a Roboflow model ID |
+| `--detection.confidence` | Minimum detection confidence. Lower values find more objects but add noise. If omitted, a model uses `0.5` and a MOT file is not filtered. | float, `0` to `1`                                                                                      |
+| `--detection.device`     | Device for the detection model.                                                                                                            | `auto`, `cpu`, `cuda`, `cuda:0`, `mps`                                                                 |
+| `--detection.api_key`    | Roboflow API key for custom hosted models.                                                                                                 | text                                                                                                   |
+| `--detection.mot_file`   | Read detections from a MOT file instead of a model. Cannot be combined with `--detection.model`.                                           | path                                                                                                   |
+
+- `--source` accepts video files (`.mp4`, `.avi`), webcam indices, stream URLs (such as `rtsp://`, `rtmp://`, `udp://` or `http://`) and image folders.
+- A source that cannot be opened, or a missing or invalid `--detection.mot_file`, prints `Error: ...` and exits with code 1.
+- A webcam or network stream that stops sending frames is reported as lost. Output written so far is kept, and the command exits with code 1. It does not reconnect.
+- A network source that reports its number of frames, such as a video file at an `https://` URL, is not reported as lost. If it ends early, the command prints a warning with the received and reported number of frames and exits with code 0.
+
+#### Filters
+
+| Argument              | Description                                                        | Values                                                            |
+| --------------------- | ------------------------------------------------------------------ | ----------------------------------------------------------------- |
+| `--filters.classes`   | Keep only these classes. If omitted, all are kept.                 | list of names or IDs: `"[person,car]"`, `"[0,2]"`, `"[person,2]"` |
+| `--filters.track_ids` | Keep only these track IDs in the output. If omitted, all are kept. | list of int: `"[1,3,5]"`                                          |
+
+- Keep the quotes around lists: zsh needs them.
+- Unknown class names, and track IDs that are not numbers, are skipped with a warning. If no entry is valid, the command prints `Error: ...` and exits with code 1.
+- Numeric class IDs are not checked against the class list of the model. An unknown ID gives no warning, and if no detection has a listed ID, every detection is removed.
+- With `--detection.mot_file`, only numeric class IDs work.
+
+#### Tracker
+
+Options that not every tracker accepts are marked in [Options by tracker](#options-by-tracker). IoU thresholds can be below `0` only with `giou`, `diou` or `ciou`, whose scores can be negative.
+
+| Argument                                        | Description                                                                                                                                                                                       | Values                                                                          |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `--tracker`                                     | Tracking algorithm. If omitted, `bytetrack`.                                                                                                                                                      | `bytetrack`, `sort`, `ocsort`, `botsort`, `cbiou`, `mcbyte`                     |
+| `--tracker.frame_rate`                          | Frame rate used to scale `lost_track_buffer`. If omitted, the frame rate of the video is used, or the tracker default if the source has none, such as a webcam, stream, image folder or MOT file. | float, above `0`                                                                |
+| `--tracker.lost_track_buffer`                   | How long to keep a track without detections, in frames at 30 FPS. Higher values survive longer occlusions but risk ID switches.                                                                   | int, `0` or more                                                                |
+| `--tracker.track_activation_threshold`          | Minimum confidence to start a track. Lower values catch more objects but add false positives.                                                                                                     | float, `0` to `1`                                                               |
+| `--tracker.min_consecutive_frames`              | Matched detections needed to confirm a track. Whether a miss resets the count depends on the tracker.                                                                                             | int, `1` or more                                                                |
+| `--tracker.high_conf_det_threshold`             | Confidence that separates the detections for the first and the second matching pass. For `mcbyte`, it must be above `0.1`.                                                                        | float, `0` to `1`                                                               |
+| `--tracker.min_iou_threshold`                   | Minimum IoU to match a detection to a track. Higher values need closer boxes.                                                                                                                     | float, `0` to `1`                                                               |
+| `--tracker.min_iou_threshold_first_assoc`       | Minimum similarity in the first pass: IoU combined with the detection score.                                                                                                                      | float, `0` to `1`                                                               |
+| `--tracker.min_iou_threshold_second_assoc`      | Minimum similarity in the second pass: IoU without the detection score.                                                                                                                           | float, `0` to `1`                                                               |
+| `--tracker.min_iou_threshold_unconfirmed_assoc` | Minimum similarity to match unconfirmed tracks to the remaining high-confidence detections: IoU combined with the detection score.                                                                | float, `0` to `1`                                                               |
+| `--tracker.iou_variant`                         | IoU formula used for matching. `cbiou` has its own buffered IoU, so it warns and ignores this option.                                                                                             | `iou`, `giou`, `diou`, `ciou`, `biou`                                           |
+| `--tracker.instant_first_frame_activation`      | Whether tracks that start on the first frame get an ID at once. If `false`, they start with `-1` and must be confirmed like any other track.                                                      | `true`, `false`                                                                 |
+| `--tracker.state_estimator_class`               | State estimator for new tracks.                                                                                                                                                                   | class path, such as `trackers.utils.state_representations.XCYCWHStateEstimator` |
+| `--tracker.enable_cmc`                          | Compensate for camera motion. Off by default for `ocsort`.                                                                                                                                        | `true`, `false`                                                                 |
+| `--tracker.cmc_method`                          | Method for camera motion compensation.                                                                                                                                                            | `orb`, `sift`, `sparseOptFlow`, `ecc`                                           |
+| `--tracker.cmc_downscale`                       | Shrink frames by this factor for camera motion compensation. Higher is faster.                                                                                                                    | int, `1` or more                                                                |
+| `--tracker.direction_consistency_weight`        | Weight of the motion direction in matching. `ocsort` only.                                                                                                                                        | float, `0` or more                                                              |
+| `--tracker.delta_t`                             | Past frames used to estimate the velocity. Higher values are more stable during occlusion. `ocsort` only.                                                                                         | int, `1` or more                                                                |
+| `--tracker.buffer_ratio_first`                  | How much boxes grow for the first pass. `cbiou` only.                                                                                                                                             | float, `0` or more                                                              |
+| `--tracker.buffer_ratio_second`                 | How much boxes grow for the second pass. `cbiou` only.                                                                                                                                            | float, `0` or more                                                              |
+
+The three `min_iou_threshold_*_assoc` options use IoU for `botsort` and `mcbyte`, and buffered IoU for `cbiou`. With `mcbyte`, masks can also influence the match.
+
+#### Appearance (ReID)
+
+`botsort` only. Needs `--source` and the [`reid` extra](install.md#reid-bot-sort-appearance).
+
+| Argument                  | Description                                                                                            | Values                                            |
+| ------------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------- |
+| `--reid.enable`           | Match by appearance too. `--reid.no_enable` turns it off.                                              | flag                                              |
+| `--reid.model`            | Checkpoint. If omitted, `fastreid_mot17_sbs50` is used when ReID is on. See the [ReID guide](reid.md). | model alias, `hf://` or `http(s)://` URL, or path |
+| `--reid.device`           | Device for the ReID model.                                                                             | `auto`, `cpu`, `cuda`, `mps`                      |
+| `--reid.architecture`     | Network architecture of a bare `.pth` or `.safetensors` weights file. Needs `--reid.model`.            | text, such as `osnet_x1_0`                        |
+| `--tracker.reid_config.*` | Appearance matching and fusion settings.                                                               | see `trackers track --tracker.reid_config.help`   |
+
+Setting `--reid.model`, `--reid.architecture` or `--reid.device` to a value other than the default also turns ReID on. `--reid.no_enable` wins over a device or architecture setting, and cannot be combined with `--reid.model`.
+
+#### Masks (McByte)
+
+`mcbyte` only.
+
+| Argument                                  | Description                                                                  | Values                                   |
+| ----------------------------------------- | ---------------------------------------------------------------------------- | ---------------------------------------- |
+| `--tracker.enable_mask_manager`           | Use the SAM and Cutie mask pipeline. Off by default.                         | `true`, `false`                          |
+| `--tracker.mask.*`                        | Device and checkpoints for SAM and Cutie.                                    | see `trackers track --tracker.mask.help` |
+| `--tracker.min_mask_average_confidence`   | Minimum average confidence of a mask before it can influence matching.       | float, `0` to `1`                        |
+| `--tracker.min_mask_coverage`             | Minimum share of the visible track mask that must be inside a detection box. | float, `0` to `1`                        |
+| `--tracker.min_mask_fill_ratio`           | Minimum share of a detection box that the track mask must fill.              | float, `0` to `1`                        |
+| `--tracker.enable_isolated_mask_matching` | Let masks match an isolated candidate with low similarity.                   | `true`, `false`                          |
+| `--tracker.min_mask_creation_frames`      | Frames before a mask is created for a track.                                 | int, `1` or more                         |
+
+#### Output and display
+
+| Argument               | Description                                                                                                         | Values |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------- | ------ |
+| `--output.video`       | Write the annotated video. A folder gets a file named `output.mp4`.                                                 | path   |
+| `--output.mot_results` | Write tracks in MOT format. Only confirmed tracks (IDs starting at 0) are written; boxes without an ID are omitted. | path   |
+| `--output.overwrite`   | Replace existing output files. Without it, an existing file prints `Error: ...` and the command exits with code 1.  | flag   |
+| `--display`            | Open a live preview window. Press `q` or `ESC` to quit.                                                             | flag   |
+| `--show.boxes`         | Draw boxes. On by default.                                                                                          | flag   |
+| `--show.ids`           | Show track IDs in labels. On by default.                                                                            | flag   |
+| `--show.labels`        | Show class names in labels.                                                                                         | flag   |
+| `--show.confidence`    | Show detection confidence in labels.                                                                                | flag   |
+| `--show.masks`         | Draw segmentation masks. Needs a `rfdetr-seg-*` model.                                                              | flag   |
+| `--show.trajectories`  | Draw the recent path of each track.                                                                                 | flag   |
+
+- An output path equal to an input, to an image in the `--source` folder or to the other output path is an error.
+- A run without `--output.video`, `--output.mot_results` or `--display` prints a warning, because its results are neither saved nor shown.
+- Trajectories do not follow camera motion. For a moving camera, use [`MotionAwareTraceAnnotator`](../api/motion.md#motionawaretraceannotator) in Python.

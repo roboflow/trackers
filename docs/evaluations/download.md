@@ -253,49 +253,11 @@ Extraction replaces files one at a time, each only when its new copy is complete
 
 All arguments accepted by the `trackers download` command.
 
-<table>
-  <colgroup>
-    <col style="width: 40%">
-    <col style="width: 40%">
-    <col style="width: 20%">
-  </colgroup>
-  <thead>
-    <tr>
-      <th>Argument</th>
-      <th>Description</th>
-      <th>Default</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td><code>--name</code></td>
-      <td>Dataset name to download. Options: <code>mot17</code>, <code>sportsmot</code>.</td>
-      <td>—</td>
-    </tr>
-    <tr>
-      <td><code>--list_available</code></td>
-      <td>List available datasets, splits, and asset types without downloading.</td>
-      <td><code>false</code></td>
-    </tr>
-    <tr>
-      <td><code>--split</code></td>
-      <td>Comma-separated splits to download. Omit to download all available splits.</td>
-      <td>all</td>
-    </tr>
-    <tr>
-      <td><code>--asset</code></td>
-      <td>Comma-separated asset types to download: <code>frames</code>, <code>annotations</code>, <code>detections</code>. Omit to download all available assets.</td>
-      <td>all</td>
-    </tr>
-    <tr>
-      <td><code>--output</code></td>
-      <td>Directory where dataset files are extracted.</td>
-      <td><code>.</code></td>
-    </tr>
-    <tr>
-      <td><code>--cache_dir</code></td>
-      <td>Directory for caching downloaded ZIP files. Cached files are verified by MD5 and reused across runs.</td>
-      <td><code>~/.cache/trackers</code></td>
-    </tr>
-  </tbody>
-</table>
+| Argument           | Description                                                                                             | Values                                |
+| ------------------ | ------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| `--name`           | Dataset to download. **Required** unless `--list_available` is given.                                   | `mot17`, `sportsmot`                  |
+| `--list_available` | List datasets, splits and asset types without downloading.                                              | flag                                  |
+| `--split`          | Splits to download, separated by commas. If omitted, all.                                               | `train`, `val`, `test`                |
+| `--asset`          | Asset types to download, separated by commas. If omitted, all.                                          | `frames`, `annotations`, `detections` |
+| `--output`         | Folder for the extracted files. If omitted, the current folder.                                         | path                                  |
+| `--cache_dir`      | Folder for downloaded ZIP files, which are verified by MD5 and reused. If omitted, `~/.cache/trackers`. | path                                  |

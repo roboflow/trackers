@@ -209,69 +209,20 @@ A frame needs its matrix also when one side is empty: `(num_gt, 0)` without trac
 
 All arguments accepted by `trackers eval`.
 
-<table>
-  <colgroup>
-    <col style="width: 40%">
-    <col style="width: 40%">
-    <col style="width: 20%">
-  </colgroup>
-  <thead>
-    <tr>
-      <th>Argument</th>
-      <th>Description</th>
-      <th>Default</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td><code>--gt</code></td>
-      <td>Path to a single ground-truth file in MOT format.</td>
-      <td>—</td>
-    </tr>
-    <tr>
-      <td><code>--predictions</code></td>
-      <td>Path to a single tracker predictions file in MOT format. Formerly <code>--tracker</code>.</td>
-      <td>—</td>
-    </tr>
-    <tr>
-      <td><code>--gt_dir</code></td>
-      <td>Directory containing ground-truth files for multi-sequence evaluation.</td>
-      <td>—</td>
-    </tr>
-    <tr>
-      <td><code>--predictions_dir</code></td>
-      <td>Directory containing tracker prediction files for multi-sequence evaluation. Formerly <code>--tracker_dir</code>.</td>
-      <td>—</td>
-    </tr>
-    <tr>
-      <td><code>--seqmap</code></td>
-      <td>Sequence map file listing sequences to evaluate. If omitted, all sequences in the directory are evaluated.</td>
-      <td>all</td>
-    </tr>
-    <tr>
-      <td><code>--metrics</code></td>
-      <td>Metric families to compute. Options: <code>CLEAR</code>, <code>HOTA</code>, <code>Identity</code>.</td>
-      <td><code>CLEAR</code></td>
-    </tr>
-    <tr>
-      <td><code>--threshold</code></td>
-      <td>IoU threshold for CLEAR and Identity matching. HOTA evaluates across multiple thresholds internally.</td>
-      <td><code>0.5</code></td>
-    </tr>
-    <tr>
-      <td><code>--class_config</code></td>
-      <td>MOT ground-truth class handling. Presets: <code>mot17</code> and <code>mot20</code> (MOT20 adds class 6 as a distractor). Preset names are lowercase only (<code>mot20</code>, not <code>MOT20</code>). Also accepts an inline JSON object, e.g. <code>--class_config '{"distractor_classes": [2, 6, 7, 8, 12]}'</code>.</td>
-      <td><code>mot17</code></td>
-    </tr>
-    <tr>
-      <td><code>--columns</code></td>
-      <td>Metric columns to display. If omitted, all columns for the selected metrics are shown. Columns that are misspelled or have no computed value for the selected metrics are skipped with a <code>UserWarning</code> naming them; if none remain, the default columns are shown.</td>
-      <td>auto</td>
-    </tr>
-    <tr>
-      <td><code>--output</code></td>
-      <td>Save results to a JSON file at the given path.</td>
-      <td>none</td>
-    </tr>
-  </tbody>
-</table>
+Give either `--gt` and `--predictions` for one sequence, or `--gt_dir` and `--predictions_dir` for several.
+
+| Argument            | Description                                                                                                   | Values                                              |
+| ------------------- | ------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `--gt`              | Ground-truth file in MOT format.                                                                              | path                                                |
+| `--predictions`     | Tracker predictions file in MOT format. Formerly `--tracker`.                                                 | path                                                |
+| `--gt_dir`          | Folder with the ground truth of several sequences.                                                            | path                                                |
+| `--predictions_dir` | Folder with the tracker predictions of several sequences. Formerly `--tracker_dir`.                           | path                                                |
+| `--seqmap`          | File that lists the sequences to evaluate. If omitted, all are evaluated.                                     | path                                                |
+| `--metrics`         | Metric families to compute. If omitted, only `CLEAR`.                                                         | list of `CLEAR`, `HOTA`, `Identity`                 |
+| `--threshold`       | IoU needed for a match in `CLEAR` and `Identity`. If omitted, `0.5`. `HOTA` uses its own range of thresholds. | float, `0` to `1`                                   |
+| `--class_config`    | How ground-truth classes are handled. If omitted, `mot17`. `mot20` adds class 6 as a distractor.              | `mot17`, `mot20` (lowercase only), or a JSON object |
+| `--columns`         | Metric columns to show. If omitted, all columns of the selected metrics.                                      | list of names, such as `[MOTA,HOTA]`                |
+| `--output`          | Save the results as JSON.                                                                                     | path                                                |
+
+- Quote JSON values: `--class_config '{"distractor_classes": [2, 6, 7, 8, 12]}'`.
+- Columns that are misspelled or have no value for the selected metrics are skipped with a `UserWarning` that names them. If none remain, the default columns are shown.

@@ -29,67 +29,17 @@ pip install trackers
 
 ## Commands
 
-<table>
-  <colgroup>
-    <col style="width: 30%">
-    <col style="width: 45%">
-    <col style="width: 25%">
-  </colgroup>
-  <thead>
-    <tr>
-      <th>Command</th>
-      <th>Purpose</th>
-      <th>Reference</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td><code>trackers track</code></td>
-      <td>Run a tracker on a video, webcam, RTSP stream, or image directory.</td>
-      <td><a href="../track/#cli-reference">Track guide</a></td>
-    </tr>
-    <tr>
-      <td><code>trackers eval</code></td>
-      <td>Score tracker output against ground truth with CLEAR, HOTA, and Identity metrics.</td>
-      <td><a href="../../evaluations/evaluate/#cli-reference">Evaluate guide</a></td>
-    </tr>
-    <tr>
-      <td><code>trackers download</code></td>
-      <td>Download MOT benchmark datasets — MOT17 and SportsMOT.</td>
-      <td><a href="../../evaluations/download/#cli-reference">Download guide</a></td>
-    </tr>
-    <tr>
-      <td><code>trackers tune</code></td>
-      <td>Search tracker hyperparameters with Optuna.</td>
-      <td><a href="../tune/#cli-reference">Tune guide</a></td>
-    </tr>
-    <tr>
-      <td><code>trackers inspect sam</code></td>
-      <td>Run SAM mask generation on a single image and save a visualization.</td>
-      <td><a href="#inspect-subcommands">Below</a></td>
-    </tr>
-    <tr>
-      <td><code>trackers inspect cutie</code></td>
-      <td>Seed masks with SAM on the first frame, then propagate them with Cutie across a frame range.</td>
-      <td><a href="#inspect-subcommands">Below</a></td>
-    </tr>
-    <tr>
-      <td><code>trackers inspect mask-manager</code></td>
-      <td>Run the real <code>MaskManager</code> orchestration — initialize, propagate, add, remove — in <code>manual</code> or <code>gt</code> mode.</td>
-      <td><a href="#inspect-subcommands">Below</a></td>
-    </tr>
-    <tr>
-      <td><code>trackers inspect mcbyte</code></td>
-      <td>Compare locked-IoU vs. mask-conditioned McByte on one sequence.</td>
-      <td><a href="#inspect-subcommands">Below</a></td>
-    </tr>
-    <tr>
-      <td><code>trackers benchmark mcbyte</code></td>
-      <td>Run McByte over complete benchmark test sets and write MOTChallenge-format results.</td>
-      <td><a href="../../evaluations/benchmark-runner/#cli-reference">Benchmark Runner guide</a></td>
-    </tr>
-  </tbody>
-</table>
+| Command                         | Purpose                                                                                                   | Reference                                                                  |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `trackers track`                | Run a tracker on a video, webcam, RTSP stream, or image directory.                                        | [Track guide](track.md#cli-reference)                                      |
+| `trackers eval`                 | Score tracker output against ground truth with CLEAR, HOTA, and Identity metrics.                         | [Evaluate guide](../evaluations/evaluate.md#cli-reference)                 |
+| `trackers download`             | Download MOT benchmark datasets — MOT17 and SportsMOT.                                                    | [Download guide](../evaluations/download.md#cli-reference)                 |
+| `trackers tune`                 | Search tracker hyperparameters with Optuna.                                                               | [Tune guide](tune.md#cli-reference)                                        |
+| `trackers inspect sam`          | Run SAM mask generation on a single image and save a visualization.                                       | [Below](#inspect-subcommands)                                              |
+| `trackers inspect cutie`        | Seed masks with SAM on the first frame, then propagate them with Cutie across a frame range.              | [Below](#inspect-subcommands)                                              |
+| `trackers inspect mask-manager` | Run the real `MaskManager` orchestration — initialize, propagate, add, remove — in `manual` or `gt` mode. | [Below](#inspect-subcommands)                                              |
+| `trackers inspect mcbyte`       | Compare locked-IoU vs. mask-conditioned McByte on one sequence.                                           | [Below](#inspect-subcommands)                                              |
+| `trackers benchmark mcbyte`     | Run McByte over complete benchmark test sets and write MOTChallenge-format results.                       | [Benchmark Runner guide](../evaluations/benchmark-runner.md#cli-reference) |
 
 For a narrative walkthrough of `track`, `eval`, `download`, or `tune`, see their own guides linked above. For `inspect`, see the [Inspect the Mask Pipeline guide](inspect.md) for worked examples — the flag tables below cover the full surface of each subcommand.
 
@@ -119,322 +69,77 @@ Each tab lists all arguments accepted by that `trackers inspect` subcommand.
 
     `trackers inspect sam`
 
-    <table>
-      <colgroup>
-        <col style="width: 40%">
-        <col style="width: 40%">
-        <col style="width: 20%">
-      </colgroup>
-      <thead>
-        <tr>
-          <th>Argument</th>
-          <th>Description</th>
-          <th>Default</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td><code>--image_path</code></td>
-          <td>Path to the input image.</td>
-          <td>—</td>
-        </tr>
-        <tr>
-          <td><code>--box</code></td>
-          <td>Bounding boxes in <code>xyxy</code> format, given as one list: <code>--box='[[x1,y1,x2,y2]]'</code>. Append with <code>--box+=...</code>.</td>
-          <td>—</td>
-        </tr>
-        <tr>
-          <td><code>--output_path</code></td>
-          <td>Path to save the visualization.</td>
-          <td><code>outputs/inspect/sam/sam_masks.jpg</code></td>
-        </tr>
-        <tr>
-          <td><code>--device</code></td>
-          <td>Device used by SAM, e.g. <code>cpu</code> or <code>cuda</code>. <code>auto</code> resolves to CUDA when available, otherwise CPU.</td>
-          <td><code>auto</code></td>
-        </tr>
-        <tr>
-          <td><code>--model_type</code></td>
-          <td>SAM model type.</td>
-          <td><code>vit_b</code></td>
-        </tr>
-      </tbody>
-    </table>
+    | Argument        | Description                                                                       | Values                                    |
+    | --------------- | --------------------------------------------------------------------------------- | ----------------------------------------- |
+    | `--image_path`  | **Required.** Input image.                                                        | path                                      |
+    | `--box`         | **Required.** Boxes to segment. Append with `--box+=...`.                         | list of `xyxy` boxes: `'[[x1,y1,x2,y2]]'` |
+    | `--output_path` | Where to save the visualization. If omitted, `outputs/inspect/sam/sam_masks.jpg`. | path                                      |
+    | `--device`      | Device for SAM. `auto` uses CUDA when available, otherwise the CPU.               | `auto`, `cpu`, `cuda`                     |
+    | `--model_type`  | SAM model type. Only `vit_b` has a built-in checkpoint.                           | `vit_b`                                   |
 
 === "cutie"
 
     `trackers inspect cutie`
 
-    <table>
-      <colgroup>
-        <col style="width: 40%">
-        <col style="width: 40%">
-        <col style="width: 20%">
-      </colgroup>
-      <thead>
-        <tr>
-          <th>Argument</th>
-          <th>Description</th>
-          <th>Default</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td><code>--image_dir</code></td>
-          <td>Directory containing input frames.</td>
-          <td>—</td>
-        </tr>
-        <tr>
-          <td><code>--start_file</code></td>
-          <td>First frame filename, included in the selected frame range.</td>
-          <td>—</td>
-        </tr>
-        <tr>
-          <td><code>--end_file</code></td>
-          <td>Last frame filename, included in the selected frame range.</td>
-          <td>—</td>
-        </tr>
-        <tr>
-          <td><code>--box</code></td>
-          <td>Bounding boxes on the first selected frame, <code>xyxy</code>, as one list. Append with <code>--box+=...</code>.</td>
-          <td>—</td>
-        </tr>
-        <tr>
-          <td><code>--add_at</code></td>
-          <td>Masks to add via a box on a given frame, each <code>filename:x1,y1,x2,y2</code>. Applied on that frame then propagated to the next, matching McByte timing; each event is treated as a new object.</td>
-          <td>none</td>
-        </tr>
-        <tr>
-          <td><code>--remove_at</code></td>
-          <td>Masks to remove before propagating to the given frame, each <code>filename:manual_mask_id</code>.</td>
-          <td>none</td>
-        </tr>
-        <tr>
-          <td><code>--output_root</code></td>
-          <td>Root directory for timestamped outputs.</td>
-          <td><code>outputs/inspect/cutie</code></td>
-        </tr>
-        <tr>
-          <td><code>--device</code></td>
-          <td>Device used by SAM and Cutie, e.g. <code>cpu</code>/<code>cuda</code>. <code>auto</code> resolves to CUDA when available, otherwise CPU.</td>
-          <td><code>auto</code></td>
-        </tr>
-        <tr>
-          <td><code>--sam_model_type</code></td>
-          <td>SAM model type.</td>
-          <td><code>vit_b</code></td>
-        </tr>
-        <tr>
-          <td><code>--cutie_model_type</code></td>
-          <td>Cutie model type.</td>
-          <td><code>base-mega</code></td>
-        </tr>
-        <tr>
-          <td><code>--cutie_config_path</code></td>
-          <td>Optional path to Cutie's Hydra config directory.</td>
-          <td>none</td>
-        </tr>
-        <tr>
-          <td><code>--cutie_config_name</code></td>
-          <td>Cutie Hydra config name.</td>
-          <td><code>eval_config</code></td>
-        </tr>
-      </tbody>
-    </table>
+    | Argument              | Description                                                                                    | Values                                    |
+    | --------------------- | ---------------------------------------------------------------------------------------------- | ----------------------------------------- |
+    | `--image_dir`         | **Required.** Folder with the input frames.                                                    | path                                      |
+    | `--start_file`        | **Required.** First frame, included.                                                           | file name                                 |
+    | `--end_file`          | **Required.** Last frame, included.                                                            | file name                                 |
+    | `--box`               | **Required.** Boxes on the first selected frame. Append with `--box+=...`.                     | list of `xyxy` boxes: `'[[x1,y1,x2,y2]]'` |
+    | `--add_at`            | Add a new object from a box on the given frame. Its mask reaches the next frame, as in McByte. | list of `filename:x1,y1,x2,y2`            |
+    | `--remove_at`         | Remove a mask before the given frame is processed.                                             | list of `filename:manual_mask_id`         |
+    | `--output_root`       | Folder that gets one folder with a timestamp per run. If omitted, `outputs/inspect/cutie`.     | path                                      |
+    | `--device`            | Device for SAM and Cutie. `auto` uses CUDA when available, otherwise the CPU.                  | `auto`, `cpu`, `cuda`                     |
+    | `--sam_model_type`    | SAM model type. Only `vit_b` has a built-in checkpoint.                                        | `vit_b`                                   |
+    | `--cutie_model_type`  | Cutie model type. Only `base-mega` has a built-in checkpoint.                                  | `base-mega`                               |
+    | `--cutie_config_path` | Folder with the Cutie Hydra config. If omitted, the one from the installed Cutie package.      | path                                      |
+    | `--cutie_config_name` | Name of the Cutie Hydra config. If omitted, `eval_config`.                                     | text                                      |
 
 === "mask-manager"
 
     `trackers inspect mask-manager` — `--mode` selects `manual` or `gt`; passing an option that belongs to the other mode is an error.
 
-    <table>
-      <colgroup>
-        <col style="width: 40%">
-        <col style="width: 40%">
-        <col style="width: 20%">
-      </colgroup>
-      <thead>
-        <tr>
-          <th>Argument</th>
-          <th>Description</th>
-          <th>Default</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td><code>--image_dir</code></td>
-          <td>Directory holding the frame images.</td>
-          <td>—</td>
-        </tr>
-        <tr>
-          <td><code>--mode</code></td>
-          <td><code>manual</code> (boxes and lifecycle events from the CLI) or <code>gt</code> (replay from a MOT-format ground-truth file).</td>
-          <td>—</td>
-        </tr>
-        <tr>
-          <td><code>--start_file</code></td>
-          <td><em>Manual mode.</em> Filename of the first frame to process.</td>
-          <td>none</td>
-        </tr>
-        <tr>
-          <td><code>--end_file</code></td>
-          <td><em>Manual mode.</em> Filename of the last frame to process.</td>
-          <td>none</td>
-        </tr>
-        <tr>
-          <td><code>--box</code></td>
-          <td><em>Manual mode.</em> Initial tracklet boxes on the first selected frame, <code>xyxy</code>, as one list. Append with <code>--box+=...</code>.</td>
-          <td>none</td>
-        </tr>
-        <tr>
-          <td><code>--add_at</code></td>
-          <td><em>Manual mode.</em> New tracklets to add from given frame boxes, each <code>filename:x1,y1,x2,y2</code>.</td>
-          <td>none</td>
-        </tr>
-        <tr>
-          <td><code>--remove_at</code></td>
-          <td><em>Manual mode.</em> Tracklets to remove, each <code>filename:tracklet_id</code>. The named frame still shows the mask; it is gone from the next frame.</td>
-          <td>none</td>
-        </tr>
-        <tr>
-          <td><code>--gt_file</code></td>
-          <td><em>GT mode.</em> MOT-format ground-truth file to replay.</td>
-          <td>none</td>
-        </tr>
-        <tr>
-          <td><code>--start_frame</code></td>
-          <td><em>GT mode.</em> First frame number to replay.</td>
-          <td>none</td>
-        </tr>
-        <tr>
-          <td><code>--end_frame</code></td>
-          <td><em>GT mode.</em> Last frame number to replay.</td>
-          <td>none</td>
-        </tr>
-        <tr>
-          <td><code>--tracklet_id</code></td>
-          <td><em>GT mode.</em> Tracklet IDs to replay, e.g. <code>--tracklet_id='[3,7]'</code>. Omit, or pass <code>[all]</code>, to replay every tracklet.</td>
-          <td>all</td>
-        </tr>
-        <tr>
-          <td><code>--output_root</code></td>
-          <td>Directory holding run directories, grouped by mode (<code>&lt;output_root&gt;/&lt;mode&gt;/&lt;timestamp&gt;/</code>).</td>
-          <td><code>outputs/inspect/mask-manager</code></td>
-        </tr>
-        <tr>
-          <td><code>--device</code></td>
-          <td>Device used by SAM and Cutie, e.g. <code>cuda</code>/<code>cpu</code>. <code>auto</code> resolves to CUDA when available, otherwise CPU.</td>
-          <td><code>auto</code></td>
-        </tr>
-        <tr>
-          <td><code>--sam_model_type</code></td>
-          <td>SAM model type.</td>
-          <td><code>vit_b</code></td>
-        </tr>
-        <tr>
-          <td><code>--cutie_model_type</code></td>
-          <td>Cutie model type.</td>
-          <td><code>base-mega</code></td>
-        </tr>
-        <tr>
-          <td><code>--cutie_config_path</code></td>
-          <td>Directory holding the Cutie config. Omit to use the config shipped with the installed Cutie package.</td>
-          <td>none</td>
-        </tr>
-        <tr>
-          <td><code>--cutie_config_name</code></td>
-          <td>Name of the Cutie config to load.</td>
-          <td><code>eval_config</code></td>
-        </tr>
-        <tr>
-          <td><code>--mask_creation_bbox_overlap_threshold</code></td>
-          <td><em>GT mode.</em> Overlap threshold above which mask creation is delayed.</td>
-          <td><code>0.6</code></td>
-        </tr>
-      </tbody>
-    </table>
+    | Argument                                 | Description                                                                                                       | Values                                    |
+    | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+    | `--image_dir`                            | **Required.** Folder with the frames.                                                                             | path                                      |
+    | `--mode`                                 | **Required.** `manual` takes boxes and events from the command line, `gt` replays a ground-truth file.            | `manual`, `gt`                            |
+    | `--start_file`                           | *Manual mode.* First frame.                                                                                       | file name                                 |
+    | `--end_file`                             | *Manual mode.* Last frame.                                                                                        | file name                                 |
+    | `--box`                                  | *Manual mode.* Boxes on the first selected frame. Append with `--box+=...`.                                       | list of `xyxy` boxes: `'[[x1,y1,x2,y2]]'` |
+    | `--add_at`                               | *Manual mode.* Add a tracklet from a box on the given frame.                                                      | list of `filename:x1,y1,x2,y2`            |
+    | `--remove_at`                            | *Manual mode.* Remove a tracklet. The named frame still shows the mask; it is gone from the next frame.           | list of `filename:tracklet_id`            |
+    | `--gt_file`                              | *GT mode.* MOT ground-truth file to replay.                                                                       | path                                      |
+    | `--start_frame`                          | *GT mode.* First frame number.                                                                                    | int                                       |
+    | `--end_frame`                            | *GT mode.* Last frame number.                                                                                     | int                                       |
+    | `--tracklet_id`                          | *GT mode.* Tracklets to replay. If omitted, all.                                                                  | list of int: `'[3,7]'`, or `[all]`        |
+    | `--mask_creation_bbox_overlap_threshold` | *GT mode.* A mask is created later while boxes overlap more than this. If omitted, `0.6`.                         | float, `0` to `1`                         |
+    | `--output_root`                          | Folder for the results, saved in `<output_root>/<mode>/<timestamp>/`. If omitted, `outputs/inspect/mask-manager`. | path                                      |
+    | `--device`                               | Device for SAM and Cutie. `auto` uses CUDA when available, otherwise the CPU.                                     | `auto`, `cpu`, `cuda`                     |
+    | `--sam_model_type`                       | SAM model type. Only `vit_b` has a built-in checkpoint.                                                           | `vit_b`                                   |
+    | `--cutie_model_type`                     | Cutie model type. Only `base-mega` has a built-in checkpoint.                                                     | `base-mega`                               |
+    | `--cutie_config_path`                    | Folder with the Cutie Hydra config. If omitted, the one from the installed Cutie package.                         | path                                      |
+    | `--cutie_config_name`                    | Name of the Cutie Hydra config. If omitted, `eval_config`.                                                        | text                                      |
 
 === "mcbyte"
 
     `trackers inspect mcbyte` — options are grouped into nested dataclasses: `--sequence.*`, `--cmc.*`, `--mask.*`.
 
-    <table>
-      <colgroup>
-        <col style="width: 40%">
-        <col style="width: 40%">
-        <col style="width: 20%">
-      </colgroup>
-      <thead>
-        <tr>
-          <th>Argument</th>
-          <th>Description</th>
-          <th>Default</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td><code>--sequence.image_dir</code></td>
-          <td>Directory containing sequence frames.</td>
-          <td>—</td>
-        </tr>
-        <tr>
-          <td><code>--sequence.det_file</code></td>
-          <td>Path to the detection file.</td>
-          <td>—</td>
-        </tr>
-        <tr>
-          <td><code>--sequence.start_frame</code></td>
-          <td>First frame number to process, inclusive.</td>
-          <td>—</td>
-        </tr>
-        <tr>
-          <td><code>--sequence.end_frame</code></td>
-          <td>Last frame number to process, inclusive.</td>
-          <td>—</td>
-        </tr>
-        <tr>
-          <td><code>--sequence.det_format</code></td>
-          <td>Detection-file column format: <code>mot_tlwh</code> (<code>frame,id,left,top,width,height,confidence,...</code>) or <code>xyxy</code> (<code>frame,x1,y1,x2,y2,confidence</code>).</td>
-          <td><code>mot_tlwh</code></td>
-        </tr>
-        <tr>
-          <td><code>--sequence.frame_rate</code></td>
-          <td>Sequence frame rate used to scale the lost-track buffer.</td>
-          <td><code>30.0</code></td>
-        </tr>
-        <tr>
-          <td><code>--cmc.enable</code></td>
-          <td>Enable camera motion compensation in both runs.</td>
-          <td><code>false</code></td>
-        </tr>
-        <tr>
-          <td><code>--cmc.method</code></td>
-          <td>Camera-motion compensation method. Options: <code>orb</code>, <code>sift</code>, <code>sparseOptFlow</code>, <code>ecc</code>.</td>
-          <td><code>sparseOptFlow</code></td>
-        </tr>
-        <tr>
-          <td><code>--cmc.downscale</code></td>
-          <td>Image downscale factor used by CMC.</td>
-          <td><code>6</code></td>
-        </tr>
-        <tr>
-          <td><code>--mask.device</code></td>
-          <td>Device used by SAM and Cutie in the mask-conditioned run. <code>auto</code> resolves to CUDA when available, otherwise CPU.</td>
-          <td><code>auto</code></td>
-        </tr>
-        <tr>
-          <td><code>--mask.enable_isolated_matching</code></td>
-          <td>Allow mask evidence to rescue isolated positive-IoU pairs below the normal association threshold.</td>
-          <td><code>false</code></td>
-        </tr>
-        <tr>
-          <td><code>--modes</code></td>
-          <td>Tracker configurations to run: <code>--modes=[locked_iou]</code>.</td>
-          <td>both <code>locked_iou</code> and <code>mask_conditioned</code></td>
-        </tr>
-        <tr>
-          <td><code>--output_dir</code></td>
-          <td>Directory holding one timestamped run directory per invocation; both comparison runs write inside it.</td>
-          <td><code>outputs/inspect/mcbyte</code></td>
-        </tr>
-      </tbody>
-    </table>
+    | Argument                          | Description                                                                                                          | Values                                   |
+    | --------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+    | `--sequence.image_dir`            | **Required.** Folder with the frames.                                                                                | path                                     |
+    | `--sequence.det_file`             | **Required.** Detection file.                                                                                        | path                                     |
+    | `--sequence.start_frame`          | **Required.** First frame number, included.                                                                          | int                                      |
+    | `--sequence.end_frame`            | **Required.** Last frame number, included.                                                                           | int                                      |
+    | `--sequence.det_format`           | Columns of the detection file. If omitted, `mot_tlwh`. See the notes below.                                          | `mot_tlwh`, `xyxy`                       |
+    | `--sequence.frame_rate`           | Frame rate used to scale the lost-track buffer. If omitted, `30`.                                                    | float, above `0`                         |
+    | `--modes`                         | Configurations to run: `--modes=[locked_iou]`. If omitted, both.                                                     | list of `locked_iou`, `mask_conditioned` |
+    | `--cmc.enable`                    | Compensate for camera motion in both runs. Off by default.                                                           | flag                                     |
+    | `--cmc.method`                    | Method for camera motion compensation. If omitted, `sparseOptFlow`.                                                  | `orb`, `sift`, `sparseOptFlow`, `ecc`    |
+    | `--cmc.downscale`                 | Shrink frames by this factor for camera motion compensation. If omitted, `6`.                                        | int, `1` or more                         |
+    | `--mask.device`                   | Device for SAM and Cutie in the run with masks. `auto` uses CUDA when available, otherwise the CPU.                  | `auto`, `cpu`, `cuda`                    |
+    | `--mask.enable_isolated_matching` | Let masks match isolated pairs whose IoU is above zero but below the normal threshold. Off by default.               | flag                                     |
+    | `--output_dir`                    | Folder that gets one folder with a timestamp per run, for both configurations. If omitted, `outputs/inspect/mcbyte`. | path                                     |
+
+    - `mot_tlwh` columns: `frame,id,left,top,width,height,confidence,...`
+    - `xyxy` columns: `frame,x1,y1,x2,y2,confidence`
