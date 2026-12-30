@@ -416,6 +416,18 @@ class TestSearchSpaceValidation:
                 r"must have low < high",
             ),
             (
+                {"x": {"type": "randint", "range": [0, 1.5]}},  # Optuna would cut the bound to 1
+                r"whole-number bounds",
+            ),
+            (
+                {"x": {"type": "randint", "range": [0, float("inf")]}},  # no whole number
+                r"whole-number bounds",
+            ),
+            (
+                {"x": {"type": "randint", "range": ["1", "3"]}},  # text instead of numbers
+                r"whole-number bounds",
+            ),
+            (
                 {"x": {"type": "choice"}},  # missing "options"
                 r"missing required key 'options'",
             ),

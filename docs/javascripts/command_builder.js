@@ -25,7 +25,7 @@
 })();
 
 function createTrackCommandBuilder(root, framework, data) {
-  const { flags, fields, trackers } = data;
+  const { flags, fields, limits, trackers } = data;
   const defaultSource = "source.mp4";
 
   const numericFields = {
@@ -88,16 +88,29 @@ function createTrackCommandBuilder(root, framework, data) {
     return !name.startsWith("cmc_") || state.enable_cmc;
   }
 
-  function isValidNumber(value, { min, max, decimals }) {
-    const number = Number(value);
+  // The limits of a number field, which a tracker can narrow.
+  function getNumberConfig(state, name) {
+    return { ...numericFields[name], ...limits[state.tracker]?.[name] };
+  }
+
+  function isValidNumber(state, name) {
+    const { min, max, decimals } = getNumberConfig(state, name);
+    const number = Number(state[name]);
     return number >= min && number <= max && (decimals > 0 || Number.isInteger(number));
+  }
+
+  // The CLI rejects "3.0" for a whole number, so a valid number is written in
+  // its shortest form. Any other text stays as it was typed.
+  function toNumberText(state, name) {
+    return isValidNumber(state, name) ? String(Number(state[name])) : state[name];
   }
 
   // Quote text the shell would split or expand. Double quotes also work in
   // Windows shells; single quotes are for text that double quotes would change.
-  // A leading "~/" stays outside so that it still means the home directory.
+  // A leading "~/" stays outside so that it still means the home directory. Any
+  // other "~", and in zsh a leading "=", would expand to something else.
   function shellQuote(text) {
-    if (/^[\w@%+=:,./~-]+$/.test(text)) return text;
+    if (/^(~$|~\/|(?!=))[\w@%+=:,./-]*$/.test(text)) return text;
     const home = text.startsWith("~/") ? "~/" : "";
     const rest = text.slice(home.length);
     if (!/[$`"!]|\\(\\|$)/.test(rest)) return `${home}"${rest}"`;
@@ -113,19 +126,24 @@ function createTrackCommandBuilder(root, framework, data) {
     return `[${items.join(",")}]`;
   }
 
+  function getSource(state) {
+    return state.source.trim() || defaultSource;
+  }
+
   // Generate command from state
   function generateCommand(state) {
     const parts = ["trackers track"];
-    const addValue = (flag, text) => parts.push(`${flag} ${shellQuote(text)}`);
+    // After a space, the CLI would read a value that starts with "-" as a flag.
+    const addValue = (flag, text) => parts.push(`${flag}${text.startsWith("-") ? "=" : " "}${shellQuote(text)}`);
 
-    addValue(flags.source, state.source.trim() || defaultSource);
+    addValue(flags.source, getSource(state));
 
     const prefix = state.modelType === "segmentation" ? "rfdetr-seg-" : "rfdetr-";
     addValue(flags.model, `${prefix}${state.modelSize}`);
 
     if (state.showModelOptions) {
       if (state.confidence !== "" && Number(state.confidence) !== data.detection.confidence) {
-        addValue(flags.confidence, state.confidence);
+        addValue(flags.confidence, toNumberText(state, "confidence"));
       }
       if (state.device !== data.detection.device) {
         addValue(flags.device, state.device);
@@ -140,7 +158,8 @@ function createTrackCommandBuilder(root, framework, data) {
     if (state.showTrackerOptions) {
       Object.keys(fields).forEach((name) => {
         if (isOffered(state, name) && state[name] !== "" && !isTrackerDefault(state, name)) {
-          addValue(`--tracker.${name}`, String(state[name]));
+          const text = fields[name].type === "number" ? toNumberText(state, name) : String(state[name]);
+          addValue(`--tracker.${name}`, text);
         }
       });
       if (isOffered(state, "reid_model")) {
@@ -169,10 +188,9 @@ function createTrackCommandBuilder(root, framework, data) {
   function getValidationErrors(state) {
     const errors = [];
     const checkNumber = (name) => {
-      const config = numericFields[name];
-      if (state[name] !== "" && !isValidNumber(state[name], config)) {
-        const kind = config.decimals > 0 ? "number" : "whole number";
-        errors.push(`${name} must be a ${kind} from ${config.min} to ${config.max}`);
+      if (state[name] !== "" && !isValidNumber(state, name)) {
+        const { min, max, decimals } = getNumberConfig(state, name);
+        errors.push(`${name} must be a ${decimals > 0 ? "number" : "whole number"} from ${min} to ${max}`);
       }
     };
 
@@ -182,7 +200,12 @@ function createTrackCommandBuilder(root, framework, data) {
         .filter((name) => fields[name].type === "number" && isOffered(state, name))
         .forEach(checkNumber);
     }
-    if (!state.display && !state.video.trim() && !state.mot_results.trim()) {
+    const video = state.video.trim();
+    const motResults = state.mot_results.trim();
+    if (video === getSource(state)) errors.push("output.video must differ from the source");
+    if (motResults === getSource(state)) errors.push("output.mot_results must differ from the source");
+    if (video && video === motResults) errors.push("output.video and output.mot_results must be different files");
+    if (!state.display && !video && !motResults) {
       errors.push("This command saves and shows nothing. Set an output path or turn on display");
     }
 
@@ -201,6 +224,8 @@ function createTrackCommandBuilder(root, framework, data) {
       const value = editedFields.has(name) ? state[name] : toFieldValue(name, defaultValue);
       if (fields[name].type === "number") {
         builder.setNumericField(name, value, defaultValue);
+        const { min, max } = getNumberConfig(state, name);
+        Object.assign(builder.getNumericInputForKey(name).dataset, { min, max });
       } else if (fields[name].type === "switch") {
         builder.setCheckboxField(name, value, { refresh: false });
       } else {
@@ -221,8 +246,9 @@ function createTrackCommandBuilder(root, framework, data) {
       return value.replace(/[^\w,\s]/g, "");
     },
   };
+  // Removing other characters would turn "-1" into 1, so the check reports them.
   Object.keys(numericFields).forEach((name) => {
-    inputSanitizers[name] = (value) => value.replace(/[^\d.]/g, "");
+    inputSanitizers[name] = (value) => value.trim();
   });
 
   return new framework.TerminalCommandBuilder({
@@ -290,7 +316,7 @@ function createTrackCommandBuilder(root, framework, data) {
         const rowClass = "cb-row--wide-label";
         if (type === "switch") return createCheckbox(name, name, state[name]);
         if (type === "choice") return createSelectorRow(name, choices, name, state[name], rowClass);
-        return createNumericInputRow(name, name, state[name], numberConfig[name], rowClass);
+        return createNumericInputRow(name, name, state[name], getNumberConfig(state, name), rowClass);
       }
 
       // MODEL Section

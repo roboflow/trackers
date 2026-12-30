@@ -131,6 +131,8 @@ class OCSORTTracker(BaseTracker):
     """
 
     tracker_id = "ocsort"
+    # A lost track stores its state, and restores it to replay the missed frames.
+    _estimator_members = (*BaseTracker._estimator_members, "bbox_to_measurement", "get_state", "set_state")
 
     search_space: ClassVar[dict[str, dict]] = {
         "lost_track_buffer": {"type": "randint", "range": [10, 61]},

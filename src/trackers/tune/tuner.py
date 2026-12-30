@@ -162,7 +162,8 @@ class Tuner:
             Defaults to ``0.5``.
         seqmap: Optional path to a sequence map file. The listed sequences and
             their ground-truth paths are resolved at initialization and used for every trial.
-            Entries must be plain names, not paths.
+            An entry can include a folder, such as ``train/seq1``, but cannot be an absolute
+            path, name a drive or contain ``..``.
         search_space: Entries that replace or add to the tracker's
             ``search_space`` for this run, validated the same way. Use it to fit
             a range to your data, e.g.
@@ -588,24 +589,30 @@ def _assemble_constructor_params(tracker_class: type[BaseTracker], params: dict[
     return assembled
 
 
-def _reject_seqmap_paths(names: list[str], seqmap_path: str | Path) -> None:
-    """Accept only plain names from a sequence map, because the tuner writes a prediction file for each name.
+def _reject_escaping_sequence_names(names: list[str], seqmap_path: str | Path) -> None:
+    """Reject sequence map names that can lead out of a folder, because the tuner writes a prediction file for each.
 
-    Windows separators and drive letters are rejected on every platform, so one map works the same everywhere.
+    Windows rules apply on every platform, so a map is accepted or rejected the same way everywhere.
 
     Args:
         names: Sequence names read from the map.
         seqmap_path: Sequence map file, named in the error.
 
     Raises:
-        ValueError: If a name is absolute, contains a path separator, or is `.` or `..`.
+        ValueError: If a name is absolute, has a drive or a part of only dots and spaces, or names no file, as `.` does.
     """
     for name in names:
-        # Windows rules split at both slashes and after a drive letter, so only a plain name is its own last part.
-        if name == ".." or PureWindowsPath(name).name != name:
+        # Windows rules split at both slashes. A drive is checked in every part, because joining one resets the path.
+        # Windows also ignores spaces and dots at the end of a part, so `.. ` can lead to the parent folder like `..`.
+        path = PureWindowsPath(name)
+        if (
+            not path.parts
+            or path.root
+            or any(not part.rstrip(" .") or PureWindowsPath(part).drive for part in path.parts)
+        ):
             raise ValueError(
-                f"Sequence map {seqmap_path} lists {name!r}, which is a path. Use plain sequence names, without "
-                "folders, drive letters or '..'."
+                f"Sequence map {seqmap_path} lists {name!r}, which can lead out of the data folders. Use sequence "
+                "names relative to them, without a leading slash, drive letters or '..'."
             )
 
 
@@ -628,13 +635,13 @@ def _discover_sequences(
         Sorted list of sequence names.
 
     Raises:
-        ValueError: If a ``seqmap`` entry is a path instead of a plain name.
+        ValueError: If a ``seqmap`` entry is absolute, has a drive or contains ``..``.
     """
     detections_dir = Path(detections_dir)
     if seqmap is not None:
         lines = (line.strip() for line in _read_seqmap_text(Path(seqmap)).splitlines())
         names = [line for line in lines if line and not line.startswith("#") and line.lower() != "name"]
-        _reject_seqmap_paths(names, seqmap)
+        _reject_escaping_sequence_names(names, seqmap)
         return names
     return sorted(p.stem for p in detections_dir.glob("*.txt") if not p.name.startswith("."))
 

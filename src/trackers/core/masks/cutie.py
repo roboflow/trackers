@@ -582,10 +582,43 @@ class CutieMaskPropagator(MaskPropagator):
             self._cached_feature_ti = None
             self._cached_feature_frame = None
 
+    def _delete_objects(self, object_ids: list[int]) -> None:
+        """Delete objects from Cutie, including groups that never got temporary memory.
+
+        Cutie keeps objects that were added together in one group. The first memory of a group is permanent and has no
+        selection and usage entries, but deleting the whole group removes these entries without a check and raises
+        ``KeyError``. Empty entries are added here for the groups that are about to be deleted.
+        """
+        work_memory = self.processor.memory.work_mem
+        entries = []
+        if work_memory.save_selection:
+            entries.append(work_memory.e)
+        if work_memory.save_usage:
+            entries.extend([work_memory.use_cnt, work_memory.life_cnt])
+        for group_id, members in work_memory.buckets.items():
+            if set(members) <= set(object_ids):
+                for entry in entries:
+                    entry.setdefault(group_id, None)
+
+        self.processor.delete_objects(object_ids)
+
+    def _clear_processor(self) -> None:
+        """Remove everything that Cutie keeps from earlier frames.
+
+        ``clear_memory`` alone keeps the object list, and the masks of the next segment must match that list one to one.
+        It also restarts the time index, so image features left behind by an interrupted step would be read again for
+        another frame with the same index. ``add_masks`` stores features one index ahead of ``curr_ti``.
+        """
+        feature_count = self.processor.curr_ti + 2
+        self.processor.clear_memory()
+        self.processor.delete_objects([obj.id for obj in self.processor.object_manager.tmp_id_to_obj.values()])
+        self._drop_cached_features()
+        for index in range(feature_count):
+            self.processor.image_feature_store.delete(index)
+
     def reset(self) -> None:
         """Reset Cutie temporal memory and object mappings."""
-        self.processor.clear_memory()
-        self._drop_cached_features()
+        self._clear_processor()
         self._tracklet_object_dict = {}
         self._object_ids = []
         self._last_object_id = 0
@@ -628,20 +661,16 @@ class CutieMaskPropagator(MaskPropagator):
             )
 
         # Start from a clean slate. Cutie's InferenceCore retains temporal and
-        # sensory memory across step() calls, and only reset() clears it. A
+        # sensory memory and its objects across step() calls. A
         # mid-sequence re-initialization — MaskManager flips ``_initialized``
         # back to False after a failed propagate(), or every tracked object is
         # removed and new ones later enter — would otherwise step Cutie with a
         # fresh set of object IDs against the previous segment's residual
         # memory, silently contaminating the new masks and colliding on reused
         # low object IDs. Clearing here makes initialize() correct regardless of
-        # caller ordering.
-        self.processor.clear_memory()
-        # clear_memory restarts curr_ti at -1; drop any feature entry held from a
-        # previous segment so the reused time index cannot collide (see
-        # _drop_cached_features). initialize() does not itself keep features —
+        # caller ordering. initialize() does not itself keep image features —
         # the frame it encodes is not the one add_masks runs on next.
-        self._drop_cached_features()
+        self._clear_processor()
 
         self._tracklet_object_dict = _build_tracklet_object_dict(mask_output.tracklet_mask_dict)
 
@@ -938,7 +967,7 @@ class CutieMaskPropagator(MaskPropagator):
         if len(object_ids_to_remove) == 0:
             return
 
-        self.processor.delete_objects(object_ids_to_remove)
+        self._delete_objects(object_ids_to_remove)
 
         for tracklet_id in tracklet_ids:
             self._tracklet_object_dict.pop(tracklet_id, None)

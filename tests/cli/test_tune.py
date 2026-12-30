@@ -106,16 +106,32 @@ class TestTune:
 class TestTuneClassConfig:
     """``trackers tune --class_config`` accepts the same values as ``trackers eval`` and scores the trials with them."""
 
-    @pytest.mark.parametrize("value", ["mot20", '{"distractor_classes": [6]}'], ids=["preset", "inline-json"])
+    @pytest.mark.parametrize(
+        ("value", "other_class"),
+        [
+            pytest.param("mot20", 6, id="preset"),
+            pytest.param('{"distractor_classes": [6]}', 6, id="inline-json"),
+            pytest.param('{"distractor_classes": [0]}', 0, id="inline-json-class-below-one"),
+        ],
+    )
     def test_option_reaches_the_score(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], value: str
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+        value: str,
+        other_class: int,
     ) -> None:
-        """A tracked class 6 object, a false positive by default, does not lower MOTA when class 6 is a distractor."""
+        """A tracked object of another class does not lower MOTA when the option names that class as a distractor.
+
+        Class 0 also passes the check before the trials only when that check uses the option.
+        """
         pytest.importorskip("optuna")
         for directory in ("gt", "det"):
             (tmp_path / directory).mkdir()
         (tmp_path / "gt" / "seq1.txt").write_text(
-            "1,1,10,20,100,80,1,1\n1,2,500,500,100,80,1,6\n2,1,10,20,100,80,1,1\n2,2,500,500,100,80,1,6\n"
+            f"1,1,10,20,100,80,1,1\n1,2,500,500,100,80,1,{other_class}\n"
+            f"2,1,10,20,100,80,1,1\n2,2,500,500,100,80,1,{other_class}\n"
         )
         (tmp_path / "det" / "seq1.txt").write_text(
             "1,-1,10,20,100,80,0.9\n1,-1,500,500,100,80,0.9\n2,-1,10,20,100,80,0.9\n2,-1,500,500,100,80,0.9\n"
