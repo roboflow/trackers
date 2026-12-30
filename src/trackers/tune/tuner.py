@@ -11,9 +11,11 @@ from __future__ import annotations
 import hashlib
 import inspect
 import tempfile
+import warnings
 from dataclasses import is_dataclass, replace
 from functools import partial
-from pathlib import Path
+from numbers import Real
+from pathlib import Path, PureWindowsPath
 from typing import TYPE_CHECKING, Any, get_args, get_type_hints
 
 import numpy as np
@@ -29,7 +31,7 @@ from trackers.eval.evaluate import (
     _validate_metrics,
     _warn_if_mot20_sequences_use_mot17_config,
 )
-from trackers.eval.mot_classes import MOTClassConfig, resolve_mot_class_config
+from trackers.eval.mot_classes import MOTClassConfig, MOTClassPreset, resolve_mot_class_config
 from trackers.eval.results import BenchmarkResult
 from trackers.io.frames import load_mot_frame_image
 from trackers.io.mot import (
@@ -114,6 +116,10 @@ class Tuner:
     ``cache_embeddings=True``, each detection is then embedded once for the
     whole study rather than once per trial.
 
+    Every sequence is tuned at the tracker's default ``frame_rate`` of 30 FPS.
+    The frame rate in ``seqinfo.ini`` is not read. For footage at another rate,
+    pass it as ``fixed_params={"frame_rate": 25.0}``; one study uses one rate.
+
     Args:
         tracker_id: Registered tracker identifier (e.g. ``"bytetrack"``).
         gt_dir: Directory of ground-truth MOT files, as ``{seq}.txt`` or ``{seq}/gt/gt.txt``.
@@ -136,7 +142,8 @@ class Tuner:
         enqueue_defaults: When ``True`` (default), the first trial evaluates a
             baseline parameter set before Optuna samples further combinations.
             For each ``search_space`` key, the baseline uses the tracker's
-            ``__init__`` default. Counts toward ``n_trials``.
+            ``__init__`` default. A default outside the requested range is
+            sampled instead, with a warning. Counts toward ``n_trials``.
         fixed_params: Tracker ``__init__`` kwargs held constant for every trial
             (including the baseline). Overrides ``search_space`` for the same
             key. Use for options you do not want tuned, e.g.
@@ -155,6 +162,8 @@ class Tuner:
             Defaults to ``0.5``.
         seqmap: Optional path to a sequence map file. The listed sequences and
             their ground-truth paths are resolved at initialization and used for every trial.
+            An entry can include a folder, such as ``train/seq1``, but cannot be an absolute
+            path, name a drive or contain ``..``.
         search_space: Entries that replace or add to the tracker's
             ``search_space`` for this run, validated the same way. Use it to fit
             a range to your data, e.g.
@@ -171,6 +180,9 @@ class Tuner:
             These names are not sampled by Optuna, even if they appear in
             ``search_space``, and are included in the result. An explicit value in
             ``fixed_params`` takes priority.
+        class_config: MOT class preset (``"mot17"``, ``"mot20"``) or custom
+            ``MOTClassConfig`` that every trial is scored with. Defaults to
+            ``"mot17"``.
 
     Examples:
         Tune ByteTrack hyperparameters on a local dataset::
@@ -223,6 +235,7 @@ class Tuner:
         search_space: dict[str, dict] | None = None,
         cache_embeddings: bool = False,
         fixed_defaults: list[str] | None = None,
+        class_config: MOTClassPreset | MOTClassConfig = "mot17",
     ) -> None:
         try:
             import optuna as _optuna
@@ -247,6 +260,7 @@ class Tuner:
 
         self._tracker_id = tracker_id
         self._tracker_info = tracker_info
+        self._class_config = resolve_mot_class_config(class_config)
         self._fixed_params = {
             **_constructor_defaults(tracker_info.tracker_class, fixed_defaults or []),
             **(fixed_params or {}),
@@ -415,7 +429,7 @@ class Tuner:
             with ``fixed_params`` so the result can be passed directly to the
             tracker constructor.
         """
-        class_config = resolve_mot_class_config("mot17")
+        class_config = self._class_config
         _warn_if_mot20_sequences_use_mot17_config(self._sequences, class_config)
         for _, gt_path in self._ground_truth:
             _check_ground_truth_classes(load_mot_file(gt_path), class_config, gt_path)
@@ -424,13 +438,21 @@ class Tuner:
         if self._default_trial_params is not None:
             # Only enqueue tunable keys; fixed_params are applied in _build_tracker and
             # are not passed to trial.suggest_* (avoids Optuna "not used" warnings).
-            self.study.enqueue_trial(
-                {
-                    name: value
-                    for name, value in self._default_trial_params.items()
-                    if name in self._tunable_search_space
-                }
-            )
+            baseline = {
+                name: value for name, value in self._default_trial_params.items() if name in self._tunable_search_space
+            }
+            for name, spec in self._tunable_search_space.items():
+                if not _is_in_search_range(baseline[name], spec):
+                    warnings.warn(
+                        f"The default {baseline[name]} of {name!r} is outside its search space "
+                        f"{spec['options'] if spec['type'] == 'choice' else spec['range']}, so the first trial "
+                        "samples that parameter instead.",
+                        UserWarning,
+                        stacklevel=2,
+                    )
+                    # Optuna uses an enqueued value even outside the range, and samples a missing one.
+                    del baseline[name]
+            self.study.enqueue_trial(baseline)
         self.study.optimize(partial(self._objective, class_config=class_config), n_trials=self._n_trials)
         return _assemble_constructor_params(
             self._tracker_info.tracker_class, {**dict(self.study.best_params), **self._fixed_params}
@@ -522,6 +544,16 @@ def _default_trial_params(
     return params
 
 
+def _is_in_search_range(value: Any, spec: dict[str, Any]) -> bool:
+    """Check whether a trial could sample ``value`` from a validated ``search_space`` entry."""
+    if spec["type"] == "choice":
+        return value in spec["options"]
+    low, high = spec["range"]
+    if not isinstance(value, Real) or not low <= value <= high:
+        return False
+    return spec["type"] != "randint" or float(value).is_integer()
+
+
 def _nested_config_type(tracker_class: type[BaseTracker], group: str) -> type:
     """Resolve a constructor's dataclass option type."""
     annotation = get_type_hints(tracker_class.__init__)[group]
@@ -557,6 +589,28 @@ def _assemble_constructor_params(tracker_class: type[BaseTracker], params: dict[
     return assembled
 
 
+def _reject_escaping_sequence_names(names: list[str], seqmap_path: str | Path) -> None:
+    """Reject sequence map names that can lead out of a folder, because the tuner writes a prediction file for each.
+
+    Windows rules apply on every platform, so a map is accepted or rejected the same way everywhere.
+
+    Args:
+        names: Sequence names read from the map.
+        seqmap_path: Sequence map file, named in the error.
+
+    Raises:
+        ValueError: If a name is absolute, has a drive or `..` in any part, or names no file, as `.` does.
+    """
+    for name in names:
+        # Windows rules split at both slashes. A drive is checked in every part, because joining one resets the path.
+        path = PureWindowsPath(name)
+        if not path.parts or path.root or any(part == ".." or PureWindowsPath(part).drive for part in path.parts):
+            raise ValueError(
+                f"Sequence map {seqmap_path} lists {name!r}, which can lead out of the data folders. Use sequence "
+                "names relative to them, without a leading slash, drive letters or '..'."
+            )
+
+
 def _discover_sequences(
     detections_dir: str | Path,
     seqmap: str | Path | None,
@@ -574,11 +628,16 @@ def _discover_sequences(
 
     Returns:
         Sorted list of sequence names.
+
+    Raises:
+        ValueError: If a ``seqmap`` entry is absolute, has a drive or contains ``..``.
     """
     detections_dir = Path(detections_dir)
     if seqmap is not None:
         lines = (line.strip() for line in _read_seqmap_text(Path(seqmap)).splitlines())
-        return [line for line in lines if line and not line.startswith("#") and line.lower() != "name"]
+        names = [line for line in lines if line and not line.startswith("#") and line.lower() != "name"]
+        _reject_escaping_sequence_names(names, seqmap)
+        return names
     return sorted(p.stem for p in detections_dir.glob("*.txt") if not p.name.startswith("."))
 
 

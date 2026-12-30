@@ -8,7 +8,21 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
+
+
+def _is_same_file(first: Path, second: Path) -> bool:
+    """Return whether two paths lead to the same file, also through symbolic or hard links.
+
+    Neither path has to exist, so two outputs can be compared before they are written.
+    """
+    if os.path.normcase(os.path.realpath(first)) == os.path.normcase(os.path.realpath(second)):
+        return True
+    try:
+        return os.path.samefile(first, second)
+    except OSError:
+        return False
 
 
 def _resolve_video_output_path(path: Path) -> Path:

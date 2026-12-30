@@ -44,13 +44,20 @@ We pick three models that span a wide accuracy range on COCO, from a lightweight
 
 ## Download Data
 
-Download the MOT17 validation split (frames for detection, annotations for evaluation) — see the [download guide](../evaluations/download.md) for the full command and available options.
+Download the MOT17 validation split (frames for detection, annotations for evaluation) — see the [download guide](../evaluations/download.md) for the available options.
+
+```bash
+trackers download --name mot17 \
+    --split val \
+    --asset frames,annotations \
+    --output ./data
+```
 
 ---
 
 ## Run the Experiment
 
-Run ByteTrack with default parameters three times, changing only the detection model each time.
+Run ByteTrack with default parameters three times, changing only the detection model each time. This experiment covers ByteTrack only; other trackers may respond differently to detector quality.
 
 ### YOLO26 Nano
 

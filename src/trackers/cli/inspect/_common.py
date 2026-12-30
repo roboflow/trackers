@@ -33,13 +33,10 @@ import cv2
 import numpy as np
 
 from trackers.core.masks.base import MaskOutput, TrackletSnapshot
-from trackers.io._image import _read_image, _write_image
+from trackers.io._image import IMAGE_EXTENSIONS, _read_image, _write_image
 
 if TYPE_CHECKING:
     import torch
-
-# Frame file suffixes recognised when listing an image directory.
-IMAGE_EXTENSIONS = frozenset({".jpg", ".jpeg", ".png", ".bmp", ".webp"})
 
 # Base output directory, resolved against the current working directory.
 # Every component defaults to ``INSPECT_OUTPUT_ROOT / <component>``. The path is

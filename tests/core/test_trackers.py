@@ -1817,3 +1817,33 @@ class TestEmptyResultKeepsInputFields:
         kept = [] if tracker_id in _DISCARDS_LOW_CONFIDENCE else ["person"] * len(confidence)
         _assert_keeps_fields(result, kept)
         assert all(result.tracker_id == -1)
+
+
+@pytest.fixture(params=[pytest.param((False, 0), id="active"), pytest.param((True, -1), id="missed")])
+def low_confidence_track_history(tracker_id: str, request: pytest.FixtureRequest) -> tuple[BaseTracker, float, int]:
+    """Provide an active or missed track, its last timestamp, and the expected match ID."""
+    missed, expected_id = request.param
+    tracker = _warmed_up_tracker(tracker_id)
+    timestamp = _WARMUP_TIMESTAMPS[-1]
+    if missed:
+        timestamp = _NEXT_TIMESTAMP
+        tracker.update(sv.Detections.empty(), timestamp=timestamp)
+    return tracker, timestamp, expected_id
+
+
+@pytest.mark.parametrize("tracker_id", ["botsort", "cbiou", "mcbyte"])
+class TestLowConfidenceAssociationTiming:
+    """Check that low-confidence detections match only active tracks."""
+
+    def test_duplicate_timestamp(self, low_confidence_track_history: tuple[BaseTracker, float, int]) -> None:
+        """Only an active track matches at a repeated timestamp, and prediction is skipped with a warning."""
+        tracker, timestamp, expected_id = low_confidence_track_history
+        with pytest.warns(UserWarning, match="duplicate timestamp"):
+            result = tracker.update(_detections_with_fields([0.4]), timestamp=timestamp)
+        np.testing.assert_array_equal(result.tracker_id, [expected_id])
+
+    def test_advancing_timestamp(self, low_confidence_track_history: tuple[BaseTracker, float, int]) -> None:
+        """Only an active track matches after time advances and prediction runs."""
+        tracker, timestamp, expected_id = low_confidence_track_history
+        result = tracker.update(_detections_with_fields([0.4]), timestamp=timestamp + 0.04)
+        np.testing.assert_array_equal(result.tracker_id, [expected_id])

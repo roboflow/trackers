@@ -14,12 +14,11 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from trackers.io._image import _read_image
+from trackers.io._image import IMAGE_EXTENSIONS, _read_image
 from trackers.io.paths import _resolve_video_output_path
 
 logger = logging.getLogger("trackers.io.video")
 
-IMAGE_EXTENSIONS = frozenset({".jpg", ".jpeg", ".png", ".bmp", ".tiff", ".tif"})
 _DEFAULT_OUTPUT_FPS = 30.0
 
 
@@ -30,8 +29,8 @@ def frames_from_source(
 
     Args:
         source: Video file path, RTSP/HTTP stream URL, webcam index, or path to a
-            directory containing images (`.jpg`, `.jpeg`, `.png`, `.bmp`, `.tif`,
-            `.tiff`). Directory entries are ordered naturally, so unpadded numeric
+            directory containing images (`.jpg`, `.jpeg`, `.png`, `.bmp`, `.webp`,
+            `.tif`, `.tiff`). Directory entries are ordered naturally, so unpadded numeric
             names such as `2.jpg` and `10.jpg` are read in numeric order.
 
     Returns:
@@ -46,19 +45,29 @@ def frames_from_source(
     if isinstance(source, (str, Path)) and Path(source).is_dir():
         yield from _iter_image_folder_frames(Path(source))
     else:
-        yield from _iter_capture_frames(source)
+        yield from _iter_capture_frames(_open_capture(source), source)
 
 
-def _iter_capture_frames(
-    src: str | int | Path,
-) -> Iterator[tuple[int, np.ndarray]]:
+def _open_capture(src: str | int | Path) -> cv2.VideoCapture:
+    """Open a video file, webcam, or network stream.
+
+    Raises:
+        ValueError: Source cannot be opened.
+    """
     # Convert numeric strings to int for webcam indices
     if isinstance(src, str) and src.isdigit():
         src = int(src)
     cap = cv2.VideoCapture(str(src) if isinstance(src, Path) else src)
     if not cap.isOpened():
         raise ValueError(f"Cannot open video/capture source: {src!r}")
+    return cap
 
+
+def _iter_capture_frames(
+    cap: cv2.VideoCapture,
+    src: str | int | Path,
+) -> Iterator[tuple[int, np.ndarray]]:
+    """Yield numbered frames from an open capture until a read fails, then release it."""
     frame_id = 0
     try:
         while True:
@@ -93,7 +102,7 @@ def _natural_sort_key(path: Path) -> tuple[str | int, ...]:
 def _iter_image_folder_frames(
     folder: Path,
     *,
-    extensions: frozenset[str] = IMAGE_EXTENSIONS,
+    extensions: tuple[str, ...] = IMAGE_EXTENSIONS,
 ) -> Iterator[tuple[int, np.ndarray]]:
     images = sorted(
         (p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in extensions),

@@ -264,6 +264,7 @@
       this.root.querySelectorAll(`.cb-selector[data-group="${group}"]`).forEach((button) => {
         const isActive = button.dataset.value === selectedValue;
         button.classList.toggle("cb-selector--active", isActive);
+        button.setAttribute("aria-pressed", String(isActive));
       });
     }
 
@@ -323,18 +324,22 @@
         this.updateNumericModifiedState(input);
       }
 
-      if (typeof this.onInputChange === "function") {
-        this.onInputChange({
-          key,
-          value: input.value,
-          input,
-          isCommit,
-          builder: this,
-          state: this.state,
-        });
-      }
+      this.notifyInputChange(input, isCommit);
 
       this.refresh();
+    }
+
+    notifyInputChange(input, isCommit) {
+      if (typeof this.onInputChange !== "function") return;
+
+      this.onInputChange({
+        key: input.dataset.key,
+        value: input.value,
+        input,
+        isCommit,
+        builder: this,
+        state: this.state,
+      });
     }
 
     sanitizeInputValue(key, value, input, isCommit) {
@@ -391,8 +396,18 @@
       return this.root.querySelector(`input[data-key="${key}"].cb-num-input`);
     }
 
+    setNumericField(key, value, defaultValue) {
+      const input = this.getNumericInputForKey(key);
+      if (!input) return;
+
+      this.state[key] = value;
+      input.value = value;
+      input.dataset.default = defaultValue;
+      this.updateNumericModifiedState(input);
+    }
+
     updateNumericModifiedState(input) {
-      const isModified = input.value !== input.dataset.default;
+      const isModified = Number(input.value) !== Number(input.dataset.default);
       input.classList.toggle("cb-modified", isModified);
     }
 
@@ -424,6 +439,7 @@
       this.state[key] = nextValue;
       input.value = nextValue;
       this.updateNumericModifiedState(input);
+      this.notifyInputChange(input, true);
 
       this.refresh();
     }
@@ -516,6 +532,8 @@
       button.type = "button";
       button.className = `cb-selector ${isSelected ? "cb-selector--active" : ""}`;
       button.textContent = `[ ${label} ]`;
+      button.setAttribute("aria-label", label);
+      button.setAttribute("aria-pressed", String(isSelected));
       button.dataset.value = value;
       button.dataset.group = group;
       return button;
@@ -533,6 +551,7 @@
       const marker = document.createElement("span");
       marker.className = "cb-check-marker";
       marker.textContent = checked ? "[x]" : "[ ]";
+      marker.setAttribute("aria-hidden", "true");
 
       const text = document.createElement("span");
       text.className = "cb-check-label";
@@ -555,9 +574,10 @@
       const row = document.createElement("div");
       row.className = `cb-row ${rowClass}`.trim();
 
-      const labelEl = document.createElement("span");
+      const labelEl = document.createElement("label");
       labelEl.className = "cb-label";
       labelEl.textContent = label;
+      labelEl.htmlFor = `cb-input-${key}`;
 
       const equals = document.createElement("span");
       equals.className = "cb-equals";
@@ -573,6 +593,7 @@
       const input = document.createElement("input");
       input.type = "text";
       input.className = "cb-text-input";
+      input.id = `cb-input-${key}`;
       input.placeholder = placeholder;
       input.value = value;
       input.dataset.key = key;
@@ -597,9 +618,10 @@
       const row = document.createElement("div");
       row.className = `cb-row ${rowClass}`.trim();
 
-      const labelEl = document.createElement("span");
+      const labelEl = document.createElement("label");
       labelEl.className = "cb-label";
       labelEl.textContent = label;
+      labelEl.htmlFor = `cb-input-${key}`;
 
       const equals = document.createElement("span");
       equals.className = "cb-equals";
@@ -612,6 +634,7 @@
       decButton.type = "button";
       decButton.className = "cb-num-btn";
       decButton.textContent = "[-]";
+      decButton.setAttribute("aria-label", `Decrease ${label}`);
       decButton.dataset.action = "decrement";
       decButton.dataset.key = key;
 
@@ -625,6 +648,8 @@
       const input = document.createElement("input");
       input.type = "text";
       input.className = "cb-num-input";
+      input.id = `cb-input-${key}`;
+      input.inputMode = "decimal";
       input.value = value;
       input.dataset.key = key;
       input.dataset.step = config.step;
@@ -643,6 +668,7 @@
       incButton.type = "button";
       incButton.className = "cb-num-btn";
       incButton.textContent = "[+]";
+      incButton.setAttribute("aria-label", `Increase ${label}`);
       incButton.dataset.action = "increment";
       incButton.dataset.key = key;
 
@@ -675,6 +701,8 @@
 
       const selectors = document.createElement("div");
       selectors.className = "cb-selectors";
+      selectors.setAttribute("role", "group");
+      selectors.setAttribute("aria-label", label);
 
       options.forEach((option) => {
         selectors.appendChild(

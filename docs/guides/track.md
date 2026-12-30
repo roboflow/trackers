@@ -1,6 +1,6 @@
 ---
 title: Track Objects in Video — Python API & CLI Guide
-description: Learn how to run multi-object tracking on video with Roboflow Trackers. Combine any detection model with SORT, ByteTrack, OC-SORT, or BoT-SORT to maintain consistent object IDs across frames.
+description: Learn how to run multi-object tracking on video with Roboflow Trackers. Combine any detection model with SORT, ByteTrack, OC-SORT, BoT-SORT, C-BIoU, or McByte to maintain consistent object IDs across frames.
 ---
 
 # Track Objects
@@ -81,7 +81,7 @@ Read frames from video files, webcams, RTSP streams, or image directories. Each 
 
 ## CLI Command Builder
 
-Generate a production-ready `trackers track` command in seconds. Use interactive controls to tune core settings without memorizing flags.
+Choose a model, a tracker and an output, then copy the `trackers track` command. The builder covers the most common options, and each tracker starts from its own default values. The built-in models need the [`detection` extra](install.md#detection), and ReID needs the [`reid` extra](install.md#reid-bot-sort-appearance). McByte runs here without its mask pipeline; see the [McByte page](../trackers/mcbyte.md) to turn it on. All arguments are in the [CLI reference](#cli-reference) below.
 
 <div id="command-builder-widget"></div>
 
@@ -372,22 +372,22 @@ Most `--tracker.*` flags default to `null` on the CLI — leaving a flag unset m
   <tbody>
     <tr>
       <td><code>--source</code></td>
-      <td>Input source. Accepts file paths (<code>.mp4</code>, <code>.avi</code>), device indices (<code>0</code>, <code>1</code>), stream URLs (<code>rtsp://</code>), or image directories.</td>
+      <td>Input source. Accepts file paths (<code>.mp4</code>, <code>.avi</code>), device indices (<code>0</code>, <code>1</code>), stream URLs (such as <code>rtsp://</code>, <code>rtmp://</code>, <code>udp://</code> or <code>http://</code>), or image directories. A source that cannot be opened prints <code>Error: ...</code> and exits with code 1. A webcam or network stream that stops sending frames is reported as lost: output written so far is kept, and the command exits with code 1. It does not reconnect. A video file at an <code>http://</code> or <code>https://</code> URL ends normally if it reports its length.</td>
       <td>—</td>
     </tr>
     <tr>
       <td><code>--output.video</code></td>
-      <td>Path for output video. If a directory is given, saves as <code>output.mp4</code> inside it.</td>
+      <td>Path for output video. If a directory is given, saves as <code>output.mp4</code> inside it. A run without <code>--output.video</code>, <code>--output.mot_results</code> or <code>--display</code> prints a warning, because its results are neither saved nor shown.</td>
       <td>none</td>
     </tr>
     <tr>
       <td><code>--output.overwrite</code></td>
-      <td>Allow overwriting existing output files. Without this flag, existing files cause an error.</td>
+      <td>Allow overwriting existing output files. Without this flag, an existing file prints <code>Error: ...</code> and the command exits with code 1.</td>
       <td><code>false</code></td>
     </tr>
     <tr>
       <td><code>--output.mot_results</code></td>
-      <td>Path to write MOT-format predictions.</td>
+      <td>Path to write MOT-format predictions. Only confirmed tracks (IDs starting at 0) are written. Boxes without an assigned ID are omitted.</td>
       <td>none</td>
     </tr>
     <tr>
@@ -397,8 +397,8 @@ Most `--tracker.*` flags default to `null` on the CLI — leaving a flag unset m
     </tr>
     <tr>
       <td><code>--detection.confidence</code></td>
-      <td>Minimum confidence threshold. Lower values increase recall but may add noise.</td>
-      <td><code>0.5</code></td>
+      <td>Minimum confidence threshold. Lower values increase recall but may add noise. Rows from <code>--detection.mot_file</code> are filtered only when you set this option.</td>
+      <td><code>0.5</code> for a model, all rows for a MOT file</td>
     </tr>
     <tr>
       <td><code>--detection.device</code></td>
@@ -417,12 +417,12 @@ Most `--tracker.*` flags default to `null` on the CLI — leaving a flag unset m
     </tr>
     <tr>
       <td><code>--filters.classes</code></td>
-      <td>List of class names or IDs to track. Example: <code>[person,car]</code>, <code>[0,2]</code>, or the mixed <code>[person,2]</code>.</td>
+      <td>List of class names or IDs to track. Example: <code>[person,car]</code>, <code>[0,2]</code>, or the mixed <code>[person,2]</code>. With <code>--detection.mot_file</code>, only numeric IDs work. Unknown entries are skipped with a warning. If no entry is valid, the command prints <code>Error: ...</code> and exits with code 1.</td>
       <td>all</td>
     </tr>
     <tr>
       <td><code>--filters.track_ids</code></td>
-      <td>List of track IDs to keep in the output. Example: <code>[1,3,5]</code>.</td>
+      <td>List of track IDs to keep in the output. Example: <code>[1,3,5]</code>. Entries that are not numbers are skipped with a warning. If no entry is valid, the command prints <code>Error: ...</code> and exits with code 1.</td>
       <td>all</td>
     </tr>
     <tr>
