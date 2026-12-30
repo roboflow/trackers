@@ -14,6 +14,8 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 
 ## [Unreleased]
 
+- **Re-ID ROC AUC uses less memory** — `roc_auc` now counts wins and ties from sorted distances instead of allocating a pairwise matrix for the sampled distance vectors.
+
 - **New docs pages: Count Objects and Troubleshooting** — plus sections on the detector threshold, several classes, when an ID first appears, track IDs in MOT results and moving from `sv.ByteTrack`. List options in the guides are now quoted, so they work in zsh ([#735](https://github.com/roboflow/trackers/pull/735)).
 
 - _Fixed:_ **`trackers track` writes only confirmed tracks to `--output.mot_results`** — unconfirmed boxes shared the ID `-1`, so TrackEval could reject a frame for duplicate IDs. Track ID `0` is kept ([#729](https://github.com/roboflow/trackers/pull/729)).
