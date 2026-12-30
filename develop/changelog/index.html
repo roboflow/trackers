@@ -3901,6 +3901,9 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 <p><em>Fixed:</em> <strong><code>trackers tune</code> can no longer overwrite its input</strong> — a <code>seqmap</code> line with the path of a detection file made the tuner write its predictions over that file. <code>Tuner</code> now raises <code>ValueError</code> for an absolute path, a drive letter or <code>..</code> there, also when spaces or dots follow the <code>..</code>, which Windows ignores. Names with a folder, such as <code>train/MOT17-02-FRCNN</code>, still work (<a href="https://github.com/roboflow/trackers/pull/731">#731</a>).</p>
 </li>
 <li>
+<p><em>Fixed:</em> <strong>Evaluation no longer reads files outside the given folders</strong> — a <code>seqmap</code> line with an absolute path or <code>..</code> made <code>trackers eval</code> and <code>evaluate_mot_sequences</code> score files outside <code>gt_dir</code> and <code>tracker_dir</code>. Such a line, or one with a drive letter, now raises <code>ValueError</code>, as in <code>trackers tune</code>. Names with a folder, such as <code>train/MOT17-02-FRCNN</code>, still work (<a href="https://github.com/roboflow/trackers/pull/738">#738</a>).</p>
+</li>
+<li>
 <p><em>Fixed:</em> <strong>Evaluation no longer skips sequences in a mixed ground-truth folder</strong> — with <code>A.txt</code> beside <code>B/gt/gt.txt</code>, only <code>A</code> was scored and nothing said so. <code>evaluate_mot_sequences</code> and <code>trackers eval</code> now raise an error that names both layouts. A <code>seqmap</code> that selects sequences of one layout still works (<a href="https://github.com/roboflow/trackers/pull/731">#731</a>).</p>
 </li>
 <li>
