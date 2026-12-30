@@ -68,7 +68,7 @@ Two differences remain. `frame_step` still scales the transition matrix, so a cl
 On each predict, the filter adjusts how far it extrapolates and how uncertain it is:
 
 - **Position** moves with constant velocity, scaled by the difference in timestamps scaled by the previous frame rate (`frame_step`).
-- **Process noise** is rebuilt on longer gaps, and grows with the gap. Within the ~4 ms wall-clock tolerance of `frame_step = 1.0` (see above) you get the same as with default usage. Shorter steps keep the default position noise and divide the velocity noise by `frame_step²`, because velocity is stored per nominal frame. `frame_step` counts as at least 0.25 there. On bigger steps the library rebuilds the noise from the velocity noise, the way a constant-velocity model expects (stronger growth on position than velocity). Just above one frame, position noise can be lower than the default.
+- **Process noise** is rebuilt on longer gaps, and grows with the gap. Within the ~4 ms wall-clock tolerance of `frame_step = 1.0` (see above) you get the same as with default usage. Shorter steps keep the default position noise and divide the velocity noise by `frame_step²`, because velocity is stored per nominal frame. `frame_step` counts as at least 0.25 there. On bigger steps the library rebuilds the noise from the velocity noise, the way a constant-velocity model expects (stronger growth on position than velocity). For gaps of a few frames, position noise can be lower than the default.
 - **Scale velocity** is frozen by `XCYCSRStateEstimator` (the OC-SORT default) if the projected area over the gap would go non-positive. The `XYXY` and `XCYCWH` estimators have no such clamp.
 
 ---

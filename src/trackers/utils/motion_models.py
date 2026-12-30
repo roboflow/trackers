@@ -13,15 +13,15 @@ sets ``F`` and ``Q`` on the filter before each step.
 the box is allowed to drift when there is no new detection. Each tracklet sets
 ``Q`` in ``_configure_noise()``.
 Those values assume **one frame** between updates. ``frame_step=1.0`` is
-that case; other values rescale ``F``, and longer gaps also rescale ``Q``.
+that case; other values rescale ``F`` and parts of ``Q``.
 
 ``Q`` uses the standard constant-velocity + white-noise-acceleration (DWNA)
 layout for gaps (``frame_step > 1``): velocity variance scales as ``Δt²``,
 position as ``Δt⁴``. Shorter steps (``frame_step < 1``) keep the configured
 position noise and divide the velocity noise by ``Δt²``. Velocity is stored per
-nominal frame, so the same change per step is ``1 / Δt`` times larger. This makes
-each short step act like one tuned frame. ``Δt`` is floored at a quarter frame, so
-two nearly equal timestamps cannot make the velocity noise explode.
+nominal frame, so the same change per step is ``1 / Δt`` times larger. Down to a
+quarter frame, this makes each short step act like one tuned frame. ``Δt`` is
+floored there, so two nearly equal timestamps cannot make the velocity noise explode.
 At a *near-nominal* ``frame_step`` — within a tolerance band of ``1.0`` — the
 original configured Q (set by ``_configure_noise`` via ``set_kf_covariances``)
 is returned unchanged. This preserves the hand-tuned per-tracker noise, keeps

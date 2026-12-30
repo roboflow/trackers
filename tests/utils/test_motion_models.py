@@ -152,8 +152,8 @@ def test_build_Q_scales_only_velocity_for_short_frame_step(frame_step: float, fr
 FRAME_RATE_FOR_BOUNDARY_TEST = 60.0
 
 
-def _edge_step(tolerance: float, *, included: bool) -> float:
-    """Return the float ``frame_step`` nearest ``1.0 + tolerance``.
+def _edge_step(tolerance: float, sign: float, *, included: bool) -> float:
+    """Return the float ``frame_step`` nearest ``1.0 + sign * tolerance``.
 
     ``1.0 + tolerance`` is not itself guaranteed to satisfy
     ``abs(frame_step - 1.0) <= tolerance`` in float64 (the same rounding trap
@@ -165,30 +165,41 @@ def _edge_step(tolerance: float, *, included: bool) -> float:
 
     Args:
         tolerance: Band half-width in frame units.
+        sign: ``1.0`` for the high edge, ``-1.0`` for the low edge.
         included: If ``True``, return the last included step; if ``False``,
             return the first excluded step just beyond it.
 
     Returns:
         The boundary ``frame_step`` value for the requested edge.
     """
-    candidate = 1.0 + tolerance
+    candidate = 1.0 + sign * tolerance
     while abs(candidate - 1.0) > tolerance:
         candidate = math.nextafter(candidate, 1.0)
-    return candidate if included else math.nextafter(candidate, math.inf)
+    return candidate if included else math.nextafter(candidate, sign * math.inf)
 
 
 @pytest.mark.parametrize(
     "frame_step,expect_baseline",
     [
         pytest.param(
-            _edge_step(_NOMINAL_FRAME_STEP_TOLERANCE, included=True),
+            _edge_step(_NOMINAL_FRAME_STEP_TOLERANCE, 1.0, included=True),
             True,
             id="fallback-high-edge-included",
         ),
         pytest.param(
-            _edge_step(_NOMINAL_FRAME_STEP_TOLERANCE, included=False),
+            _edge_step(_NOMINAL_FRAME_STEP_TOLERANCE, 1.0, included=False),
             False,
             id="fallback-high-edge-excluded",
+        ),
+        pytest.param(
+            _edge_step(_NOMINAL_FRAME_STEP_TOLERANCE, -1.0, included=True),
+            True,
+            id="fallback-low-edge-included",
+        ),
+        pytest.param(
+            _edge_step(_NOMINAL_FRAME_STEP_TOLERANCE, -1.0, included=False),
+            False,
+            id="fallback-low-edge-excluded",
         ),
     ],
 )
@@ -209,14 +220,24 @@ def test_build_Q_fallback_tolerance_boundary_without_frame_rate(frame_step: floa
     "frame_step,expect_baseline",
     [
         pytest.param(
-            _edge_step(_NOMINAL_FRAME_STEP_TOLERANCE_SECONDS * FRAME_RATE_FOR_BOUNDARY_TEST, included=True),
+            _edge_step(_NOMINAL_FRAME_STEP_TOLERANCE_SECONDS * FRAME_RATE_FOR_BOUNDARY_TEST, 1.0, included=True),
             True,
             id="fps-invariant-high-edge-included",
         ),
         pytest.param(
-            _edge_step(_NOMINAL_FRAME_STEP_TOLERANCE_SECONDS * FRAME_RATE_FOR_BOUNDARY_TEST, included=False),
+            _edge_step(_NOMINAL_FRAME_STEP_TOLERANCE_SECONDS * FRAME_RATE_FOR_BOUNDARY_TEST, 1.0, included=False),
             False,
             id="fps-invariant-high-edge-excluded",
+        ),
+        pytest.param(
+            _edge_step(_NOMINAL_FRAME_STEP_TOLERANCE_SECONDS * FRAME_RATE_FOR_BOUNDARY_TEST, -1.0, included=True),
+            True,
+            id="fps-invariant-low-edge-included",
+        ),
+        pytest.param(
+            _edge_step(_NOMINAL_FRAME_STEP_TOLERANCE_SECONDS * FRAME_RATE_FOR_BOUNDARY_TEST, -1.0, included=False),
+            False,
+            id="fps-invariant-low-edge-excluded",
         ),
     ],
 )
@@ -234,7 +255,7 @@ def test_build_Q_fps_invariant_tolerance_boundary_with_frame_rate(frame_step: fl
 
 
 def test_build_Q_still_rescales_a_real_gap() -> None:
-    """Steps outside the band keep the DWNA gap scaling untouched."""
+    """Steps above the band keep the DWNA gap scaling untouched."""
     baseline = np.eye(8, dtype=np.float64) * 0.01
     noise = _noise_8d(baseline)
 
