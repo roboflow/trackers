@@ -14,7 +14,7 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 
 ## [Unreleased]
 
-- _Fixed:_ **OC-SORT recovers the right speed after uneven time gaps** — when a lost track returned, its missed steps were all replayed with the last time gap. An object moving at 150 px/s could come back at about 64 px/s after gaps of 1, 1 and 8 frames. Each step now uses its own gap, and virtual boxes are spaced by elapsed time. Results without timestamps do not change ([#NNN](https://github.com/roboflow/trackers/pull/NNN)).
+- _Fixed:_ **OC-SORT recovers the right speed after uneven time gaps** — when a lost track returned, its missed steps were all replayed with the last time gap. An object moving at 150 px/s could come back at about 64 px/s after gaps of 1, 1 and 8 frames. Each step now uses its own gap, and virtual boxes are spaced by elapsed time. Results without timestamps do not change ([#741](https://github.com/roboflow/trackers/pull/741)).
 
 - **New docs pages: Count Objects and Troubleshooting** — plus sections on the detector threshold, several classes, when an ID first appears, track IDs in MOT results and moving from `sv.ByteTrack`. List options in the guides are now quoted, so they work in zsh ([#735](https://github.com/roboflow/trackers/pull/735)).
 
