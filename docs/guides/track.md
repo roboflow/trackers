@@ -474,18 +474,18 @@ Most `--tracker.*` flags default to `null` on the CLI — leaving a flag unset m
 
 | `--tracker.` option                                                                  | SORT | ByteTrack | OC-SORT | BoT-SORT | C-BIoU | McByte |
 | ------------------------------------------------------------------------------------ | :--: | :-------: | :-----: | :------: | :----: | :----: |
-| `lost_track_buffer`, `min_consecutive_frames`, `frame_rate`, `state_estimator_class` | yes  |    yes    |   yes   |   yes    |  yes   |  yes   |
-| `track_activation_threshold`                                                         | yes  |    yes    |         |   yes    |  yes   |  yes   |
-| `high_conf_det_threshold`                                                            |      |    yes    |   yes   |   yes    |  yes   |  yes   |
-| `min_iou_threshold`                                                                  | yes  |    yes    |   yes   |          |        |        |
-| `min_iou_threshold_{first,second,unconfirmed}_assoc`                                 |      |           |         |   yes    |  yes   |  yes   |
-| `instant_first_frame_activation`                                                     |      |           |         |   yes    |  yes   |  yes   |
-| `iou_variant`                                                                        | yes  |    yes    |   yes   |   yes    |        |  yes   |
-| `enable_cmc`, `cmc_method`, `cmc_downscale`                                          |      |           |   yes   |   yes    |        |  yes   |
-| `direction_consistency_weight`, `delta_t`                                            |      |           |   yes   |          |        |        |
-| `buffer_ratio_first`, `buffer_ratio_second`                                          |      |           |         |          |  yes   |        |
-| `reid_config.*` (with `--reid.*`)                                                    |      |           |         |   yes    |        |        |
-| `enable_mask_manager`, `mask.*`, mask matching options                               |      |           |         |          |        |  yes   |
+| `lost_track_buffer`, `min_consecutive_frames`, `frame_rate`, `state_estimator_class` |  ✅  |    ✅     |   ✅    |    ✅    |   ✅   |   ✅   |
+| `track_activation_threshold`                                                         |  ✅  |    ✅     |    -    |    ✅    |   ✅   |   ✅   |
+| `high_conf_det_threshold`                                                            |  -   |    ✅     |   ✅    |    ✅    |   ✅   |   ✅   |
+| `min_iou_threshold`                                                                  |  ✅  |    ✅     |   ✅    |    -     |   -    |   -    |
+| `min_iou_threshold_{first,second,unconfirmed}_assoc`                                 |  -   |     -     |    -    |    ✅    |   ✅   |   ✅   |
+| `instant_first_frame_activation`                                                     |  -   |     -     |    -    |    ✅    |   ✅   |   ✅   |
+| `iou_variant`                                                                        |  ✅  |    ✅     |   ✅    |    ✅    |   -    |   ✅   |
+| `enable_cmc`, `cmc_method`, `cmc_downscale`                                          |  -   |     -     |   ✅    |    ✅    |   -    |   ✅   |
+| `direction_consistency_weight`, `delta_t`                                            |  -   |     -     |   ✅    |    -     |   -    |   -    |
+| `buffer_ratio_first`, `buffer_ratio_second`                                          |  -   |     -     |    -    |    -     |   ✅   |   -    |
+| `reid_config.*` (with `--reid.*`)                                                    |  -   |     -     |    -    |    ✅    |   -    |   -    |
+| `enable_mask_manager`, `mask.*`, mask matching options                               |  -   |     -     |    -    |    -     |   -    |   ✅   |
 
 ### All arguments
 
