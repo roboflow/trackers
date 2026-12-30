@@ -105,6 +105,16 @@ class BoTSORTTracker(BaseTracker):
             :class:`ReIDConfig`. Passing it without ``reid_model`` raises
             ``ValueError``; the encoder is supplied separately.
 
+    Raises:
+        TypeError: If ``state_estimator_class`` cannot build a state estimator, or
+            ``iou`` is not an IoU metric instance.
+
+    Warns:
+        UserWarning: If a confidence threshold is outside 0 to 1, an IoU threshold is
+            above 1, or ``minimum_consecutive_frames`` is below 1. The value is still used.
+            With adaptive ReID fusion, the first and unconfirmed association thresholds may
+            go up to the highest fused similarity instead of 1.
+
     Notes:
         - Positive `maximum_frames_without_update` values are scaled by
           ``frame_rate`` and rounded up to at least one missed frame. Explicit
@@ -120,6 +130,7 @@ class BoTSORTTracker(BaseTracker):
     """
 
     tracker_id = "botsort"
+    _iou_methods = ("compute", "normalize_for_fusion")
     search_space: ClassVar[dict[str, dict]] = {
         "lost_track_buffer": {"type": "randint", "range": [10, 91]},
         "track_activation_threshold": {"type": "uniform", "range": [0.1, 0.9]},
@@ -170,6 +181,11 @@ class BoTSORTTracker(BaseTracker):
         self.tracks: list[BoTSORTTracklet] = []
         self.state_estimator_class = state_estimator_class
         self.iou = iou if iou is not None else IoU()
+        # Adaptive fusion adds appearance to the IoU, so thresholds above 1 are useful there.
+        maximum_fused_similarity = 1.0
+        if reid_config is not None and reid_config.fusion == "adaptive":
+            maximum_fused_similarity += reid_config.appearance_weight + reid_config.adaptive_weight_cap
+        self._validate_settings(maximum_fused_similarity=maximum_fused_similarity)
         self.frame_id: int = 0
         self._reset_id_allocator()
 
@@ -276,7 +292,9 @@ class BoTSORTTracker(BaseTracker):
                 (backwards order); the whole update is skipped and all output
                 IDs are ``-1``. If ``timestamp`` equals the previous call
                 (duplicate); predict is skipped but association still runs on
-                the last state.
+                the last state. Also emitted, once per tracker instance, the first
+                time ``enable_cmc=True`` but neither ``frame`` nor ``cmc_transform``
+                is given.
 
         Notes:
             - Camera motion compensation (CMC) warps predicted track states before
@@ -286,8 +304,9 @@ class BoTSORTTracker(BaseTracker):
               transform via ``cmc_transform``, which is applied regardless of
               ``enable_cmc``.
             - Passing both ``frame`` and ``cmc_transform`` raises ``ValueError``. When both
-              are ``None``, CMC is silently skipped for that step; ``frame`` alone
-              is also ignored when ``enable_cmc=False``.
+              are ``None``, CMC is skipped for that step, with one warning per
+              tracker when ``enable_cmc=True``; ``frame`` alone is ignored when
+              ``enable_cmc=False``.
             - ``cmc_transform`` is a per-frame ``(2, 3)`` affine mapping previous-frame to
               current-frame pixel coordinates, the convention of
               ``CMC.estimate()``. A 3x3 homography, such as the cumulative one
@@ -297,7 +316,8 @@ class BoTSORTTracker(BaseTracker):
               compensating the externally handled motion twice.
             - If ``reid_model`` is set, ``frame`` is required: appearance
               embeddings are extracted from it, and ``update()`` raises when it
-              is ``None``.
+              is ``None``. An error raised by the encoder also leaves the tracker
+              unchanged, so the same call can be retried.
         """
         self._validate_detections(detections)
         if frame is not None and cmc_transform is not None:
@@ -309,24 +329,16 @@ class BoTSORTTracker(BaseTracker):
             cmc_transform = self._validate_cmc_matrix(cmc_transform)
         if self.reid_model is not None and frame is None:
             raise ValueError(f"{type(self).__name__}.update() requires frame when reid_model is set.")
+        if self.cmc is not None and cmc_transform is None:
+            self._warn_if_cmc_without_frame(frame)
+        previous_timestamp = self._last_timestamp
         timing = self._predict_timing(timestamp)
         if timing.skip_update:
             return self._detections_for_skipped_update(detections)
-        self.frame_id += 1
 
         if len(self.tracks) == 0 and len(detections) == 0:
+            self.frame_id += 1
             return self._empty_result(detections)
-
-        out_det_indices: list[int] = []
-        out_tracker_ids: list[int] = []
-
-        # Predict new locations for existing tracks
-        self._predict_tracklets(self.tracks, timing)
-
-        # Ghost-ID prevention: budget-only filter before association.
-        # Keeps immature tracks alive for matching; full lifecycle prune runs after.
-        _budget = self._lost_track_time_budget(timing, self.maximum_time_without_update)
-        self._prune_lost_tracks(timing)
 
         detection_boxes = detections.xyxy
         confidences = default_confidences(detections)
@@ -341,6 +353,31 @@ class BoTSORTTracker(BaseTracker):
         high_boxes = detection_boxes[high_indices]
         low_boxes = detection_boxes[low_indices]
         high_scores = confidences[high_indices]
+
+        # The encoder can raise. Run it before the frame count, the tracks or the
+        # camera-motion estimator change, and give the timestamp back on an error, so
+        # that the same call can be retried.
+        det_embeddings: np.ndarray | None = None
+        if self.reid_model is not None and frame is not None and len(high_boxes) > 0:
+            # Camera motion is estimated from the same frame later, so an encoder that works in place gets a copy.
+            encoder_frame = frame if self.cmc is None else frame.copy()
+            try:
+                det_embeddings = extract_detection_embeddings(self.reid_model, encoder_frame, high_boxes)
+            except BaseException:
+                self._last_timestamp = previous_timestamp
+                raise
+
+        self.frame_id += 1
+        out_det_indices: list[int] = []
+        out_tracker_ids: list[int] = []
+
+        # Predict new locations for existing tracks
+        self._predict_tracklets(self.tracks, timing)
+
+        # Ghost-ID prevention: budget-only filter before association.
+        # Keeps immature tracks alive for matching; full lifecycle prune runs after.
+        _budget = self._lost_track_time_budget(timing, self.maximum_time_without_update)
+        self._prune_lost_tracks(timing)
 
         # Split tracks into confirmed, unconfirmed, and lost.
         # After predict(), time_since_update == 1 means the track was matched in
@@ -384,10 +421,6 @@ class BoTSORTTracker(BaseTracker):
         # is already applied. Recomputing get_state_bbox() per stage would be
         # redundant, so all stages read boxes from this map keyed by ``id()``.
         predicted_state_boxes = {id(track): track.get_state_bbox() for track in self.tracks}
-
-        det_embeddings: np.ndarray | None = None
-        if self.reid_model is not None and frame is not None and len(high_boxes) > 0:
-            det_embeddings = extract_detection_embeddings(self.reid_model, frame, high_boxes)
 
         # Step 1: associate high-confidence detections to confirmed + lost tracks.
         # Lost tracks are included here (following the original ByteTrack), and

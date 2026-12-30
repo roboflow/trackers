@@ -66,6 +66,14 @@ class SORTTracker(BaseTracker):
             Passing ``None`` (the default) is equivalent to ``IoU()`` and is
             provided for backward compatibility with existing code that did not
             supply an ``iou`` argument.
+
+    Raises:
+        TypeError: If ``state_estimator_class`` cannot build a state estimator, or
+            ``iou`` is not an IoU metric instance.
+
+    Warns:
+        UserWarning: If a confidence threshold is outside 0 to 1, an IoU threshold is
+            above 1, or ``minimum_consecutive_frames`` is below 1. The value is still used.
     """
 
     tracker_id = "sort"
@@ -97,6 +105,7 @@ class SORTTracker(BaseTracker):
         self.track_activation_threshold = track_activation_threshold
         self.state_estimator_class = state_estimator_class
         self.iou = iou if iou is not None else IoU()
+        self._validate_settings()
 
         self._init_timestamp_state(frame_rate)
 

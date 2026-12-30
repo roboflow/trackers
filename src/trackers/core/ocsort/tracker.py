@@ -4,7 +4,6 @@
 # Licensed under the Apache License, Version 2.0 [see LICENSE for details]
 # ------------------------------------------------------------------------
 
-import warnings
 from collections.abc import Callable
 from typing import ClassVar, cast
 
@@ -121,9 +120,19 @@ class OCSORTTracker(BaseTracker):
         cmc_method: CMC method string passed into `CMCConfig(method=...)`.
             Supported values: "orb", "sift", "sparseOptFlow", "ecc". See CMCConfig.
         cmc_downscale: Downscale factor used inside CMC for speed/robustness.
+
+    Raises:
+        TypeError: If ``state_estimator_class`` cannot build a state estimator, or
+            ``iou`` is not an IoU metric instance.
+
+    Warns:
+        UserWarning: If a confidence threshold is outside 0 to 1, an IoU threshold is
+            above 1, or ``minimum_consecutive_frames`` is below 1. The value is still used.
     """
 
     tracker_id = "ocsort"
+    # A lost track stores its state, and restores it to replay the missed frames.
+    _estimator_members = (*BaseTracker._estimator_members, "bbox_to_measurement", "get_state", "set_state")
 
     search_space: ClassVar[dict[str, dict]] = {
         "lost_track_buffer": {"type": "randint", "range": [10, 61]},
@@ -165,11 +174,11 @@ class OCSORTTracker(BaseTracker):
         self.frame_count = 0
         self.state_estimator_class = state_estimator_class
         self.iou = iou if iou is not None else IoU()
+        self._validate_settings()
         self._reset_id_allocator()
 
         self.enable_cmc = enable_cmc
         self.cmc = CMC(CMCConfig(method=cmc_method, downscale=cmc_downscale)) if enable_cmc else None
-        self._warned_cmc_without_frame = False
 
         self._init_timestamp_state(frame_rate)
 
@@ -297,6 +306,8 @@ class OCSORTTracker(BaseTracker):
         self._validate_detections(detections)
         if not self.enable_cmc or self.cmc is None:
             self._warn_if_frame_unused(frame)
+        else:
+            self._warn_if_cmc_without_frame(frame)
         timing = self._predict_timing(timestamp)
         if timing.skip_update:
             return self._detections_for_skipped_update(detections)
@@ -474,18 +485,7 @@ class OCSORTTracker(BaseTracker):
                 invalidates boxes decoded before the warp); ``False`` if CMC is
                 disabled, no frame was given, or the estimate is the identity.
         """
-        if not self.enable_cmc or self.cmc is None:
-            return False
-        if frame is None:
-            if not self._warned_cmc_without_frame:
-                warnings.warn(
-                    f"{type(self).__name__} has enable_cmc=True but update() received frame=None; "
-                    "camera motion compensation is skipped for that step. Pass the current video "
-                    "frame as update(frame=...). This warning is shown once per tracker instance.",
-                    UserWarning,
-                    stacklevel=3,
-                )
-                self._warned_cmc_without_frame = True
+        if not self.enable_cmc or self.cmc is None or frame is None:
             return False
         affine_mtx = self.cmc.estimate(frame, detection_boxes if len(detection_boxes) > 0 else None)
         # ``CMC.estimate`` returns an exact identity on the first frame and when
