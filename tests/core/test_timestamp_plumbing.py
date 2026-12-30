@@ -1072,8 +1072,10 @@ def test_ocsort_lost_track_survives_a_degenerate_rematch(
         result = tracker.update(_make_detections([box]), timestamp=3 / 30)
 
     assert result.tracker_id is not None
-    assert result.tracker_id.shape == (1,)
-    assert all(np.isfinite(track.get_state_bbox()).all() for track in tracker.tracks)
+    assert result.tracker_id.tolist() == [0]
+    for track in tracker.tracks:
+        assert np.isfinite(track.get_state_bbox()).all()
+        assert np.isfinite(track.state_estimator.kf.state_covariance).all()
 
 
 def test_ocsort_replay_of_a_very_wide_float32_box_stays_finite() -> None:
@@ -1085,8 +1087,13 @@ def test_ocsort_replay_of_a_very_wide_float32_box_stays_finite() -> None:
     tracker.update(detections, timestamp=0.0)
     tracker.update(sv.Detections.empty(), timestamp=1 / 30)
     tracker.update(detections, timestamp=2 / 30)
+    result = tracker.update(detections, timestamp=3 / 30)
 
-    assert all(np.isfinite(track.state_estimator.kf.state).all() for track in tracker.tracks)
+    assert result.tracker_id is not None
+    assert result.tracker_id.tolist() == [0]
+    for track in tracker.tracks:
+        assert np.isfinite(track.state_estimator.kf.state).all()
+        assert np.isfinite(track.state_estimator.kf.state_covariance).all()
 
 
 @pytest.mark.parametrize("clock", [0.0, 1.0, 2.0, 100.0, 1_700_000_000.0])
