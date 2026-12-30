@@ -280,7 +280,7 @@ All arguments accepted by `trackers tune`.
   <tbody>
     <tr>
       <td><code>--tracker</code></td>
-      <td>Tracker name to tune. Common values: <code>bytetrack</code>, <code>sort</code>, <code>ocsort</code>.</td>
+      <td>Tracker name to tune: <code>sort</code>, <code>bytetrack</code>, <code>ocsort</code>, <code>botsort</code>, or <code>cbiou</code>. <code>mcbyte</code> has no search space and cannot be tuned.</td>
       <td>—</td>
     </tr>
     <tr>

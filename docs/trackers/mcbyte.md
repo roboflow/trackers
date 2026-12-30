@@ -183,6 +183,7 @@ The examples below run McByte in its lightweight, mask-free configuration (clear
         frame_rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
         detections = model.predict(frame_rgb)
         detections = tracker.update(detections, frame=frame_bgr)
+        detections = detections[detections.tracker_id != -1]
 
         annotated_frame = box_annotator.annotate(frame_bgr, detections)
         annotated_frame = label_annotator.annotate(
