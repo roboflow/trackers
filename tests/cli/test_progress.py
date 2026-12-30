@@ -20,6 +20,7 @@ from rich.console import Console
 from trackers.cli._progress import (
     _classify_source,
     _format_time,
+    _FrameReadError,
     _SourceInfo,
     _TrackingProgress,
 )
@@ -100,7 +101,8 @@ class TestClassifySource:
         assert info.total_frames is None
         assert info.fps is None
 
-    def test_webcam_from_str(self) -> None:
+    def test_webcam_from_str(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.chdir(tmp_path)  # a folder named `0` in the working directory would be read instead of the webcam
         info = _classify_source("0")
 
         assert info.source_type == "webcam"
@@ -154,6 +156,19 @@ class TestClassifySource:
 
         assert info.source_type == "image_dir"
         assert info.total_frames is None
+
+    @pytest.mark.parametrize("method", ["is_dir", "iterdir", "is_file"])
+    def test_image_directory_without_permission(
+        self, image_directory_factory: Callable[[int], Path], method: str
+    ) -> None:
+        """A directory that cannot be opened, listed or searched is a source error, not an exception."""
+        directory = image_directory_factory(1)
+
+        with patch.object(Path, method, autospec=True, side_effect=PermissionError("not allowed")):
+            info = _classify_source(str(directory))
+
+        assert info.total_frames is None
+        assert info.error == f"Cannot read source {directory}: not allowed"
 
 
 class TestFormatTime:
@@ -315,7 +330,15 @@ class TestTrackingProgressLifecycle:
         assert "✓" in output
         assert "(interrupted)" not in output
 
-    def test_error_shows_source_lost(self) -> None:
+    @pytest.mark.parametrize(
+        ("error", "suffix"),
+        [
+            pytest.param(_FrameReadError("connection lost"), "(source lost)", id="frame-reading"),
+            pytest.param(RuntimeError("bug"), "(failed)", id="model-or-tracker"),
+        ],
+    )
+    def test_error_suffix_names_failing_part(self, error: Exception, suffix: str) -> None:
+        """Only an error of the frame source is shown as a lost source."""
         console, buf = _make_console()
         source_info = _SourceInfo(source_type="stream")
 
@@ -324,12 +347,11 @@ class TestTrackingProgressLifecycle:
         for _ in range(5):
             progress.update()
 
-        err = RuntimeError("connection lost")
-        progress.__exit__(RuntimeError, err, None)
+        progress.__exit__(type(error), error, None)
 
         output = buf.getvalue()
         assert "✗" in output
-        assert "(source lost)" in output
+        assert output.rstrip().endswith(suffix)
 
     def test_frames_count_in_output(self) -> None:
         console, buf = _make_console()

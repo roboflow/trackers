@@ -15,6 +15,7 @@ import warnings
 from collections.abc import Iterator
 from contextlib import nullcontext, suppress
 from dataclasses import dataclass, fields, make_dataclass
+from itertools import permutations
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast, get_type_hints
 
@@ -24,12 +25,13 @@ import supervision as sv
 
 from trackers import frames_from_source
 from trackers.cli._annotate import COLOR_PALETTE as _COLOR_PALETTE
-from trackers.cli._progress import _classify_source, _SourceInfo, _TrackingProgress
+from trackers.cli._progress import _classify_source, _FrameReadError, _SourceInfo, _TrackingProgress
 from trackers.core.base import BaseTracker, ParameterInfo
 from trackers.core.mcbyte.tracker import McByteTracker
 from trackers.io.mot import _last_frame, _mot_frame_to_detections, _MOTOutput, load_mot_file
 from trackers.io.paths import (
     _is_image_in_folder,
+    _is_inside,
     _is_same_file,
     _resolve_video_output_path,
     _validate_output_path,
@@ -393,7 +395,8 @@ def track_command(
 
     Returns:
         Exit code: ``0`` on success, ``1`` on validation error, when a live
-        source (webcam or network stream) is lost, or when reading a frame fails.
+        source (webcam or network stream) is lost, or when reading a frame fails
+        or gives no frame at all.
     """
     if detection is None:
         detection = DetectionOptions()
@@ -440,12 +443,17 @@ def track_command(
         return 1
 
     try:
-        _reject_shared_output_paths(source, source_info, detection.mot_file, output)
+        # Resolved once, because the result depends on which folders exist and the checks below create some.
+        video_path = _video_output_path(output.video, output.mot_results) if output.video else None
+        outputs = {
+            option: path
+            for option, path in (("--output.video", video_path), ("--output.mot_results", output.mot_results))
+            if path
+        }
+        _reject_shared_output_paths(source, source_info, detection.mot_file, outputs)
         track_id_filter = _resolve_track_id_filter(filters.track_ids)
-        if output.video:
-            _validate_output_path(_resolve_video_output_path(output.video), overwrite=output.overwrite)
-        if output.mot_results:
-            _validate_output_path(output.mot_results, overwrite=output.overwrite)
+        for path in outputs.values():
+            _validate_output_path(path, overwrite=output.overwrite)
     except (OSError, ValueError) as e:
         print(f"Error: {e}", file=sys.stderr)
         return 1
@@ -505,7 +513,8 @@ def track_command(
                 class_filter=class_filter,
                 track_id_filter=track_id_filter,
                 tracker=tracker_obj,
-                output=output.video,
+                # FFmpeg strips `file:` from the start of a path and would write another file than the checked one.
+                output=video_path.absolute() if video_path else None,
                 mot_results=output.mot_results,
                 display=display,
                 show=show,
@@ -525,8 +534,26 @@ def track_command(
     )
 
 
+def _video_output_path(video: Path, mot_results: Path | None) -> Path:
+    """Return the file that `--output.video` stands for, also when it names a folder that the results are to create.
+
+    Args:
+        video: Value of `--output.video`.
+        mot_results: Value of `--output.mot_results`, if any.
+
+    Raises:
+        OSError: If the paths cannot be inspected.
+    """
+    default = video / "output.mp4"
+    is_folder = not video.suffix and mot_results is not None and _is_inside(mot_results, video)
+    # Results that take the default name leave the video its file name, `video.mp4`.
+    if is_folder and not _is_same_file(cast(Path, mot_results), default):
+        return default
+    return _resolve_video_output_path(video)
+
+
 def _reject_shared_output_paths(
-    source: str | None, source_info: _SourceInfo | None, mot_file: Path | None, output: OutputOptions
+    source: str | None, source_info: _SourceInfo | None, mot_file: Path | None, outputs: dict[str, Path]
 ) -> None:
     """Check that no output would replace an input of the same run or the other output.
 
@@ -534,33 +561,39 @@ def _reject_shared_output_paths(
         source: Source accepted by :func:`frames_from_source`, if any.
         source_info: Classification of the same source.
         mot_file: Detections read by the run, if any.
-        output: Output paths.
+        outputs: Requested output files by option name, as they will be written.
 
     Raises:
-        ValueError: If two of the paths lead to the same file, or an output is an image in the source folder.
+        ValueError: If two of the paths lead to the same file, an output is an image in the source folder, or one
+            output would have to be the folder of the other.
+        OSError: If the paths cannot be inspected.
     """
-    used: dict[str, Path] = {}
+    used: list[tuple[str, Path]] = []
     image_folder: Path | None = None
     if source is not None and source_info is not None and not source_info.is_live:
-        # OpenCV also opens local files by URL, and FFmpeg only strips the scheme from it.
-        used["--source"] = Path(source.removeprefix("file:"))
-        image_folder = used["--source"] if used["--source"].is_dir() else None
+        used.append(("--source", Path(source)))
+        if source_info.source_type == "image_dir":
+            image_folder = Path(source)
+        else:
+            # OpenCV also opens local files by URL. FFmpeg only strips the scheme, while other backends keep it.
+            used.append(("--source", Path(source.removeprefix("file:"))))
+            # OpenCV reads a name such as `frames/%d.png` as the numbered images of the folder.
+            if "%" in Path(source).name and Path(source).parent.is_dir():
+                image_folder = Path(source).parent
     if mot_file is not None:
-        used["--detection.mot_file"] = mot_file
+        used.append(("--detection.mot_file", mot_file))
 
-    outputs = {
-        "--output.video": _resolve_video_output_path(output.video) if output.video else None,
-        "--output.mot_results": output.mot_results,
-    }
     for option, path in outputs.items():
-        if path is None:
-            continue
-        for other_option, other_path in used.items():
+        for other_option, other_path in used:
             if _is_same_file(path, other_path):
                 raise ValueError(f"{option} and {other_option} are the same file: '{path}'. Use another output path.")
         if image_folder is not None and _is_image_in_folder(path, image_folder):
             raise ValueError(f"{option} is an image in the --source folder: '{path}'. Use another output path.")
-        used[option] = path
+        used.append((option, path))
+
+    for (option, path), (other_option, other_path) in permutations(outputs.items(), 2):
+        if _is_inside(path, other_path):
+            raise ValueError(f"{option} is inside {other_option}, which is a file: '{path}'. Use another output path.")
 
 
 def _run_frameless(
@@ -609,10 +642,6 @@ def _run_frameless(
             progress.complete(interrupted=False)
 
     return 0
-
-
-class _FrameReadError(Exception):
-    """The source failed while its frames were read, unlike an error of the model or tracker that got them."""
 
 
 def _read_frames(frames: Iterator[tuple[int, np.ndarray]]) -> Iterator[tuple[int, np.ndarray]]:
@@ -691,7 +720,8 @@ def _run_with_source(
             Reused here instead of calling :func:`_classify_source` a second time.
 
     Raises:
-        _FrameReadError: If the source fails while its frames are read. The outputs are closed by then.
+        _FrameReadError: If the source fails while its frames are read, or a recording gives no frame. The outputs
+            are closed by then.
     """
     annotators, label_annotator = _init_annotators(show)
     trace_annotator = (
@@ -762,6 +792,10 @@ def _run_with_source(
             else:
                 source_lost = source_info.is_live and reported_frames is None
                 ended_early = reported_frames is not None and frame_idx < reported_frames
+                if frame_idx == 0 and not source_lost:
+                    raise _FrameReadError(
+                        "No frame could be read from the source. It may be damaged or use an unsupported codec."
+                    )
 
             progress.complete(interrupted=interrupted, source_lost=source_lost)
 
