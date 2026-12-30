@@ -114,7 +114,7 @@ Call **`tracker.reset()`** when you switch videos so the last timestamp does not
 
 **The first timestamped step is special.** The tracker does not use your absolute clock value as the first gap. It assumes `1 / frame_rate` seconds so the first Kalman predict still looks like one frame.
 
-**Timestamps must not go backwards.** If `timestamp` is less than the previous call, `update()` **warns and skips the whole step** (tracks unchanged, output IDs are `-1`). Reorder by capture time and call again. **Duplicate** timestamps (same capture time twice) only skip predict; association still runs on the last state.
+**Timestamps must not go backwards.** If `timestamp` is less than the previous call, `update()` **warns and skips the whole step** (tracks unchanged, output IDs are `-1`). Reorder by capture time and call again. **Duplicate** timestamps (same capture time twice) skip forward prediction. Association still runs, and an OC-SORT rematch can replay time already accumulated during a gap.
 
 **Whole-millisecond timestamps are too coarse for `lost_track_buffer=0` at high frame rates.** With a zero buffer, a track seen on every frame should keep its ID, and one skipped frame should expire it. When timestamps are rounded to whole milliseconds, this holds only up to about 666 FPS, with exceptions near 500 FPS:
 
@@ -128,7 +128,7 @@ Pass timestamps with a finer resolution at such rates. A `lost_track_buffer` of 
 
 **`frame_rate` should match your reference timeline.** If the file is 24 FPS but you set `frame_rate=30`, each step over-predicts motion. Same parameter already mattered for threshold scaling in fixed mode; it matters more when gaps are measured in seconds.
 
-**OC-SORT:** when a lost track returns, ORU replays the whole gap in steps of about one frame, however many `update()` calls it spans.
+**OC-SORT:** when a lost track returns, ORU replays the whole elapsed gap in roughly one-frame steps. For sparse updates that span many nominal frames, it uses larger steps to limit replay work.
 
 **McByte:** the optional mask pipeline (`enable_mask_manager=True`) propagates at most one step per `update()` call, and only when a frame is passed; timestamps scale Kalman prediction and lost-track pruning, not mask propagation. A repeated `timestamp` does not advance the masks: association reuses the previous mask output.
 

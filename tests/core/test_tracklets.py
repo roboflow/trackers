@@ -325,10 +325,10 @@ class TestOCSORTOruUnevenGaps:
         "gaps", [pytest.param(g, id="-".join(map(str, g))) for g in ([1, 1, 8], [8, 1, 1], [1, 8, 1], [9, 1])]
     )
     @pytest.mark.parametrize("estimator_class", _ORU_ESTIMATOR_PARAMS)
-    def test_rematch_matches_track_without_dropped_frames(
+    def test_rematch_matches_equivalent_unit_step_occlusion(
         self, estimator_class: type[BaseStateEstimator], gaps: list[int]
     ) -> None:
-        """Dropped frames inside a gap do not change the state after the re-match, even if the object turned."""
+        """Equal whole-frame gaps give the same replay result across schedules, even after a turn."""
 
         def rematch(steps: list[int]) -> dict:
             tracklet = OCSORTTracklet(_ORU_START_BBOX, state_estimator_class=estimator_class)
@@ -344,3 +344,51 @@ class TestOCSORTOruUnevenGaps:
 
         np.testing.assert_allclose(actual["state"], expected["state"], rtol=1e-9)
         np.testing.assert_allclose(actual["state_covariance"], expected["state_covariance"], rtol=1e-9)
+
+
+def test_ocsort_replay_and_forward_prediction_use_timestamp_noise(bbox: np.ndarray) -> None:
+    """Fractional replay and forward prediction use the same reference FPS."""
+    tracklet = OCSORTTracklet(bbox)
+    tracklet.predict(PredictTiming(frame_step=1.0, elapsed_seconds=1 / 64, frame_rate=64.0))
+    tracklet.predict(PredictTiming(frame_step=1.5, elapsed_seconds=1.5 / 64, frame_rate=64.0))
+    timing = PredictTiming(frame_step=1.25, elapsed_seconds=1.25 / 64, frame_rate=64.0)
+    estimator = tracklet.state_estimator
+    expected = estimator.motion.process_noise.build_Q(timing.frame_step, timing.frame_rate)
+
+    tracklet.update(bbox)
+    replay_noise = estimator.kf.process_noise.copy()
+    tracklet.predict(timing)
+
+    np.testing.assert_array_equal(replay_noise, expected)
+    np.testing.assert_array_equal(estimator.kf.process_noise, expected)
+
+
+def test_ocsort_sparse_replay_bounds_work_and_preserves_elapsed_frames(bbox: np.ndarray) -> None:
+    """Sparse high-rate replay uses bounded steps covering the entire elapsed interval."""
+    tracklet = OCSORTTracklet(bbox)
+    timing = PredictTiming(frame_step=500_000.0, elapsed_seconds=0.1, frame_rate=5_000_000.0)
+    tracklet.predict(timing)
+    tracklet.predict(timing)
+
+    with patch.object(tracklet.state_estimator, "predict", autospec=True) as predict:
+
+        def count_step(*_args: float) -> None:
+            if predict.call_count > 120:
+                pytest.fail("Replay exceeded the step budget.")
+
+        predict.side_effect = count_step
+        tracklet.update(bbox)
+
+    assert 1 < predict.call_count <= 120
+    assert sum(call.args[0] for call in predict.call_args_list) == pytest.approx(1_000_000.0)
+
+
+def test_ocsort_tracklet_accepts_positional_update_timing(bbox: np.ndarray) -> None:
+    """A subclass forwarding timing can still update the parent tracklet."""
+    tracklet = OCSORTTracklet(bbox)
+    timing = PredictTiming(frame_step=1.0, elapsed_seconds=1 / 30, frame_rate=30.0)
+    tracklet.predict(timing)
+
+    tracklet.update(bbox, timing)
+
+    np.testing.assert_allclose(tracklet.get_state_bbox(), bbox)
