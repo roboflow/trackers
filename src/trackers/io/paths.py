@@ -11,6 +11,8 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from trackers.io._image import IMAGE_EXTENSIONS
+
 
 def _is_same_file(first: Path, second: Path) -> bool:
     """Return whether two paths lead to the same file, also through symbolic or hard links.
@@ -23,6 +25,20 @@ def _is_same_file(first: Path, second: Path) -> bool:
         return os.path.samefile(first, second)
     except OSError:
         return False
+
+
+def _is_image_in_folder(path: Path, folder: Path) -> bool:
+    """Return whether a path is an image of a folder that is read as frames, also through symbolic or hard links.
+
+    A path that does not exist yet counts by its name, because the folder may be listed after the file is created.
+    """
+    target = Path(os.path.realpath(path))
+    if target.suffix.lower() in IMAGE_EXTENSIONS and _is_same_file(target.parent, folder):
+        return True
+    if not path.exists():
+        return False
+    images = (image for image in folder.iterdir() if image.suffix.lower() in IMAGE_EXTENSIONS and image.is_file())
+    return any(os.path.samefile(path, image) for image in images)
 
 
 def _resolve_video_output_path(path: Path) -> Path:

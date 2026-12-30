@@ -28,7 +28,12 @@ from trackers.cli._progress import _classify_source, _SourceInfo, _TrackingProgr
 from trackers.core.base import BaseTracker, ParameterInfo
 from trackers.core.mcbyte.tracker import McByteTracker
 from trackers.io.mot import _last_frame, _mot_frame_to_detections, _MOTOutput, load_mot_file
-from trackers.io.paths import _is_same_file, _resolve_video_output_path, _validate_output_path
+from trackers.io.paths import (
+    _is_image_in_folder,
+    _is_same_file,
+    _resolve_video_output_path,
+    _validate_output_path,
+)
 from trackers.io.video import (
     _DEFAULT_OUTPUT_FPS,
     _DisplayWindow,
@@ -531,12 +536,14 @@ def _reject_shared_output_paths(
         output: Output paths.
 
     Raises:
-        ValueError: If two of the paths lead to the same file.
+        ValueError: If two of the paths lead to the same file, or an output is an image in the source folder.
     """
     used: dict[str, Path] = {}
+    image_folder: Path | None = None
     if source is not None and source_info is not None and not source_info.is_live:
         # OpenCV also opens local files by URL, and FFmpeg only strips the scheme from it.
         used["--source"] = Path(source.removeprefix("file:"))
+        image_folder = used["--source"] if used["--source"].is_dir() else None
     if mot_file is not None:
         used["--detection.mot_file"] = mot_file
 
@@ -550,6 +557,8 @@ def _reject_shared_output_paths(
         for other_option, other_path in used.items():
             if _is_same_file(path, other_path):
                 raise ValueError(f"{option} and {other_option} are the same file: '{path}'. Use another output path.")
+        if image_folder is not None and _is_image_in_folder(path, image_folder):
+            raise ValueError(f"{option} is an image in the --source folder: '{path}'. Use another output path.")
         used[option] = path
 
 

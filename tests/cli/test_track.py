@@ -1070,6 +1070,7 @@ class TestTrackCommandLostSource:
         exit_code = track_command(
             source=source,
             detection=DetectionOptions(mot_file=_write_mot_file(tmp_path / "det.txt")),
+            tracker=TrackerOptions(name="cbiou"),  # confirms boxes on the first frame, so every frame gives a row
             output=OutputOptions(mot_results=results),
         )
 
@@ -1215,6 +1216,7 @@ class TestTrackCommandLostSource:
         exit_code = track_command(
             source=source,
             detection=DetectionOptions(mot_file=_write_mot_file(tmp_path / "det.txt")),
+            tracker=TrackerOptions(name="cbiou"),  # confirms boxes on the first frame, so every frame gives a row
             output=OutputOptions(mot_results=results),
         )
 
@@ -1448,10 +1450,48 @@ class TestTrackCommandSourceAndOutputMistakes:
         assert capsys.readouterr().err.startswith(f"Error: {options} are the same file: ")
         assert contents() == before
 
+    @pytest.mark.parametrize("overwrite", [True, False], ids=["overwrite", "no-overwrite"])
+    @pytest.mark.parametrize(
+        ("option", "output"),
+        [
+            pytest.param("video", "frames/1.png", id="video-frame"),
+            pytest.param("mot_results", "frames/1.png", id="results-frame"),
+            pytest.param("video", "frames/9.PNG", id="video-new-image-in-the-folder"),
+            pytest.param("mot_results", "frames/9.png", id="results-new-image-in-the-folder"),
+            pytest.param("mot_results", "link.txt", id="results-link-to-a-frame"),
+        ],
+    )
+    def test_output_that_is_a_frame_of_the_source_folder_is_rejected(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], option: str, output: str, overwrite: bool
+    ) -> None:
+        """The command names the option, exits 1, and leaves the folder as it was."""
+        folder = _write_image_folder(tmp_path / "frames", frame_count=2)
+        if output == "link.txt":
+            try:
+                (tmp_path / output).symlink_to(folder / "1.png")
+            except OSError as exc:
+                pytest.skip(f"Links are unavailable: {exc}")
+        before = {path: path.read_bytes() for path in folder.iterdir()}
+
+        exit_code = track_command(
+            source=str(folder),
+            detection=DetectionOptions(mot_file=_write_mot_file(tmp_path / "det.txt")),
+            output=OutputOptions(
+                video=tmp_path / output if option == "video" else None,
+                mot_results=tmp_path / output if option == "mot_results" else None,
+                overwrite=overwrite,
+            ),
+        )
+
+        assert exit_code == 1
+        assert capsys.readouterr().err.startswith(f"Error: --output.{option} is an image in the --source folder: ")
+        assert {path: path.read_bytes() for path in folder.iterdir()} == before
+
     @pytest.mark.parametrize(
         ("source", "video", "mot_results", "written"),
         [
             pytest.param("frames", "frames", None, ["frames/output.mp4"], id="video-inside-the-source-folder"),
+            pytest.param("frames", None, "frames/out.txt", ["frames/out.txt"], id="results-inside-the-source-folder"),
             pytest.param("0", None, "0", ["0"], id="results-named-like-the-webcam"),
             pytest.param("frames", "out", "out.txt", ["out.mp4", "out.txt"], id="outputs-that-differ-in-suffix"),
         ],
@@ -1474,6 +1514,7 @@ class TestTrackCommandSourceAndOutputMistakes:
         track_command(
             source=source,
             detection=DetectionOptions(mot_file=_write_mot_file(tmp_path / "det.txt")),
+            tracker=TrackerOptions(name="cbiou"),  # confirms boxes on the first frame, so every frame gives a row
             output=OutputOptions(
                 video=Path(video) if video else None, mot_results=Path(mot_results) if mot_results else None
             ),
@@ -1512,8 +1553,10 @@ class TestTrackCommandConfidenceThreshold:
         results = tmp_path / "results.txt"
         source = ["--source", str(_write_image_folder(tmp_path / "frames"))] if with_source else []
         outputs = ["--detection.mot_file", str(mot_file), "--output.mot_results", str(results)]
+        # SORT confirms low-confidence boxes too, so only the option under test can remove a row.
+        tracker = ["--tracker", "sort", "--tracker.min_consecutive_frames", "1"]
         monkeypatch.setattr(
-            "sys.argv", ["trackers", "track", "--config", str(config_file), *source, *arguments, *outputs]
+            "sys.argv", ["trackers", "track", "--config", str(config_file), *source, *arguments, *tracker, *outputs]
         )
 
         exit_code = main()
@@ -1535,6 +1578,7 @@ class TestTrackCommandConfidenceThreshold:
         exit_code = track_command(
             source=str(_write_image_folder(tmp_path / "frames")),
             detection=DetectionOptions() if confidence is None else DetectionOptions(confidence=confidence),
+            tracker=TrackerOptions(name="sort", min_consecutive_frames=1),
             output=OutputOptions(mot_results=results),
         )
 
