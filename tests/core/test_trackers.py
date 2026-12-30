@@ -1626,6 +1626,21 @@ class TestConstructorSettings:
         with pytest.raises(TypeError, match="state_estimator_class must be"):
             _instantiate(tracker_id, state_estimator_class=value)
 
+    @pytest.mark.parametrize("tracker_id", _SETTINGS_TRACKER_IDS)
+    def test_factory_that_refuses_the_sample_box_still_tracks(self, tracker_id: str) -> None:
+        """Such a factory worked in 2.7.2: it warns, and its estimators are used."""
+
+        def large_boxes_only(bbox: np.ndarray) -> XYXYStateEstimator:
+            if bbox[2] - bbox[0] <= 20:
+                raise ValueError("box too small")
+            return XYXYStateEstimator(bbox)
+
+        with pytest.warns(FutureWarning, match=r"from 2\.10\.0 this raises TypeError"):
+            tracker = _instantiate(tracker_id, state_estimator_class=large_boxes_only, minimum_consecutive_frames=1)
+
+        tracker.update(_detection((100.0, 100.0, 160.0, 280.0)))
+        assert [type(track.state_estimator) for track in tracker.tracks] == [XYXYStateEstimator]
+
     @pytest.mark.parametrize("tracker_id", [*IOU_TRACKER_IDS, "mcbyte"])
     @pytest.mark.parametrize(
         ("value", "message"),

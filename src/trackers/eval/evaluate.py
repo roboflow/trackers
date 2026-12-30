@@ -592,6 +592,43 @@ def _read_seqmap_text(seqmap_path: Path) -> str:
         return data.decode("utf-8")
 
 
+def _collapse_inner_parents(names: list[str], seqmap_path: str | Path) -> list[str]:
+    """Rewrite a name such as `x/../S1`, which stays inside the data folders, to `S1`.
+
+    Such names are deprecated. Names that lead out of the folders are returned as they are, to be rejected.
+
+    Args:
+        names: Sequence names read from the map.
+        seqmap_path: Sequence map file, named in the warning.
+
+    Returns:
+        The names, without `..` in those that stay inside.
+    """
+    collapsed = []
+    for name in names:
+        path = PureWindowsPath(name)
+        if not path.anchor and ".." in path.parts:
+            kept: list[str] = []
+            for part in path.parts:
+                if part != "..":
+                    kept.append(part)
+                elif kept:
+                    kept.pop()
+                else:
+                    break
+            else:
+                if kept:
+                    warnings.warn(
+                        f"Sequence map {seqmap_path} lists {name!r}, which is read as {'/'.join(kept)!r}. '..' in a "
+                        "sequence name is deprecated since 2.7.3 and raises ValueError from 2.10.0.",
+                        FutureWarning,
+                        stacklevel=4,
+                    )
+                    name = "/".join(kept)
+        collapsed.append(name)
+    return collapsed
+
+
 def _reject_escaping_sequence_names(names: list[str], seqmap_path: str | Path) -> None:
     """Reject sequence map names that can lead out of the data folders.
 
@@ -636,6 +673,7 @@ def _parse_seqmap(seqmap_path: str | Path) -> list[str]:
                 continue
             sequences.append(line)
 
+    sequences = _collapse_inner_parents(sequences, seqmap_path)
     _reject_escaping_sequence_names(sequences, seqmap_path)
     return sequences
 

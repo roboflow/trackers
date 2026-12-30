@@ -23,6 +23,7 @@ import supervision as sv
 
 from trackers.core.base import BaseTracker, _nested_search_fields, _validate_search_space_entry
 from trackers.eval.evaluate import (
+    _collapse_inner_parents,
     _detect_format,
     _evaluate_sequences,
     _get_ground_truth_path,
@@ -283,7 +284,8 @@ class Tuner:
                 )
             merged_search_space.update(search_space)
         self._search_space: dict[str, dict] = {
-            name: spec
+            # Fractional `randint` bounds are deprecated; until they raise, cut them as Optuna does.
+            name: {**spec, "range": [int(bound) for bound in spec["range"]]} if spec["type"] == "randint" else spec
             for name, spec in merged_search_space.items()
             if spec.get("requires") is None or self._fixed_params.get(spec["requires"]) is not None
         }
@@ -611,12 +613,13 @@ def _discover_sequences(
         Sorted list of sequence names.
 
     Raises:
-        ValueError: If a ``seqmap`` entry is absolute, has a drive or contains ``..``.
+        ValueError: If a ``seqmap`` entry is absolute, has a drive or leads out of the folder with ``..``.
     """
     detections_dir = Path(detections_dir)
     if seqmap is not None:
         lines = (line.strip() for line in _read_seqmap_text(Path(seqmap)).splitlines())
         names = [line for line in lines if line and not line.startswith("#") and line.lower() != "name"]
+        names = _collapse_inner_parents(names, seqmap)
         _reject_escaping_sequence_names(names, seqmap)
         return names
     return sorted(p.stem for p in detections_dir.glob("*.txt") if not p.name.startswith("."))

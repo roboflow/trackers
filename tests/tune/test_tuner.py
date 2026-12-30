@@ -12,6 +12,7 @@ import re
 import warnings
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import cv2
@@ -764,13 +765,21 @@ class TestTunerRun:
             key: value for key, value in defaults.items() if key != name
         }
 
-    def test_fractional_randint_bounds_are_rejected(self, tmp_path: Path) -> None:
-        """Optuna would cut the bound 30.5 to 30 and try a value outside the requested range."""
+    @pytest.mark.parametrize(
+        ("bounds", "cut"),
+        [pytest.param([30.5, 31], [30, 31], id="fraction"), pytest.param(["3", "5"], [3, 5], id="text")],
+    )
+    def test_deprecated_randint_bounds_are_cut_as_before(
+        self, tmp_path: Path, bounds: list[Any], cut: list[int]
+    ) -> None:
+        """Bounds that 2.7.2 cut to whole numbers still tune within the cut range, with a warning."""
         gt_dir, det_dir = _setup_dirs(tmp_path)
-        search_space = {"lost_track_buffer": {"type": "randint", "range": [30.5, 31]}}
+        search_space = {"lost_track_buffer": {"type": "randint", "range": bounds}}
 
-        with pytest.raises(ValueError, match=r"'lost_track_buffer'.*whole-number bounds, got \[30\.5, 31\]"):
-            Tuner("bytetrack", gt_dir, det_dir, n_trials=1, seed=0, search_space=search_space)
+        with pytest.warns(FutureWarning, match=r"'lost_track_buffer'.*from 2\.10\.0 this raises ValueError"):
+            tuner = Tuner("bytetrack", gt_dir, det_dir, n_trials=1, seed=0, search_space=search_space)
+
+        assert tuner._search_space["lost_track_buffer"]["range"] == cut
 
     @pytest.mark.parametrize(
         ("low", "fixed_params"),

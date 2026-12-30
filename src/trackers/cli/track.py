@@ -72,7 +72,9 @@ class DetectionOptions:
         mot_file: Path to a pre-computed MOT-format detector-output file.
             Mutually exclusive with ``model``; supply one or the other.
         confidence: Detection confidence threshold. When omitted, a model
-            uses ``0.5`` and every row of ``mot_file`` is kept.
+            uses ``0.5``. Every row of ``mot_file`` is kept; setting this for a
+            ``mot_file`` is deprecated since 2.7.3, and from 2.10.0 it filters
+            those rows.
         device: Inference device: ``auto``, ``cpu``, ``cuda``, ``cuda:0``,
             ``mps``.
         api_key: Roboflow API key (required for private custom models).
@@ -472,6 +474,14 @@ def track_command(
 
     confidence = detection.confidence
     if detection.mot_file is not None:
+        if confidence is not None:
+            warnings.warn(
+                "--detection.confidence does not filter --detection.mot_file rows yet, so every row is kept, as in "
+                "2.7.2. Deprecated since 2.7.3: from 2.10.0 it filters these rows. Leave it out to keep every row.",
+                FutureWarning,
+                stacklevel=2,
+            )
+            confidence = None  # Remove in 2.10.0, so that the value filters the rows.
         model_obj: AnyModel | None = None
         try:
             detections_data: dict | None = load_mot_file(detection.mot_file)

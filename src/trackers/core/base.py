@@ -14,7 +14,7 @@ import sys
 import types
 import warnings
 from abc import ABC, abstractmethod
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, fields, is_dataclass
 from numbers import Real
 from typing import Any, ClassVar, Protocol, Union, cast, get_args, get_origin, get_type_hints
@@ -313,11 +313,33 @@ def _validate_search_space_entry(
         raise ValueError(f"{cls_name}: search_space[{key!r}]['range'] must be a 2-element sequence, got {rng!r}")
     if rng[0] >= rng[1]:
         raise ValueError(f"{cls_name}: search_space[{key!r}]['range'] must have low < high, got {rng!r}")
-    # Optuna cuts a fractional bound to a whole number, which can lie outside the requested range.
-    if space_type == "randint" and not all(isinstance(bound, Real) and bound % 1 == 0 for bound in rng):
-        raise ValueError(
-            f"{cls_name}: search_space[{key!r}]['range'] with type 'randint' must have whole-number bounds, got {rng!r}"
-        )
+    if space_type == "randint":
+        _check_randint_bounds(f"{cls_name}: search_space[{key!r}]['range']", rng)
+
+
+def _check_randint_bounds(label: str, rng: Any) -> None:
+    """Check the two bounds of a ``randint`` search range.
+
+    Args:
+        label: Setting named in the messages.
+        rng: The two bounds.
+
+    Raises:
+        ValueError: If a bound cannot be cut to a whole number.
+    """
+    if all(isinstance(bound, Real) and bound % 1 == 0 for bound in rng):
+        return
+    message = f"{label} with type 'randint' must have whole-number bounds, got {rng!r}"
+    try:
+        cut = [int(bound) for bound in rng]
+    except (TypeError, ValueError, OverflowError) as e:
+        raise ValueError(message) from e
+    # Optuna cuts such a bound, so the value it tries can lie outside the requested range.
+    warnings.warn(
+        f"{message}. It is cut to {cut}. Deprecated since 2.7.3: from 2.10.0 this raises ValueError.",
+        FutureWarning,
+        stacklevel=4,
+    )
 
 
 _CONFIDENCE_SETTINGS = ("track_activation_threshold", "high_conf_det_threshold")
@@ -344,7 +366,7 @@ def _check_state_estimator_class(value: Any, members: Sequence[str]) -> None:
         members: Attributes and methods that the tracker uses on an estimator.
 
     Raises:
-        TypeError: If ``value`` is not callable, the call fails, or the result lacks one of ``members``.
+        TypeError: If ``value`` is not callable, cannot be called with a box, or the result lacks one of ``members``.
     """
     expected = "state_estimator_class must be a state estimator class such as XYXYStateEstimator"
     if not callable(value):
@@ -352,9 +374,30 @@ def _check_state_estimator_class(value: Any, members: Sequence[str]) -> None:
     try:
         estimator = value(np.array([0.0, 0.0, 10.0, 10.0]))
     except Exception as e:
-        raise TypeError(f"{expected}, got {value!r}, which fails for a box: {e}") from e
+        message = f"{expected}, got {value!r}, which fails for a box: {e}"
+        if not _accepts_box(value):
+            raise TypeError(message) from e
+        # A factory may refuse the sample box and still work for the boxes of a video.
+        warnings.warn(
+            f"{message}. Deprecated since 2.7.3: from 2.10.0 this raises TypeError. Make it accept the box "
+            "[0, 0, 10, 10].",
+            FutureWarning,
+            stacklevel=4,
+        )
+        return
     if missing := _missing_members(estimator, members):
         raise TypeError(f"{expected}, got {value!r}, which returns {type(estimator).__name__} without {missing}")
+
+
+def _accepts_box(value: Callable[..., Any]) -> bool:
+    """Return whether ``value`` can be called with one box, whatever it then does with it."""
+    if inspect.isabstract(value):
+        return False
+    try:
+        inspect.signature(value).bind(None)
+    except (TypeError, ValueError):
+        return False
+    return True
 
 
 def _needs_instance(value: Any, method: str) -> bool:

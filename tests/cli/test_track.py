@@ -1815,35 +1815,36 @@ class TestTrackCommandSourceAndOutputMistakes:
 
 
 class TestTrackCommandConfidenceThreshold:
-    """The threshold always applies to a model, and to MOT rows only when the user sets it."""
+    """The threshold applies to a model; for MOT rows it is ignored until 2.10.0 and warns when set."""
 
     @pytest.mark.parametrize("with_source", [True, False], ids=["frames", "mot-only"])
     @pytest.mark.parametrize(
-        ("arguments", "config", "expected"),
+        ("arguments", "config", "warns"),
         [
-            pytest.param([], {}, {0.3, 0.5, 0.9}, id="unset"),
-            pytest.param(["--detection.confidence", "0.5"], {}, {0.5, 0.9}, id="explicit-model-default"),
-            pytest.param([], {"confidence": 0.9}, {0.9}, id="config-file"),
-            pytest.param([], {"confidence": None}, {0.3, 0.5, 0.9}, id="config-file-null"),
+            pytest.param([], {}, False, id="unset"),
+            pytest.param(["--detection.confidence", "0.5"], {}, True, id="explicit-model-default"),
+            pytest.param([], {"confidence": 0.9}, True, id="config-file"),
+            pytest.param([], {"confidence": None}, False, id="config-file-null"),
         ],
     )
-    def test_mot_rows_are_filtered_only_on_request(
+    def test_mot_rows_are_all_kept(
         self,
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
+        recwarn: pytest.WarningsRecorder,
         with_source: bool,
         arguments: list[str],
         config: dict[str, float | None],
-        expected: set[float],
+        warns: bool,
     ) -> None:
-        """Rows equal to the threshold stay, and a run without the option keeps every row."""
+        """Every row is kept, as in 2.7.2, and only a run that sets the threshold is told it will filter."""
         config_file = tmp_path / "run.yaml"
         config_file.write_text(yaml.dump({"detection": config}), encoding="utf-8")
         mot_file = _write_mot_file(tmp_path / "det.txt", confidences=(0.3, 0.5, 0.9))
         results = tmp_path / "results.txt"
         source = ["--source", str(_write_image_folder(tmp_path / "frames"))] if with_source else []
         outputs = ["--detection.mot_file", str(mot_file), "--output.mot_results", str(results)]
-        # SORT confirms low-confidence boxes too, so only the option under test can remove a row.
+        # SORT confirms low-confidence boxes too, so only the threshold could remove a row.
         tracker = ["--tracker", "sort", "--tracker.min_consecutive_frames", "1"]
         monkeypatch.setattr(
             "sys.argv", ["trackers", "track", "--config", str(config_file), *source, *arguments, *tracker, *outputs]
@@ -1852,7 +1853,9 @@ class TestTrackCommandConfidenceThreshold:
         exit_code = main()
 
         assert exit_code == 0
-        assert _written_confidences(results) == expected
+        assert _written_confidences(results) == {0.3, 0.5, 0.9}
+        messages = [str(w.message) for w in recwarn if w.category is FutureWarning]
+        assert any("from 2.10.0 it filters these rows" in message for message in messages) is warns
 
     @pytest.mark.parametrize(
         ("confidence", "expected"),
