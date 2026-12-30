@@ -453,10 +453,14 @@ class McByteTracker(BaseTracker):
                 outside 0 to 1.
 
         Note:
-            An error raised by the mask manager leaves the tracks, the frame count and the
-            timestamp unchanged, so the same call can be repeated. ``MaskManager`` then
-            makes its masks again if the propagator had failed. A custom manager with its
-            own ``get_updated_masks`` has to accept the same arguments again.
+            When ``update()`` passes on an error of the mask manager, the tracks, the frame
+            count and the timestamp are unchanged, so the same call can be repeated.
+            ``MaskManager`` then makes its masks again if the propagator had failed. A custom
+            manager with its own ``get_updated_masks`` has to accept the same arguments again.
+
+            An out-of-memory error of PyTorch is not passed on. It is logged, the frame is
+            tracked with IoU only and ``update()`` returns as usual, so do not repeat that
+            call. After three such errors in a row, masks stay off until ``reset()``.
 
         Warns:
             UserWarning: If ``timestamp`` is earlier than the previous call

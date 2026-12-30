@@ -156,15 +156,17 @@ class Tuner:
             ``tracker.update(..., frame=)``. Required when ``fixed_params``
             sets ``enable_cmc=True`` or passes a ``reid_model``.
         seed: Random seed for Optuna's TPE sampler. When set, repeated runs with
-            the same data and ``n_trials`` sample the same hyperparameters
-            (excluding the deterministic baseline trial when
-            ``enqueue_defaults=True``). Defaults to ``None`` (non-deterministic).
+            the same data and ``n_trials`` sample the same hyperparameters. The
+            defaults in the baseline trial do not depend on the seed, but a
+            parameter that this trial samples does (see ``enqueue_defaults``).
+            Defaults to ``None`` (non-deterministic).
         threshold: IoU threshold forwarded to ``evaluate_mot_sequences``.
             Defaults to ``0.5``.
         seqmap: Optional path to a sequence map file. The listed sequences and
             their ground-truth paths are resolved at initialization and used for every trial.
             An entry can include a folder, such as ``train/seq1``, but cannot be an absolute
-            path, name a drive or contain ``..``.
+            path, name a drive or contain ``..``. Without a map, the sequences are the
+            ``*.txt`` files directly in ``detections_dir``; subfolders are not searched.
         search_space: Entries that replace or add to the tracker's
             ``search_space`` for this run, validated the same way. Use it to fit
             a range to your data, e.g.
