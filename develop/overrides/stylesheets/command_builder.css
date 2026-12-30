@@ -147,6 +147,17 @@
   );
 }
 
+/* Fits the longest tracker flag, min_iou_threshold_unconfirmed_assoc */
+.cb-row--wide-label {
+  --cb-label-col: 35ch;
+}
+
+/* Fields the selected tracker does not accept */
+.cb-row[hidden],
+.cb-checkbox[hidden] {
+  display: none;
+}
+
 .cb-label {
   color: #888;
 }

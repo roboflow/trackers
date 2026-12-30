@@ -2775,7 +2775,7 @@
 <li>Implement it under the <a href="#clean-room-requirements">clean room requirements</a> in <code>src/trackers/core/&lt;name&gt;/</code>, as a subclass of <code>BaseTracker</code> with a unique <code>tracker_id</code>. Defining <code>tracker_id</code> registers the tracker with the CLI, which builds its options from the type hints and docstring of <code>__init__</code>. Define <code>search_space</code> to support tuning.</li>
 <li>Export the class from <code>src/trackers/__init__.py</code>, which also makes sure it is registered when the package is imported.</li>
 <li>Add its ID to <code>tests/core/shared_ids.py</code> so the shared tracker tests cover it, and add tests for what is specific to it.</li>
-<li>Add a page in <code>docs/trackers/</code>, an entry in <code>docs/api/trackers.md</code> and the <code>mkdocs.yml</code> navigation.</li>
+<li>Add a page in <code>docs/trackers/</code>, an entry in <code>docs/api/trackers.md</code> and the <code>mkdocs.yml</code> navigation. Add its ID and defaults to <code>docs/javascripts/command_builder.json</code>, which the command builder on the Track Objects page reads.</li>
 <li>Report HOTA, IDF1 and MOTA on a public benchmark following the <a href="https://github.com/roboflow/trackers/blob/develop/docs/evaluations/methodology.md">methodology</a>, with the commands to reproduce them.</li>
 </ol>
 <h2 id="clean-room-requirements">Clean Room Requirements</h2>

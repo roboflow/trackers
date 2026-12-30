@@ -3751,6 +3751,9 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 <p><em>Fixed:</em> <strong><code>xyxy_to_xywh</code> and <code>xywh</code> overlaps handle narrow and wide box types</strong> — <code>xyxy_to_xywh</code> keeps the center of 64-bit integer boxes beyond <code>2**52</code> exact until it is rounded to float64, and batches of int16 or float16 boxes no longer overflow the width or round the center in the narrow type. <code>box_iou</code> and <code>box_ioa</code> widen object arrays of narrow NumPy integers before adding the width, so an int16 box ending above 32767 no longer scores 0 against itself (<a href="https://github.com/roboflow/trackers/pull/725">#725</a>).</p>
 </li>
 <li>
+<p><em>Fixed:</em> <strong>The docs command builder uses each tracker's own defaults</strong> — it showed SORT values for ByteTrack and left them out of the command, so choosing an activation threshold of 0.25 ran with 0.7. It now offers all six trackers with only the options each accepts, adds MOT output, camera motion and ReID, saves a video by default, quotes paths and lists for the shell, reports numbers out of range and an output path that equals the source or the other output, and labels every input (<a href="https://github.com/roboflow/trackers/pull/733">#733</a>).</p>
+</li>
+<li>
 <p><strong><code>--detection.confidence</code> applies to <code>--detection.mot_file</code> rows when you set it</strong> — it was ignored for MOT files. A run that leaves it out keeps every row, and a detection model still uses 0.5. A saved <code>--config</code> file that contains <code>confidence: 0.5</code> counts as set, so it now filters MOT rows (<a href="https://github.com/roboflow/trackers/pull/732">#732</a>).</p>
 </li>
 <li>
