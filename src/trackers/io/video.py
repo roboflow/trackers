@@ -20,6 +20,10 @@ from trackers.io.paths import _resolve_video_output_path
 logger = logging.getLogger("trackers.io.video")
 
 _DEFAULT_OUTPUT_FPS = 30.0
+# Start of a URL other than `file:`, anywhere in a source. A scheme has at least two characters here, so a Windows drive
+# letter never matches. One slash is enough, because `Path` merges the two of a URL.
+_URL_START = re.compile(r"(?<![a-z0-9+.-])(?!file:)([a-z0-9+.-]{2,}):[/\\]+", re.IGNORECASE)
+_URL_HOST = re.compile(r"(\[[\w:.%]+\]|[\w.-]+)(:\d+)?")
 
 
 def frames_from_source(
@@ -48,6 +52,27 @@ def frames_from_source(
         yield from _iter_capture_frames(_open_capture(source), source)
 
 
+def _display_source(src: str | int | Path) -> str:
+    """Return the form of a source used in messages.
+
+    Args:
+        src: Source accepted by `frames_from_source`.
+
+    Returns:
+        Scheme and host for a source that contains a URL, such as `'rtsp://camera.local:554/...'`, or only the scheme
+        when the host is unclear. The `repr` of `src` for every other source.
+    """
+    text = str(src)
+    url = _URL_START.search(text)
+    if url is None:
+        return repr(src)
+    authority, *rest = re.split(r"[/\\?#]", text[url.end() :], maxsplit=1)
+    host = authority.rpartition("@")[2]
+    # An "@" after the first separator leaves open which part is the host.
+    is_clear = _URL_HOST.fullmatch(host) is not None and "@" not in "".join(rest)
+    return repr(f"{url[1]}://{host}/..." if is_clear else f"{url[1]}://...")
+
+
 def _open_capture(src: str | int | Path) -> cv2.VideoCapture:
     """Open a video file, webcam, or network stream.
 
@@ -59,7 +84,7 @@ def _open_capture(src: str | int | Path) -> cv2.VideoCapture:
         src = int(src)
     cap = cv2.VideoCapture(str(src) if isinstance(src, Path) else src)
     if not cap.isOpened():
-        raise ValueError(f"Cannot open video/capture source: {src!r}")
+        raise ValueError(f"Cannot open video/capture source: {_display_source(src)}")
     return cap
 
 
@@ -77,7 +102,7 @@ def _iter_capture_frames(
             frame_id += 1
             yield frame_id, frame
     except Exception as e:
-        raise RuntimeError(f"Failed while reading from capture source {src!r}") from e
+        raise RuntimeError(f"Failed while reading from capture source {_display_source(src)}") from e
     finally:
         cap.release()
 
