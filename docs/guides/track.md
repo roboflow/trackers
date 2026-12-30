@@ -83,6 +83,8 @@ Read frames from video files, webcams, RTSP streams, or image directories. Each 
 
 Choose a model, a tracker and an output, then copy the `trackers track` command. The builder covers the most common options, and each tracker starts from its own default values. The built-in models need the [`detection` extra](install.md#detection), and ReID needs the [`reid` extra](install.md#reid-bot-sort-appearance). McByte runs here without its mask pipeline; see the [McByte page](../trackers/mcbyte.md) to turn it on. All arguments are in the [CLI reference](#cli-reference) below.
 
+The command is written for bash and zsh, the usual shells on Linux and macOS. On Windows, run it in Git Bash or WSL. Command Prompt and PowerShell read some of its quotes and line breaks differently.
+
 <div id="command-builder-widget"></div>
 
 ---
@@ -161,7 +163,7 @@ Trackers don't detect objects—they link detections across frames. A detection 
     trackers track \
         --source source.mp4 \
         --detection.model rfdetr-medium \
-        --detection.confidence 0.3 \
+        --detection.confidence 0.4 \
         --detection.device cuda \
         --filters.classes "[person,car]" \
         --output.video output.mp4
@@ -493,16 +495,16 @@ The **Values** columns show the type and the useful range or the options. Most r
 
 #### Input and detection
 
-| Argument                 | Description                                                                                                                                | Values                                                                                                 |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
-| `--config`               | Configuration file with the same settings as the flags.                                                                                    | path                                                                                                   |
-| `--print_config`         | Print the configuration after all other arguments are applied, then exit.                                                                  | flag                                                                                                   |
-| `--source`               | Video, webcam, stream or folder of images to track. See the notes below.                                                                   | path, URL or device index such as `0`                                                                  |
-| `--detection.model`      | Detection model. If omitted, `rfdetr-nano`. Models with `seg` in the name also give masks.                                                 | `rfdetr-nano`, `rfdetr-small`, `rfdetr-medium`, `rfdetr-large`, `rfdetr-seg-*`, or a Roboflow model ID |
-| `--detection.confidence` | Minimum detection confidence. Lower values find more objects but add noise. If omitted, a model uses `0.5` and a MOT file is not filtered. | float, `0` to `1`                                                                                      |
-| `--detection.device`     | Device for the detection model.                                                                                                            | `auto`, `cpu`, `cuda`, `cuda:0`, `mps`                                                                 |
-| `--detection.api_key`    | Roboflow API key for custom hosted models.                                                                                                 | text                                                                                                   |
-| `--detection.mot_file`   | Read detections from a MOT file instead of a model. Cannot be combined with `--detection.model`.                                           | path                                                                                                   |
+| Argument                 | Description                                                                                                                                                                                                                                                                                          | Values                                                                                                 |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `--config`               | Configuration file with the same settings as the flags.                                                                                                                                                                                                                                              | path                                                                                                   |
+| `--print_config`         | Print the configuration after all other arguments are applied, then exit.                                                                                                                                                                                                                            | flag                                                                                                   |
+| `--source`               | Video, webcam, stream or folder of images to track. See the notes below.                                                                                                                                                                                                                             | path, URL or device index such as `0`                                                                  |
+| `--detection.model`      | Detection model. If omitted, `rfdetr-nano`. Models with `seg` in the name also give masks.                                                                                                                                                                                                           | `rfdetr-nano`, `rfdetr-small`, `rfdetr-medium`, `rfdetr-large`, `rfdetr-seg-*`, or a Roboflow model ID |
+| `--detection.confidence` | Minimum confidence of the boxes that the model or the MOT file gives. Lower values keep more objects but add noise. A model also has [its own threshold](detection-quality.md#detector-threshold), which this option does not change. If omitted, `0.5` for a model, and a MOT file is not filtered. | float, `0` to `1`                                                                                      |
+| `--detection.device`     | Device for the detection model.                                                                                                                                                                                                                                                                      | `auto`, `cpu`, `cuda`, `cuda:0`, `mps`                                                                 |
+| `--detection.api_key`    | Roboflow API key for custom hosted models.                                                                                                                                                                                                                                                           | text                                                                                                   |
+| `--detection.mot_file`   | Read detections from a MOT file instead of a model. Cannot be combined with `--detection.model`.                                                                                                                                                                                                     | path                                                                                                   |
 
 - `--source` accepts video files (`.mp4`, `.avi`), webcam indices, stream URLs (such as `rtsp://`, `rtmp://`, `udp://` or `http://`) and image folders.
 - A source that cannot be opened, or a missing or invalid `--detection.mot_file`, prints `Error: ...` and exits with code 1.
@@ -523,7 +525,11 @@ The **Values** columns show the type and the useful range or the options. Most r
 
 #### Tracker
 
-Options that not every tracker accepts are marked in [Options by tracker](#options-by-tracker). IoU thresholds can be below `0` only with `giou`, `diou` or `ciou`, whose scores can be negative.
+Options that not every tracker accepts are marked in [Options by tracker](#options-by-tracker). Some IoU thresholds can be outside the range in the table:
+
+- With `giou`, `diou` or `ciou`, scores can be negative. `min_iou_threshold` and, for `botsort`, `min_iou_threshold_second_assoc` can then be below `0`.
+- With ReID on and `--tracker.reid_config.fusion adaptive`, `botsort` adds appearance to the IoU. `min_iou_threshold_first_assoc` and `min_iou_threshold_unconfirmed_assoc` can then be above `1`, up to `2.25` with the default ReID weights.
+- `mcbyte` has no exception. With every `iou_variant`, a threshold outside `0` to `1` stops the run with an error when a matching pass uses it.
 
 | Argument                                        | Description                                                                                                                                                                                       | Values                                                                          |
 | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
@@ -593,6 +599,6 @@ Setting `--reid.model`, `--reid.architecture` or `--reid.device` to a value othe
 | `--show.masks`         | Draw segmentation masks. Needs a `rfdetr-seg-*` model.                                                              | flag   |
 | `--show.trajectories`  | Draw the recent path of each track.                                                                                 | flag   |
 
-- An output path equal to an input, to an image in the `--source` folder or to the other output path is an error.
+- An output path equal to `--source`, `--detection.mot_file` or the other output path is an error, and so is an image in the `--source` folder. Other input files, such as `--config`, are not checked: with `--output.overwrite`, an output at the same path replaces them.
 - A run without `--output.video`, `--output.mot_results` or `--display` prints a warning, because its results are neither saved nor shown.
 - Trajectories do not follow camera motion. For a moving camera, use [`MotionAwareTraceAnnotator`](../api/motion.md#motionawaretraceannotator) in Python.

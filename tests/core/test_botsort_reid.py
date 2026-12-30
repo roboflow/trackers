@@ -11,6 +11,7 @@ from __future__ import annotations
 import subprocess
 import sys
 import warnings
+from typing import Any
 
 import numpy as np
 import pytest
@@ -368,6 +369,13 @@ class _FlakyReIDEncoder(_KeyedReIDEncoder):
         return super().extract_embeddings(detections, frame)
 
 
+class _UncopyableFrame(np.ndarray):
+    """Frame that is too large to be copied."""
+
+    def copy(self, order: Any = "C") -> np.ndarray:
+        raise MemoryError("no memory for the frame copy")
+
+
 class TestEncoderFailure:
     """A call that fails in the encoder leaves BoT-SORT as it was, so the same call can be retried."""
 
@@ -402,6 +410,21 @@ class TestEncoderFailure:
             assert (tracker.frame_id, tracker._last_timestamp) == (control.frame_id, control._last_timestamp)
 
         np.testing.assert_array_equal(result.tracker_id, [0])
+
+    def test_retry_after_failed_frame_copy_predicts_again(self) -> None:
+        """Running out of memory on the frame copy for the encoder does not use up the timestamp."""
+        tracker, _ = self._tracker()
+        control, _ = self._tracker()
+        for each in (tracker, control):
+            each.update(_detection(self._BOXES[0]), frame=_frame(0), timestamp=0.0)
+
+        with pytest.raises(MemoryError, match="frame copy"):
+            tracker.update(_detection(self._BOXES[1]), frame=_frame(1).view(_UncopyableFrame), timestamp=0.04)
+        assert (tracker.frame_id, tracker._last_timestamp) == (control.frame_id, control._last_timestamp)
+
+        for each in (tracker, control):
+            each.update(_detection(self._BOXES[1]), frame=_frame(1), timestamp=0.04)
+        np.testing.assert_array_equal(tracker.tracked_objects.xyxy, control.tracked_objects.xyxy)
 
     def test_skipped_update_does_not_call_encoder(self) -> None:
         """An update that is skipped for a backwards timestamp does not pay for embeddings.

@@ -34,7 +34,7 @@ The first three live in `trackers.core.masks` and are tracker-agnostic: nothing 
     pip install "trackers[mask]"
     ```
 
-    `inspect sam` builds only SAM. `inspect mcbyte --modes=[locked_iou]` builds neither SAM nor Cutie and needs only PyTorch from the extra.
+    `inspect sam` builds only SAM. `inspect mcbyte --modes='[locked_iou]'` builds neither SAM nor Cutie and needs only PyTorch from the extra.
 
     Without the extra the command exits with an install hint rather than a traceback.
 
@@ -136,7 +136,7 @@ trackers inspect mcbyte \
     --mask.device cuda
 ```
 
-Both runs save per-frame visualizations and MOTChallenge-format results, so the two directories can be diffed or scored against each other. `--modes=[locked_iou]` runs just one of them.
+Both runs save per-frame visualizations and MOTChallenge-format results, so the two directories can be diffed or scored against each other. `--modes='[locked_iou]'` runs just one of them.
 
 Detection files are read as either `mot_tlwh` (`frame,id,left,top,width,height,confidence,...`, identity column ignored) or `xyxy` (`frame,x1,y1,x2,y2,confidence`).
 
@@ -147,7 +147,7 @@ Every `inspect` command follows the same rules as the rest of the CLI:
 - `--image-dir` and `--image_dir` are the same option.
 - `--config run.yaml` supplies the same keys from a file.
 - Boolean options have a negative half, such as `--cmc.no_enable`.
-- List options take bracket syntax (`--modes=[locked_iou]`) and append with `+`.
+- List options take bracket syntax (`--modes='[locked_iou]'`) and append with `+`.
 - `sam`, `cutie` and `mask-manager` reject box coordinates that are `nan` or `inf`.
 
 Outputs go to `outputs/inspect/<component>/` under the current working directory. `sam` writes one file, `outputs/inspect/sam/sam_masks.jpg`, and overwrites it on each run unless you pass `--output_path`. The other commands make one timestamped directory per run. `mask-manager` groups its runs by mode first, so they land in `outputs/inspect/mask-manager/<mode>/`, and a manual run is never mixed in with a ground-truth one. The resolved path is printed when the run finishes.

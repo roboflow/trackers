@@ -257,8 +257,18 @@ def test_propagate_retains_single_feature_entry_and_reset_clears_it() -> None:
 
 
 @pytest.mark.parametrize("restart", ["reset", "initialize"])
-@pytest.mark.parametrize("failing_step", ["propagate", "add_masks"])
-def test_restart_after_an_interrupted_step_leaves_nothing_behind(restart: str, failing_step: str) -> None:
+@pytest.mark.parametrize(
+    ("failing_step", "features_encoded"),
+    [
+        pytest.param("propagate", True, id="propagate"),
+        pytest.param("add_masks", True, id="add_masks"),
+        # Before the step, `add_masks` has already stored the features one index ahead of the time index.
+        pytest.param("add_masks", False, id="add_masks-before-the-time-index-moves"),
+    ],
+)
+def test_restart_after_an_interrupted_step_leaves_nothing_behind(
+    restart: str, failing_step: str, features_encoded: bool
+) -> None:
     """Objects and image features of an interrupted step must not reach the masks of the next segment."""
     prob = torch.zeros((3, 2, 2), dtype=torch.float32)
     prob[0] = 1.0
@@ -268,12 +278,16 @@ def test_restart_after_an_interrupted_step_leaves_nothing_behind(restart: str, f
     masks = MaskOutput(masks=np.ones((1, 2, 2), dtype=bool), tracklet_mask_dict={20: 0})
     propagator.propagate(frame=frame)
 
-    # The step stores the image features and then runs out of memory.
+    interrupted_index = processor.curr_ti + 1
+
+    # The step runs out of memory, after it has stored the image features or right at its start.
     with patch.object(processor, "step", side_effect=RuntimeError("out of memory")):
-        processor.curr_ti += 1
-        processor.image_feature_store.get_features(processor.curr_ti, frame)
+        if features_encoded:
+            processor.curr_ti += 1
+            processor.image_feature_store.get_features(processor.curr_ti, frame)
         with pytest.raises(RuntimeError, match="out of memory"):
             propagator.propagate(frame) if failing_step == "propagate" else propagator.add_masks(frame, masks)
+    assert interrupted_index in processor.image_feature_store._store
 
     if restart == "reset":
         propagator.reset()

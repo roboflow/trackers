@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import builtins
+import os
 from collections.abc import Mapping, Sequence
 from dataclasses import fields
 from pathlib import Path
@@ -48,6 +49,7 @@ from trackers.core.base import BaseTracker
 from trackers.core.botsort.tracker import BoTSORTTracker
 from trackers.core.bytetrack.tracker import ByteTrackTracker
 from trackers.io._image import _write_image
+from trackers.io.paths import _is_same_file
 from trackers.reid.config import ReIDConfig
 from trackers.utils.cmc import CMC
 
@@ -1063,6 +1065,7 @@ class TestTrackCommandLostSource:
         readable_frames: int,
     ) -> None:
         """The run exits 1, reports the loss, and keeps the rows written before it."""
+        monkeypatch.chdir(tmp_path)  # a folder named `0` in the working directory would be read instead of the webcam
         monkeypatch.setattr(_FakeCapture, "readable_frames", readable_frames)
         monkeypatch.setattr(cv2, "VideoCapture", _FakeCapture)
         results = tmp_path / "results.txt"
@@ -1116,6 +1119,38 @@ class TestTrackCommandLostSource:
         )
 
         assert exit_code == 0
+
+    @pytest.mark.parametrize(
+        ("source", "frame_count"),
+        [
+            pytest.param("clip.mp4", 12.0, id="local-file"),
+            pytest.param("clip.mp4", 0.0, id="local-file-of-unknown-length"),
+            pytest.param("https://host/clip.mp4", 12.0, id="http-recording"),
+        ],
+    )
+    def test_recording_without_readable_frame_exits_with_error(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+        source: str,
+        frame_count: float,
+    ) -> None:
+        """A recording that opens but gives no frame, such as one with damaged data, is not a finished run."""
+        monkeypatch.setattr(_FakeCapture, "readable_frames", 0)
+        monkeypatch.setattr(_FakeCapture, "frame_count", frame_count)
+        monkeypatch.setattr(cv2, "VideoCapture", _FakeCapture)
+
+        exit_code = track_command(
+            source=source,
+            detection=DetectionOptions(mot_file=_write_mot_file(tmp_path / "det.txt")),
+            output=OutputOptions(mot_results=tmp_path / "results.txt"),
+        )
+
+        captured = capsys.readouterr()
+        assert exit_code == 1
+        assert captured.err.startswith("Error: No frame could be read from the source.")
+        assert "✗" in captured.out
 
     @pytest.mark.parametrize("stop_with", ["quit-key", "ctrl-c", "ctrl-c-while-connecting"])
     def test_stopping_a_live_source_is_a_success(
@@ -1231,9 +1266,14 @@ class TestTrackCommandLostSource:
     @pytest.mark.parametrize("error", [ValueError("bug"), RuntimeError("bug"), OSError("bug"), cv2.error("bug")])
     @pytest.mark.parametrize("failing", ["tracker", "model"])
     def test_tracker_and_model_errors_are_not_reported_as_source_errors(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failing: str, error: Exception
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+        failing: str,
+        error: Exception,
     ) -> None:
-        """Error types that frame reading can raise still propagate when they come from elsewhere."""
+        """Error types that frame reading can raise still propagate, and do not blame the source, from elsewhere."""
         model = Mock(side_effect=error) if failing == "model" else _FakeDetectionModel()
         monkeypatch.setattr("trackers.cli.track._init_model", lambda *args, **kwargs: model)
         if failing == "tracker":
@@ -1241,6 +1281,10 @@ class TestTrackCommandLostSource:
 
         with pytest.raises(type(error), match="bug"):
             track_command(source=str(_write_image_folder(tmp_path / "frames")))
+
+        progress = capsys.readouterr().out
+        assert "(failed)" in progress
+        assert "source lost" not in progress
 
 
 class TestTrackCommandWithoutOutput:
@@ -1325,11 +1369,31 @@ class TestTrackCommandSourceAndOutputMistakes:
         load_model.assert_not_called()
         assert not results.exists()
 
+    def test_unlistable_image_folder(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """An image folder without list permission exits 1 with one error and creates no results file."""
+        folder = _write_image_folder(tmp_path / "frames")
+        mot_file = _write_mot_file(tmp_path / "det.txt")
+        monkeypatch.setattr(Path, "iterdir", Mock(side_effect=PermissionError("not allowed")))
+        results = tmp_path / "results.txt"
+
+        exit_code = track_command(
+            source=str(folder),
+            detection=DetectionOptions(mot_file=mot_file),
+            output=OutputOptions(mot_results=results),
+        )
+
+        assert exit_code == 1
+        assert capsys.readouterr().err.startswith(f"Error: Cannot read source {folder}: ")
+        assert not results.exists()
+
     @pytest.mark.parametrize("source", ["7", "rtsp://camera/stream"])
     def test_unreachable_live_source(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], source: str
     ) -> None:
         """A webcam or stream that cannot be opened exits 1 and leaves no empty results file."""
+        monkeypatch.chdir(tmp_path)  # a folder named `7` in the working directory would be read instead of the webcam
         monkeypatch.setattr(_FakeCapture, "opened", False)
         monkeypatch.setattr(cv2, "VideoCapture", _FakeCapture)
         results = tmp_path / "results.txt"
@@ -1486,6 +1550,232 @@ class TestTrackCommandSourceAndOutputMistakes:
         assert exit_code == 1
         assert capsys.readouterr().err.startswith(f"Error: --output.{option} is an image in the --source folder: ")
         assert {path: path.read_bytes() for path in folder.iterdir()} == before
+
+    @pytest.mark.parametrize(
+        ("source", "output"),
+        [
+            pytest.param("frames", "new/../alias.txt", id="hard-link-past-missing-folder"),
+            pytest.param("frames/%d.png", "frames/1.png", id="numbered-pattern"),
+        ],
+    )
+    def test_frame_reached_indirectly_is_kept(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], source: str, output: str
+    ) -> None:
+        """A frame stays protected behind a hard link and a missing folder, and in a numbered source pattern."""
+        folder = _write_image_folder(tmp_path / "frames", frame_count=2)
+        try:
+            (tmp_path / "alias.txt").hardlink_to(folder / "1.png")
+        except OSError as exc:
+            pytest.skip(f"Links are unavailable: {exc}")
+        before = {path: path.read_bytes() for path in folder.iterdir()}
+
+        exit_code = track_command(
+            source=str(tmp_path / source),
+            detection=DetectionOptions(mot_file=_write_mot_file(tmp_path / "det.txt")),
+            output=OutputOptions(mot_results=tmp_path / output, overwrite=True),
+        )
+
+        assert exit_code == 1
+        assert capsys.readouterr().err.startswith("Error: --output.mot_results is an image in the --source folder: ")
+        assert {path: path.read_bytes() for path in folder.iterdir()} == before
+
+    @pytest.mark.parametrize(
+        ("video", "mot_results", "message"),
+        [
+            pytest.param(
+                "out.mp4", "out.mp4/output.mp4", "--output.mot_results is inside --output.video", id="results-in-video"
+            ),
+            pytest.param(
+                "out", "out.mp4/output.mp4", "--output.mot_results is inside --output.video", id="suffix-added-to-video"
+            ),
+            pytest.param("out/a.mp4", "out", "--output.video is inside --output.mot_results", id="video-in-results"),
+            pytest.param("folder", None, "Output path 'folder/output.mp4' is a folder", id="video-is-folder"),
+            pytest.param(None, "folder", "Output path 'folder' is a folder", id="results-is-folder"),
+        ],
+    )
+    @pytest.mark.parametrize("overwrite", [True, False], ids=["overwrite", "no-overwrite"])
+    def test_output_path_used_as_folder_is_rejected(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+        video: str | None,
+        mot_results: str | None,
+        message: str,
+        overwrite: bool,
+    ) -> None:
+        """An output file cannot also be the folder of the other output, or an existing folder.
+
+        OpenCV would then write the video to `output.mp4` inside that folder, a path that was never checked.
+        """
+        monkeypatch.chdir(tmp_path)
+        _write_image_folder(tmp_path / "frames", frame_count=1)
+        (tmp_path / "folder" / "output.mp4").mkdir(parents=True)
+        mot_file = _write_mot_file(tmp_path / "det.txt")
+        before = set(tmp_path.rglob("*"))
+
+        exit_code = track_command(
+            source="frames",
+            detection=DetectionOptions(mot_file=mot_file),
+            output=OutputOptions(
+                video=Path(video) if video else None,
+                mot_results=Path(mot_results) if mot_results else None,
+                overwrite=overwrite,
+            ),
+        )
+
+        assert exit_code == 1
+        assert capsys.readouterr().err.replace("\\", "/").startswith(f"Error: {message}")
+        assert set(tmp_path.rglob("*")) == before
+
+    def test_results_in_missing_folder_named_like_video_do_not_move_video(self, tmp_path: Path) -> None:
+        """`--output.video out` writes `out.mp4`, also when the results create a folder `out` during the run.
+
+        Resolving the option again after that folder exists would give `out/output.mp4`, the results file.
+        """
+        results = tmp_path / "out" / "output.mp4"
+
+        exit_code = track_command(
+            source=str(_write_image_folder(tmp_path / "frames")),
+            detection=DetectionOptions(mot_file=_write_mot_file(tmp_path / "det.txt")),
+            tracker=TrackerOptions(name="cbiou"),  # confirms boxes on the first frame, so every frame gives a row
+            output=OutputOptions(video=tmp_path / "out", mot_results=results),
+        )
+
+        assert exit_code == 0
+        assert _written_confidences(results) == {0.9}
+        assert len(list(frames_from_source(tmp_path / "out.mp4"))) == 5
+
+    def test_video_goes_into_missing_folder_that_holds_the_results(self, tmp_path: Path) -> None:
+        """`--output.video runs` writes `runs/output.mp4` when the results create the folder `runs`."""
+        results = tmp_path / "runs" / "tracks.txt"
+
+        exit_code = track_command(
+            source=str(_write_image_folder(tmp_path / "frames")),
+            detection=DetectionOptions(mot_file=_write_mot_file(tmp_path / "det.txt")),
+            tracker=TrackerOptions(name="cbiou"),
+            output=OutputOptions(video=tmp_path / "runs", mot_results=results),
+        )
+
+        assert exit_code == 0
+        assert len(list(frames_from_source(tmp_path / "runs" / "output.mp4"))) == 5
+
+    @pytest.mark.skipif(os.name == "nt", reason="Windows does not allow a colon in a file name")
+    @pytest.mark.parametrize(
+        ("source", "output", "message"),
+        [
+            pytest.param("file:frames", "file:frames/1.png", "is an image in the --source folder", id="image-folder"),
+            pytest.param("file:clip.mp4", "file:clip.mp4", "and --source are the same file", id="video-file"),
+        ],
+    )
+    def test_input_with_literal_name_like_file_url_is_kept(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+        source: str,
+        output: str,
+        message: str,
+    ) -> None:
+        """A source that really is named `file:...` is protected under that name, also with the overwrite option."""
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.setattr(cv2, "VideoCapture", _FakeCapture)
+        _write_image_folder(Path("file:frames"), frame_count=2)
+        Path("file:clip.mp4").write_bytes(b"input")
+        before = Path(output).read_bytes()
+
+        exit_code = track_command(
+            source=source,
+            detection=DetectionOptions(mot_file=_write_mot_file(tmp_path / "det.txt")),
+            output=OutputOptions(mot_results=Path(output), overwrite=True),
+        )
+
+        assert exit_code == 1
+        assert capsys.readouterr().err.startswith(f"Error: --output.mot_results {message}: ")
+        assert Path(output).read_bytes() == before
+
+    @pytest.mark.skipif(os.name == "nt", reason="Windows does not allow a colon in a file name")
+    def test_video_output_with_name_like_file_url_keeps_file_without_prefix(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """`--output.video file:clip.mp4` writes a file of that name, while FFmpeg alone would replace `clip.mp4`."""
+        monkeypatch.chdir(tmp_path)
+        _write_image_folder(tmp_path / "frames")
+        clip = tmp_path / "clip.mp4"
+        clip.write_bytes(b"keep me")
+
+        exit_code = track_command(
+            source="frames",
+            detection=DetectionOptions(mot_file=_write_mot_file(tmp_path / "det.txt")),
+            output=OutputOptions(video=Path("file:clip.mp4")),
+        )
+
+        assert exit_code == 0
+        assert clip.read_bytes() == b"keep me"
+        assert (tmp_path / "file:clip.mp4").stat().st_size > 0
+
+    @pytest.mark.parametrize("option", ["video", "mot_results"])
+    def test_output_targeted_by_dangling_image_link_is_rejected(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], option: str
+    ) -> None:
+        """Creating the output would turn the link into a frame of the source, so nothing is created."""
+        folder = _write_image_folder(tmp_path / "frames", frame_count=2)
+        output = tmp_path / "result.out"
+        try:
+            (folder / "3.png").symlink_to(output)
+        except OSError as exc:
+            pytest.skip(f"Links are unavailable: {exc}")
+
+        exit_code = track_command(
+            source=str(folder),
+            detection=DetectionOptions(mot_file=_write_mot_file(tmp_path / "det.txt")),
+            output=OutputOptions(
+                video=output if option == "video" else None, mot_results=output if option == "mot_results" else None
+            ),
+        )
+
+        assert exit_code == 1
+        assert capsys.readouterr().err.startswith(f"Error: --output.{option} is an image in the --source folder: ")
+        assert not output.exists()
+
+    @pytest.mark.parametrize(
+        ("video", "mot_results"),
+        [
+            pytest.param("result.mp4", "RESULT.mp4", id="file-name"),
+            pytest.param("new/result.mp4", "NEW/result.mp4", id="folder-name"),
+        ],
+    )
+    def test_outputs_differing_only_in_case_follow_file_system(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], video: str, mot_results: str
+    ) -> None:
+        """The file system of the outputs decides: one file on most macOS and Windows disks, two files on Linux."""
+        (tmp_path / "case").touch()
+        ignores_case = (tmp_path / "CASE").exists()
+        frames = _write_image_folder(tmp_path / "frames")
+        mot_file = _write_mot_file(tmp_path / "det.txt")
+        before = set(tmp_path.rglob("*"))
+
+        exit_code = track_command(
+            source=str(frames),
+            detection=DetectionOptions(mot_file=mot_file),
+            output=OutputOptions(video=tmp_path / video, mot_results=tmp_path / mot_results),
+        )
+
+        created = {path for path in set(tmp_path.rglob("*")) - before if path.is_file()}
+        assert exit_code == int(ignores_case)
+        assert ("are the same file" in capsys.readouterr().err) is ignores_case
+        assert created == (set() if ignores_case else {tmp_path / video, tmp_path / mot_results})
+
+    @pytest.mark.parametrize("ignores_case", [True, False])
+    def test_file_system_decides_about_case(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ignores_case: bool
+    ) -> None:
+        """Both answers of the file system are followed on every platform."""
+        monkeypatch.setattr(os.path, "normcase", lambda path: path)  # Windows folds the case before asking
+        monkeypatch.setattr("trackers.io.paths._names_one_file", lambda *args: ignores_case)
+
+        assert _is_same_file(tmp_path / "new" / "a.txt", tmp_path / "new" / "A.txt") is ignores_case
+        assert not _is_same_file(tmp_path / "new" / "a.txt", tmp_path / "new" / "b.txt")
 
     @pytest.mark.parametrize(
         ("source", "video", "mot_results", "written"),

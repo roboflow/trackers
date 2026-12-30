@@ -256,6 +256,34 @@ class TestMaskManagerGroundTruthReplay:
         assert f"non-finite coordinates in {gt_file}, frame {frame}, tracklet 7: {box}" in capsys.readouterr().err
         assert not output_root.exists()
 
+    @pytest.mark.parametrize(
+        "frame_name",
+        [
+            pytest.param("{:06d}.jpg", id="jpg"),
+            pytest.param("{:06d}.tif", id="tif"),
+            pytest.param("{:08d}.png", id="eight-digits"),
+        ],
+    )
+    def test_frames_are_found_by_number(self, frame_name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Replay reads every image type and name width that the other inspect commands find by frame number."""
+        monkeypatch.setattr("trackers.core.masks.sam.SAMBoxMaskGenerator", _DummySAM)
+        monkeypatch.setattr("trackers.core.masks.cutie.CutieMaskPropagator", _DummyCutie)
+        image_dir = tmp_path / "frames"
+        image_dir.mkdir()
+        names = [frame_name.format(number) for number in (1, 2)]
+        for name in names:
+            assert _write_image(image_dir / name, np.zeros((60, 60, 3), dtype=np.uint8))
+        gt_file = tmp_path / "gt.txt"
+        gt_file.write_text("1,7,10,20,30,30,1\n2,7,10,20,30,30,1\n", encoding="utf-8")
+        output_root = tmp_path / "outputs"
+
+        exit_code = mask_manager_inspection(
+            image_dir, mode="gt", gt_file=gt_file, start_frame=1, end_frame=2, output_root=output_root, device="cpu"
+        )
+
+        assert exit_code == 0
+        assert sorted(path.name for path in output_root.rglob("*.*") if path.is_file()) == names
+
 
 class TestInspectCommonHelpers:
     """Helpers shared by the components, extracted only where implementations matched."""
@@ -349,6 +377,15 @@ class TestInspectCommonHelpers:
 
         assert list_selected_frame_paths(tmp_path, frame_path.name, frame_path.name) == [frame_path]
         assert find_frame_path(tmp_path, 1) == frame_path
+
+    def test_find_frame_path_does_not_depend_on_earlier_lookups(self, tmp_path: Path) -> None:
+        """A second run over a folder with mixed frame names reads the same file for frame 1 as the first run."""
+        for name in ("000001.tif", "00000001.jpg", "00000002.jpg"):
+            (tmp_path / name).write_bytes(b"")
+
+        first_run, second_run = ([find_frame_path(tmp_path, number).name for number in (1, 2)] for _ in range(2))
+
+        assert first_run == second_run == ["000001.tif", "00000002.jpg"]
 
     def test_list_selected_frame_paths_rejects_reversed_range(self, tmp_path: Path) -> None:
         """An end frame before the start frame is an error, not an empty result."""

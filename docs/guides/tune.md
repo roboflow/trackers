@@ -148,6 +148,7 @@ By default, trials are scored with the `mot17` class rules: only class `1` count
         tracker_id="bytetrack",
         gt_dir="./data/gt",
         detections_dir="./data/detections",
+        objective="HOTA",
         class_config=MOTClassConfig(scored_classes=(1, 3)),  # or "mot20"
     )
     ```
@@ -159,6 +160,7 @@ By default, trials are scored with the `mot17` class rules: only class `1` count
         --tracker bytetrack \
         --gt_dir ./data/gt \
         --detections_dir ./data/detections \
+        --objective HOTA \
         --class_config '{"scored_classes": [1, 3]}'
     ```
 
@@ -206,7 +208,9 @@ By default, trials are scored with the `mot17` class rules: only class `1` count
 
 ## Tune a Sequence Subset
 
-Use a seqmap file when you want to tune on a specific subset of sequences. Blank lines, lines starting with `#` (indented or not) and a `name` header line are skipped. Every other line is a sequence name, relative to the ground-truth and detection folders. It can include a folder, such as `train/MOT17-02-FRCNN`. An absolute path, a drive letter or `..`, as in `../MOT17-02-FRCNN`, is an error.
+Without a seqmap, the tuner uses every `*.txt` file directly in the detections folder, except hidden files. It does not search subfolders: beside files at the top level, a nested one such as `train/MOT17-02-FRCNN.txt` is left out without a message. To tune on nested sequences, list every sequence you want in a seqmap.
+
+Use a seqmap file as well when you want to tune on a specific subset of sequences. Blank lines, lines starting with `#` (indented or not) and a `name` header line are skipped. Every other line is a sequence name, relative to the ground-truth and detection folders. It can include a folder, such as `train/MOT17-02-FRCNN`. An absolute path, a drive letter or `..`, as in `../MOT17-02-FRCNN`, is an error.
 
 ```text
 # seqmap.txt
@@ -264,6 +268,7 @@ pip install "trackers[tune,reid]"
         --gt_dir ./data/gt \
         --detections_dir ./data/detections \
         --images_dir ./data/images \
+        --objective HOTA \
         --reid.model fastreid_mot17_sbs50 \
         --fixed_defaults '["lost_track_buffer", "minimum_consecutive_frames", "minimum_iou_threshold_first_assoc", "minimum_iou_threshold_second_assoc", "minimum_iou_threshold_unconfirmed_assoc", "high_conf_det_threshold", "track_activation_threshold", "cmc_downscale"]' \
         --n_trials 20
@@ -290,6 +295,7 @@ pip install "trackers[tune,reid]"
         gt_dir="./data/gt",
         detections_dir="./data/detections",
         images_dir="./data/images",
+        objective="HOTA",
         fixed_params={"reid_model": "fastreid_mot17_sbs50"},
         fixed_defaults=motion_defaults,
         n_trials=20,
@@ -331,13 +337,13 @@ All arguments accepted by `trackers tune`.
 | `--search_space`     | Entries that replace or extend the search space of the tracker, in the same format.                                                  | JSON object                                         |
 | `--fixed_params`     | Tracker parameters held at these values in every trial. They win over `--search_space` and are part of the returned best parameters. | JSON object                                         |
 | `--fixed_defaults`   | Tracker parameters held at their defaults in every trial. `--fixed_params` wins over it.                                             | JSON list of names                                  |
-| `--enqueue_defaults` | Evaluate the default parameters as the first trial. On by default; `--no_enqueue_defaults` turns it off.                             | flag                                                |
+| `--enqueue_defaults` | Try the defaults first. One outside the search space is sampled instead. On by default; `--no_enqueue_defaults` turns it off.        | flag                                                |
 | `--images_dir`       | Image root for features that need frames, such as CMC. Frames are read from `{images_dir}/{sequence}/img1/`.                         | path                                                |
 | `--reid.model`       | ReID model for BoT-SORT. Requires `--images_dir`. See the notes below.                                                               | model alias, `hf://` or `http(s)://` URL, or path   |
 | `--metrics`          | Metric families to compute. If omitted, `CLEAR`. The family that `--objective` needs is added automatically.                         | list of `CLEAR`, `HOTA`, `Identity`                 |
 | `--threshold`        | IoU needed for a match in `CLEAR` and `Identity`. If omitted, `0.5`. Higher values make scoring stricter.                            | float, `0` to `1`                                   |
 | `--class_config`     | How ground-truth classes are handled, as in `trackers eval`. If omitted, `mot17`.                                                    | `mot17`, `mot20` (lowercase only), or a JSON object |
-| `--seqmap`           | File that lists the sequences to tune on. If omitted, all files in `--detections_dir` are used.                                      | path                                                |
+| `--seqmap`           | File that lists the sequences to tune on. If omitted, all `*.txt` files directly in `--detections_dir`, except hidden ones.          | path                                                |
 | `--seed`             | Random seed, to sample the same trials again.                                                                                        | int, `0` or more                                    |
 | `--output`           | Save the best parameters as JSON.                                                                                                    | path                                                |
 

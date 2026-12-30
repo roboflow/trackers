@@ -20,6 +20,14 @@ from trackers.io.paths import _resolve_video_output_path
 logger = logging.getLogger("trackers.io.video")
 
 _DEFAULT_OUTPUT_FPS = 30.0
+# Start of a URL other than `file:`. A scheme has at least two characters here, so a Windows drive letter never matches.
+# At the start of a source one slash is enough, because `Path` merges the two of a URL. Further in, two are needed, so
+# that a folder whose name ends in a colon is not read as a URL.
+_URL_AT_START = re.compile(r"(?!file:)([a-z0-9+.-]{2,}):([/\\]+)", re.IGNORECASE)
+_URL_INSIDE = re.compile(r"(?<![a-z0-9+.-])(?!file:)([a-z0-9+.-]{2,}):([/\\]{2,})", re.IGNORECASE)
+# A user name after a single slash, as in a message that quotes a URL that went through `Path`.
+_URL_USER = re.compile(r"(?<![a-z0-9+.-])(?!file:)[a-z0-9+.-]{2,}:[/\\]+[^\s/\\]*@", re.IGNORECASE)
+_URL_HOST = re.compile(r"(\[[\w:.%]+\]|[\w.-]+)(:\d+)?")
 
 
 def frames_from_source(
@@ -48,6 +56,36 @@ def frames_from_source(
         yield from _iter_capture_frames(_open_capture(source), source)
 
 
+def _display_source(src: str | int | Path) -> str:
+    """Return the form of a source used in messages.
+
+    Args:
+        src: Source accepted by `frames_from_source`.
+
+    Returns:
+        Scheme and host for a source that contains a URL, such as `'rtsp://camera.local:554/...'`, or only the scheme
+        when the host is unclear. The `repr` of `src` for every other source.
+    """
+    # `str.__str__` gives the value of a `str` subclass, such as a `str` enum, which its own `__str__` can hide.
+    text = str.__str__(src) if isinstance(src, str) else str(src)
+    url = _URL_AT_START.match(text) or _URL_INSIDE.search(text)
+    if url is None:
+        return repr(src)
+    authority, *rest = re.split(r"[/\\?#]", text[url.end() :], maxsplit=1)
+    host = authority.rpartition("@")[2]
+    # An "@" after the first separator leaves open which part is the host.
+    # Three or more slashes leave the host empty, so what follows them is a path.
+    is_clear = len(url[2]) <= 2 and _URL_HOST.fullmatch(host) is not None and "@" not in "".join(rest)
+    return repr(f"{url[1]}://{host}/..." if is_clear else f"{url[1]}://...")
+
+
+def _safe_cause(error: Exception) -> Exception:
+    """Return `error`, or a stand-in without its text when that text holds a URL."""
+    if _URL_INSIDE.search(str(error)) is None and _URL_USER.search(str(error)) is None:
+        return error
+    return RuntimeError(f"{type(error).__name__}: text left out because it holds a URL")
+
+
 def _open_capture(src: str | int | Path) -> cv2.VideoCapture:
     """Open a video file, webcam, or network stream.
 
@@ -59,7 +97,7 @@ def _open_capture(src: str | int | Path) -> cv2.VideoCapture:
         src = int(src)
     cap = cv2.VideoCapture(str(src) if isinstance(src, Path) else src)
     if not cap.isOpened():
-        raise ValueError(f"Cannot open video/capture source: {src!r}")
+        raise ValueError(f"Cannot open video/capture source: {_display_source(src)}")
     return cap
 
 
@@ -77,7 +115,7 @@ def _iter_capture_frames(
             frame_id += 1
             yield frame_id, frame
     except Exception as e:
-        raise RuntimeError(f"Failed while reading from capture source {src!r}") from e
+        raise RuntimeError(f"Failed while reading from capture source {_display_source(src)}") from _safe_cause(e)
     finally:
         cap.release()
 

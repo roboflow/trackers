@@ -29,7 +29,6 @@
         "lost_track_buffer": {
             "type": "number",
             "min": 0,
-            "max": 999,
             "step": 1,
             "decimals": 0
         },
@@ -43,7 +42,6 @@
         "min_consecutive_frames": {
             "type": "number",
             "min": 1,
-            "max": 99,
             "step": 1,
             "decimals": 0
         },
@@ -85,28 +83,24 @@
         "direction_consistency_weight": {
             "type": "number",
             "min": 0,
-            "max": 1,
             "step": 0.05,
             "decimals": 2
         },
         "delta_t": {
             "type": "number",
             "min": 1,
-            "max": 99,
             "step": 1,
             "decimals": 0
         },
         "buffer_ratio_first": {
             "type": "number",
             "min": 0,
-            "max": 1,
             "step": 0.05,
             "decimals": 2
         },
         "buffer_ratio_second": {
             "type": "number",
             "min": 0,
-            "max": 1,
             "step": 0.05,
             "decimals": 2
         },
@@ -125,7 +119,6 @@
         "cmc_downscale": {
             "type": "number",
             "min": 1,
-            "max": 16,
             "step": 1,
             "decimals": 0
         }
@@ -133,7 +126,8 @@
     "limits": {
         "mcbyte": {
             "high_conf_det_threshold": {
-                "min": 0.11
+                "min": 0.11,
+                "above": 0.1
             }
         }
     },

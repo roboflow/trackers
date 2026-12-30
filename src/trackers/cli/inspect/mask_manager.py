@@ -81,6 +81,7 @@ from trackers.cli._annotate import (
     annotate_tracklet_boxes,
     draw_status_lines,
 )
+from trackers.cli._detections import find_frame_path
 from trackers.cli.inspect._common import (
     INSPECT_OUTPUT_ROOT,
     get_mask_tracklet_ids_in_order,
@@ -472,11 +473,6 @@ class FrameTrackletState:
     removed_tracklet_ids: list[int]
 
 
-def frame_number_to_filename(frame_number: int) -> str:
-    """Convert integer frame number to SoccerNet/MOT image filename."""
-    return f"{frame_number:06d}.jpg"
-
-
 def validate_frame_range(start_frame: int, end_frame: int) -> None:
     """Validate requested frame range."""
     if start_frame <= 0:
@@ -774,7 +770,7 @@ def run_gt_mode(
     previous_visible_tracklet_ids: set[int] = set()
 
     for frame_number in range(start_frame, end_frame + 1):
-        frame_path = image_dir / frame_number_to_filename(frame_number)
+        frame_path = find_frame_path(image_dir, frame_number)
         frame = load_rgb_image(frame_path)
 
         mask_output = mask_manager.get_updated_masks(

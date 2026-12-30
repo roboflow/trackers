@@ -354,14 +354,14 @@ class BoTSORTTracker(BaseTracker):
         low_boxes = detection_boxes[low_indices]
         high_scores = confidences[high_indices]
 
-        # The encoder can raise. Run it before the frame count, the tracks or the
-        # camera-motion estimator change, and give the timestamp back on an error, so
-        # that the same call can be retried.
+        # The encoder and the frame copy for it can raise. Run them before the frame
+        # count, the tracks or the camera-motion estimator change, and give the timestamp
+        # back on an error, so that the same call can be retried.
         det_embeddings: np.ndarray | None = None
         if self.reid_model is not None and frame is not None and len(high_boxes) > 0:
-            # Camera motion is estimated from the same frame later, so an encoder that works in place gets a copy.
-            encoder_frame = frame if self.cmc is None else frame.copy()
             try:
+                # Camera motion is estimated from the same frame later, so an encoder that works in place gets a copy.
+                encoder_frame = frame if self.cmc is None else frame.copy()
                 det_embeddings = extract_detection_embeddings(self.reid_model, encoder_frame, high_boxes)
             except BaseException:
                 self._last_timestamp = previous_timestamp

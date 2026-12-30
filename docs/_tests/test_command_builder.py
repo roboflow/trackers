@@ -30,6 +30,8 @@ _DATA_PATH = Path(__file__).resolve().parents[2] / "docs" / "javascripts" / "com
 _DATA: dict[str, Any] = json.loads(_DATA_PATH.read_text(encoding="utf-8"))
 _PAGE_PATH = Path(__file__).with_name("command_builder_page.js")
 _NODE = shutil.which("node")
+# Stands for "any larger number" in checks of a field without a maximum.
+_LARGE_NUMBER = 1_000_000
 
 
 def _shipped_constructors() -> dict[str, dict[str, Any]]:
@@ -53,7 +55,10 @@ def _number_cases() -> list[Any]:
     """List each number field of each tracker with the limits the builder applies to it."""
     return [
         pytest.param(
-            tracker_id, name, {**field, **_DATA["limits"].get(tracker_id, {}).get(name, {})}, id=f"{tracker_id}-{name}"
+            tracker_id,
+            name,
+            {"max": _LARGE_NUMBER, **field, **_DATA["limits"].get(tracker_id, {}).get(name, {})},
+            id=f"{tracker_id}-{name}",
         )
         for tracker_id, defaults in _DATA["trackers"].items()
         for name, field in _DATA["fields"].items()
@@ -249,10 +254,18 @@ class TestCommandBuilderPage:
     @pytest.mark.parametrize(
         ("tracker_id", "name", "text", "error"),
         [
-            ("bytetrack", "lost_track_buffer", "-1", "lost_track_buffer must be a whole number from 0 to 999"),
-            ("bytetrack", "lost_track_buffer", "1e-1", "lost_track_buffer must be a whole number from 0 to 999"),
+            ("bytetrack", "lost_track_buffer", "-1", "lost_track_buffer must be a whole number of 0 or more"),
+            ("bytetrack", "lost_track_buffer", "1e-1", "lost_track_buffer must be a whole number of 0 or more"),
+            ("bytetrack", "lost_track_buffer", "1e21", "lost_track_buffer must be a whole number of 0 or more"),
             ("bytetrack", "min_iou_threshold", "1,5", "min_iou_threshold must be a number from 0 to 1"),
-            ("mcbyte", "high_conf_det_threshold", "0.10", "high_conf_det_threshold must be a number from 0.11 to 1"),
+            ("cbiou", "buffer_ratio_second", "-0.1", "buffer_ratio_second must be a number of 0 or more"),
+            ("cbiou", "buffer_ratio_second", "1e999", "buffer_ratio_second must be a number of 0 or more"),
+            (
+                "mcbyte",
+                "high_conf_det_threshold",
+                "0.10",
+                "high_conf_det_threshold must be a number above 0.1 and up to 1",
+            ),
         ],
     )
     def test_invalid_number_is_kept_and_reported(self, tracker_id: str, name: str, text: str, error: str) -> None:
@@ -262,6 +275,39 @@ class TestCommandBuilderPage:
         assert page["errors"] == [f"# {error}"]
         assert page["fields"][name] == text
         assert text in [word.split("=")[-1] for word in _split_command(page["command"])]
+
+    @pytest.mark.parametrize(
+        ("tracker_id", "name", "text"),
+        [
+            ("bytetrack", "lost_track_buffer", "1000"),
+            ("bytetrack", "min_consecutive_frames", "100"),
+            ("ocsort", "direction_consistency_weight", "1.5"),
+            ("ocsort", "delta_t", "100"),
+            ("botsort", "cmc_downscale", "17"),
+            ("cbiou", "buffer_ratio_first", "1.25"),
+            ("cbiou", "buffer_ratio_second", "1.5"),
+            ("mcbyte", "high_conf_det_threshold", "0.105"),
+        ],
+    )
+    def test_number_the_tracker_takes_is_no_error(self, tracker_id: str, name: str, text: str) -> None:
+        """A value that the CLI and the constructor accept without a warning reaches the command without an error."""
+        page = _use_builder(("pick", "tracker", tracker_id), ("toggle", "showTrackerOptions"), ("type", name, text))
+
+        options, _ = _build_tracker(_split_command(page["command"]))
+
+        assert page["errors"] == []
+        assert getattr(options.tracker, name) == float(text)
+
+    def test_step_buttons_go_on_from_large_number(self) -> None:
+        """The increase button of a field without a maximum raises a large typed number instead of cutting it."""
+        page = _use_builder(
+            ("toggle", "showTrackerOptions"),
+            ("type", "lost_track_buffer", "1000"),
+            ("step", "lost_track_buffer", "increment"),
+        )
+
+        assert page["errors"] == []
+        assert page["fields"]["lost_track_buffer"] == "1001"
 
     def test_tracker_limit_applies_to_the_step_buttons(self) -> None:
         """Stepping down stops at the limit of the selected tracker, not at the shared one."""
