@@ -160,7 +160,7 @@
       ".md-content p:first-of-type"
     ]
   },
-  "dateModified": "2026-08-24",
+  "dateModified": "2026-12-30",
   "datePublished": "2026-08-07"
 }
 </script>
@@ -916,6 +916,62 @@
     
   
     CLI Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../counting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Count Objects
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../troubleshooting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Troubleshooting
   
 
     
@@ -2395,7 +2451,7 @@
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    --source source.mp4 \
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    --detection.model rfdetr-base \
 </span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    --detection.confidence 0.3 \
-</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    --filters.classes [person,car] \
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    --filters.classes &quot;[person,car]&quot; \
 </span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    --tracker sort \
 </span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    --tracker.lost_track_buffer 40 \
 </span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    --output.video tracked.mp4 \
@@ -2509,7 +2565,7 @@
 </tbody>
 </table>
 <h3 id="list-valued-filters">List-valued filters</h3>
-<p><code>--filters.classes</code> and <code>--filters.track_ids</code> take lists, matching the list-valued <code>--metrics</code> and <code>--columns</code> options of <code>eval</code> and <code>tune</code>. Bracket shorthand needs no quoting, so <code>--filters.classes [person,car]</code>, <code>--filters.classes [0,2]</code>, and the mixed <code>--filters.classes [person,2]</code> all work. Comma-separated strings remain available as a warning-emitting alias.</p>
+<p><code>--filters.classes</code> and <code>--filters.track_ids</code> take lists, matching the list-valued <code>--metrics</code> and <code>--columns</code> options of <code>eval</code> and <code>tune</code>. Quote the bracket shorthand, because zsh reads unquoted brackets as a file pattern: <code>--filters.classes "[person,car]"</code>, <code>--filters.classes "[0,2]"</code>, and the mixed <code>--filters.classes "[person,2]"</code> all work. Comma-separated strings remain available as a warning-emitting alias.</p>
 <table>
 <thead>
 <tr>
@@ -2520,11 +2576,11 @@
 <tbody>
 <tr>
 <td><code>--filters.classes person,car</code></td>
-<td><code>--filters.classes [person,car]</code></td>
+<td><code>--filters.classes "[person,car]"</code></td>
 </tr>
 <tr>
 <td><code>--filters.track_ids 1,3,5</code></td>
-<td><code>--filters.track_ids [1,3,5]</code></td>
+<td><code>--filters.track_ids "[1,3,5]"</code></td>
 </tr>
 </tbody>
 </table>
@@ -2744,7 +2800,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="August 24, 2026 20:10:35 UTC">2026-08-24</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 30, 2026 14:57:58 UTC">2026-12-30</span>
   </span>
 
     

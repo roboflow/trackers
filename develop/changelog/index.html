@@ -929,6 +929,62 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/counting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Count Objects
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/troubleshooting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Troubleshooting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -3717,6 +3773,9 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 
 <h2 id="unreleased">[Unreleased]</h2>
 <ul>
+<li>
+<p><strong>New docs pages: Count Objects and Troubleshooting</strong> — plus sections on the detector threshold, several classes, when an ID first appears, track IDs in MOT results and moving from <code>sv.ByteTrack</code>. List options in the guides are now quoted, so they work in zsh (<a href="https://github.com/roboflow/trackers/pull/735">#735</a>).</p>
+</li>
 <li>
 <p><em>Fixed:</em> <strong><code>trackers track</code> writes only confirmed tracks to <code>--output.mot_results</code></strong> — unconfirmed boxes shared the ID <code>-1</code>, so TrackEval could reject a frame for duplicate IDs. Track ID <code>0</code> is kept (<a href="https://github.com/roboflow/trackers/pull/729">#729</a>).</p>
 </li>
