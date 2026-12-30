@@ -64,6 +64,19 @@ class TestRocAuc:
         np.testing.assert_array_equal(left, same)
         np.testing.assert_array_equal(right, different)
 
+    @pytest.mark.parametrize(
+        "narrow, wide",
+        [
+            (np.array([0.25, 0.5], dtype=np.float32), np.array([0.5, 0.5 + 2**-30], dtype=np.float64)),
+            (np.array([0, 1], dtype=np.int32), np.array([1, 2**31], dtype=np.int64)),
+        ],
+    )
+    def test_mixed_widths_match_pairwise_comparisons(self, narrow: np.ndarray, wide: np.ndarray) -> None:
+        for same, different in ((narrow, wide), (wide, narrow)):
+            left, right = same[:, None], different[None, :]
+            expected = np.mean(left < right) + 0.5 * np.mean(left == right)
+            assert roc_auc(same, different) == pytest.approx(expected)
+
     def test_mixed_integers_are_not_rounded_to_a_tie(self) -> None:
         same = np.array([2**63], dtype=np.uint64)
         different = np.array([2**63 - 1], dtype=np.int64)
