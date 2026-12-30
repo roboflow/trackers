@@ -2630,72 +2630,72 @@
 <hr />
 <h2 id="cli-reference">CLI Reference</h2>
 <p>All arguments accepted by <code>trackers eval</code>.</p>
+<p>Give either <code>--gt</code> and <code>--predictions</code> for one sequence, or <code>--gt_dir</code> and <code>--predictions_dir</code> for several.</p>
 <table>
-  <colgroup>
-    <col style="width: 40%">
-    <col style="width: 40%">
-    <col style="width: 20%">
-  </colgroup>
-  <thead>
-    <tr>
-      <th>Argument</th>
-      <th>Description</th>
-      <th>Default</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td><code>--gt</code></td>
-      <td>Path to a single ground-truth file in MOT format.</td>
-      <td>—</td>
-    </tr>
-    <tr>
-      <td><code>--predictions</code></td>
-      <td>Path to a single tracker predictions file in MOT format. Formerly <code>--tracker</code>.</td>
-      <td>—</td>
-    </tr>
-    <tr>
-      <td><code>--gt_dir</code></td>
-      <td>Directory containing ground-truth files for multi-sequence evaluation.</td>
-      <td>—</td>
-    </tr>
-    <tr>
-      <td><code>--predictions_dir</code></td>
-      <td>Directory containing tracker prediction files for multi-sequence evaluation. Formerly <code>--tracker_dir</code>.</td>
-      <td>—</td>
-    </tr>
-    <tr>
-      <td><code>--seqmap</code></td>
-      <td>Sequence map file listing sequences to evaluate. If omitted, all sequences in the directory are evaluated.</td>
-      <td>all</td>
-    </tr>
-    <tr>
-      <td><code>--metrics</code></td>
-      <td>Metric families to compute. Options: <code>CLEAR</code>, <code>HOTA</code>, <code>Identity</code>.</td>
-      <td><code>CLEAR</code></td>
-    </tr>
-    <tr>
-      <td><code>--threshold</code></td>
-      <td>IoU threshold for CLEAR and Identity matching. HOTA evaluates across multiple thresholds internally.</td>
-      <td><code>0.5</code></td>
-    </tr>
-    <tr>
-      <td><code>--class_config</code></td>
-      <td>MOT ground-truth class handling. Presets: <code>mot17</code> and <code>mot20</code> (MOT20 adds class 6 as a distractor). Preset names are lowercase only (<code>mot20</code>, not <code>MOT20</code>). Also accepts an inline JSON object, e.g. <code>--class_config '{"distractor_classes": [2, 6, 7, 8, 12]}'</code>.</td>
-      <td><code>mot17</code></td>
-    </tr>
-    <tr>
-      <td><code>--columns</code></td>
-      <td>Metric columns to display. If omitted, all columns for the selected metrics are shown. Columns that are misspelled or have no computed value for the selected metrics are skipped with a <code>UserWarning</code> naming them; if none remain, the default columns are shown.</td>
-      <td>auto</td>
-    </tr>
-    <tr>
-      <td><code>--output</code></td>
-      <td>Save results to a JSON file at the given path.</td>
-      <td>none</td>
-    </tr>
-  </tbody>
+<thead>
+<tr>
+<th>Argument</th>
+<th>Description</th>
+<th>Values</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--gt</code></td>
+<td>Ground-truth file in MOT format.</td>
+<td>path</td>
+</tr>
+<tr>
+<td><code>--predictions</code></td>
+<td>Tracker predictions file in MOT format. Formerly <code>--tracker</code>.</td>
+<td>path</td>
+</tr>
+<tr>
+<td><code>--gt_dir</code></td>
+<td>Folder with the ground truth of several sequences.</td>
+<td>path</td>
+</tr>
+<tr>
+<td><code>--predictions_dir</code></td>
+<td>Folder with the tracker predictions of several sequences. Formerly <code>--tracker_dir</code>.</td>
+<td>path</td>
+</tr>
+<tr>
+<td><code>--seqmap</code></td>
+<td>File that lists the sequences to evaluate. If omitted, all are evaluated.</td>
+<td>path</td>
+</tr>
+<tr>
+<td><code>--metrics</code></td>
+<td>Metric families to compute. If omitted, only <code>CLEAR</code>.</td>
+<td>list of <code>CLEAR</code>, <code>HOTA</code>, <code>Identity</code></td>
+</tr>
+<tr>
+<td><code>--threshold</code></td>
+<td>IoU needed for a match in <code>CLEAR</code> and <code>Identity</code>. If omitted, <code>0.5</code>. <code>HOTA</code> uses its own range of thresholds.</td>
+<td>float, <code>0</code> to <code>1</code></td>
+</tr>
+<tr>
+<td><code>--class_config</code></td>
+<td>How ground-truth classes are handled. If omitted, <code>mot17</code>. <code>mot20</code> adds class 6 as a distractor.</td>
+<td><code>mot17</code>, <code>mot20</code> (lowercase only), or a JSON object</td>
+</tr>
+<tr>
+<td><code>--columns</code></td>
+<td>Metric columns to show. If omitted, all columns of the selected metrics.</td>
+<td>list of names, such as <code>[MOTA,HOTA]</code></td>
+</tr>
+<tr>
+<td><code>--output</code></td>
+<td>Save the results as JSON.</td>
+<td>path</td>
+</tr>
+</tbody>
 </table>
+<ul>
+<li>Quote JSON values: <code>--class_config '{"distractor_classes": [2, 6, 7, 8, 12]}'</code>.</li>
+<li>Columns that are misspelled or have no value for the selected metrics are skipped with a <code>UserWarning</code> that names them. If none remain, the default columns are shown.</li>
+</ul>
 
 
 
@@ -2718,7 +2718,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 30, 2026 15:11:30 UTC">2026-12-30</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 30, 2026 15:38:40 UTC">2026-12-30</span>
   </span>
 
     

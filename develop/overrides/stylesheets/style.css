@@ -32,6 +32,18 @@ th, td {
   font-size: 0.6rem;
 }
 
+/* Three-column tables whose first column holds code, such as the CLI options: size the columns by
+   content and keep each name on one line. Small screens keep the equal columns above. */
+@media screen and (min-width: 45em) {
+  .md-typeset table:not([class]):has(th:nth-child(3):last-child):has(td:first-child > code) {
+    table-layout: auto;
+  }
+
+  .md-typeset table:not([class]):has(th:nth-child(3):last-child) td:first-child > code {
+    white-space: nowrap;
+  }
+}
+
 /* Grouped tables, such as the ReID results (see javascripts/grouped_tables.js): each group's name
    spans its rows, vertically centred, and a heavier rule marks where each group starts. */
 .md-typeset table[data-grouped] tr.group-start > td {
