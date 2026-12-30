@@ -32,7 +32,12 @@ from trackers.core.sort.tracker import SORTTracker
 from trackers.core.sort.tracklet import SORTTracklet
 from trackers.utils.base_tracklet import BaseTracklet
 from trackers.utils.predict_timing import PredictTiming
-from trackers.utils.state_representations import XCYCSRStateEstimator
+from trackers.utils.state_representations import (
+    BaseStateEstimator,
+    XCYCSRStateEstimator,
+    XCYCWHStateEstimator,
+    XYXYStateEstimator,
+)
 
 TIMESTAMP_AWARE_TRACKERS: list[Any] = [
     pytest.param(SORTTracker, SORTTracklet, {}, id="sort"),
@@ -1035,3 +1040,66 @@ def test_ocsort_duplicate_only_miss_adds_no_replay(rematch_frame: int, duplicate
     expected = direct.tracks[0].state_estimator.get_state()
     np.testing.assert_array_equal(actual["state"], expected["state"])
     np.testing.assert_array_equal(actual["state_covariance"], expected["state_covariance"])
+
+
+@pytest.mark.parametrize(
+    "estimator_class",
+    [XCYCSRStateEstimator, XCYCWHStateEstimator, XYXYStateEstimator],
+)
+@pytest.mark.parametrize(
+    "degenerate",
+    [
+        pytest.param([130.0, 100.0, 130.0, 280.0], id="zero-width"),
+        pytest.param([100.0, 100.0, 160.0, 100.0], id="zero-height"),
+        pytest.param([100.0, 0.0, 160.0, 0.000001], id="tiny-height"),
+    ],
+)
+@pytest.mark.parametrize("rematch_frame", [pytest.param(1, id="repeated"), pytest.param(2, id="later")])
+def test_ocsort_lost_track_survives_a_degenerate_rematch(
+    estimator_class: type[BaseStateEstimator], degenerate: list[float], rematch_frame: int
+) -> None:
+    """Replaying towards a box without area keeps the filter finite, so the next frame still tracks."""
+    tracker = OCSORTTracker(
+        minimum_iou_threshold=0.0, minimum_consecutive_frames=1, state_estimator_class=estimator_class
+    )
+    box = [100.0, 100.0, 160.0, 280.0]
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        tracker.update(_make_detections([box]), timestamp=0.0)
+        tracker.update(_make_detections([]), timestamp=1 / 30)
+        tracker.update(_make_detections([degenerate]), timestamp=rematch_frame / 30)
+        result = tracker.update(_make_detections([box]), timestamp=3 / 30)
+
+    assert result.tracker_id is not None
+    assert result.tracker_id.shape == (1,)
+    assert all(np.isfinite(track.get_state_bbox()).all() for track in tracker.tracks)
+
+
+def test_ocsort_replay_of_a_very_wide_float32_box_stays_finite() -> None:
+    """The squared width of such a box does not fit float32."""
+    tracker = OCSORTTracker(minimum_consecutive_frames=1)
+    huge = np.array([[0.0, 0.0, 2e19, 10.0]], dtype=np.float32)
+    detections = sv.Detections(xyxy=huge, confidence=np.array([0.9]), class_id=np.array([0]))
+
+    tracker.update(detections, timestamp=0.0)
+    tracker.update(sv.Detections.empty(), timestamp=1 / 30)
+    tracker.update(detections, timestamp=2 / 30)
+
+    assert all(np.isfinite(track.state_estimator.kf.state).all() for track in tracker.tracks)
+
+
+@pytest.mark.parametrize("clock", [0.0, 1.0, 2.0, 100.0, 1_700_000_000.0])
+def test_ocsort_half_frame_gap_replays_alike_on_any_clock(clock: float) -> None:
+    """A lost time of one and a half frames takes the same replay steps wherever the clock starts."""
+    tracker = OCSORTTracker(frame_rate=30.0, minimum_consecutive_frames=1)
+    box = [100.0, 100.0, 160.0, 280.0]
+    for frame in range(-29, 1):
+        tracker.update(_make_detections([box]), timestamp=clock + frame / 30)
+
+    tracker.update(_make_detections([]), timestamp=clock + 0.025)
+    tracker.update(_make_detections([[130.0, 100.0, 190.0, 280.0]]), timestamp=clock + 0.05)
+    result = tracker.update(_make_detections([[92.5, 100.0, 152.5, 280.0]]), timestamp=clock + 0.05 + 1 / 30)
+
+    assert result.tracker_id is not None
+    assert result.tracker_id.tolist() == [0]

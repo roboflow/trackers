@@ -26,6 +26,8 @@ _SPINNER_FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 # Any URL OpenCV may open over a network, such as `rtsp://`, `rtmp://`, `udp://` or `https://`. A scheme has at
 # least two characters here, so a Windows drive letter never matches.
 _NETWORK_URL = re.compile(r"(?!file:)[a-z][a-z0-9+.-]+://", re.IGNORECASE)
+# Sources whose reported frame rate is not read; the tracker keeps its default for them.
+_UNPROBED_PREFIXES = ("rtsp://", "http://", "https://")
 _ICON_OK = "✓"
 _ICON_FAIL = "✗"
 
@@ -41,7 +43,7 @@ class _SourceInfo:
             sources such as webcams and network streams.
         fps: Source frame-rate when known, `None` otherwise.
         error: Why a file or directory cannot be read, `None` when it can.
-            Live sources are not opened here, so theirs is always `None`.
+            A live source that cannot be opened is reported when frames are read, so theirs is always `None`.
     """
 
     source_type: Literal["video", "image_dir", "webcam", "stream"]
@@ -57,6 +59,19 @@ class _SourceInfo:
 
 class _FrameReadError(Exception):
     """The source failed while its frames were read, unlike an error of the model or tracker that got them."""
+
+
+def _probe_fps(url: str) -> float | None:
+    """Return the frame rate a network source reports, or `None` when it cannot be opened or reports none."""
+    try:
+        cap = _open_capture(url)
+    except ValueError:
+        return None
+    try:
+        fps = cap.get(cv2.CAP_PROP_FPS)
+        return fps if fps and fps > 0 else None
+    finally:
+        cap.release()
 
 
 def _classify_source(source: str | Path | int) -> _SourceInfo:
@@ -77,7 +92,8 @@ def _classify_source(source: str | Path | int) -> _SourceInfo:
     source_str = str(source)
 
     if _NETWORK_URL.match(source_str):
-        return _SourceInfo(source_type="stream")
+        fps = None if source_str.lower().startswith(_UNPROBED_PREFIXES) else _probe_fps(source_str)
+        return _SourceInfo(source_type="stream", fps=fps)
 
     path = Path(source_str)
     try:

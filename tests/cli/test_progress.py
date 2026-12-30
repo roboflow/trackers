@@ -113,19 +113,48 @@ class TestClassifySource:
         [
             "rtsp://192.168.1.10:554/stream",
             "http://example.com/stream.mjpg",
-            "https://example.com/stream.mjpg",
+            "HTTPS://example.com/stream.mjpg",
+        ],
+    )
+    def test_stream_url_is_not_opened(self, url: str) -> None:
+        with patch("trackers.cli._progress.cv2.VideoCapture") as capture:
+            info = _classify_source(url)
+
+        assert info.source_type == "stream"
+        assert info.total_frames is None
+        assert info.fps is None
+        capture.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "url",
+        [
             "rtsps://192.168.1.10:322/stream",
             "rtmp://example.com/live/key",
             "udp://239.0.0.1:1234",
             "SRT://example.com:9000",
         ],
     )
-    def test_stream_url(self, url: str) -> None:
-        info = _classify_source(url)
+    @pytest.mark.parametrize(
+        ("opened", "reported_fps", "expected"),
+        [
+            pytest.param(True, 25.0, 25.0, id="reported"),
+            pytest.param(True, 0.0, None, id="not-reported"),
+            pytest.param(False, 25.0, None, id="cannot-open"),
+        ],
+    )
+    def test_other_stream_url_keeps_its_frame_rate(
+        self, url: str, opened: bool, reported_fps: float, expected: float | None
+    ) -> None:
+        capture = MagicMock()
+        capture.isOpened.return_value = opened
+        capture.get.return_value = reported_fps
+
+        with patch("trackers.cli._progress.cv2.VideoCapture", return_value=capture):
+            info = _classify_source(url)
 
         assert info.source_type == "stream"
-        assert info.total_frames is None
-        assert info.fps is None
+        assert info.fps == expected
+        assert info.error is None
 
     def test_video_with_zero_frame_count(self) -> None:
         mock_cap = MagicMock()

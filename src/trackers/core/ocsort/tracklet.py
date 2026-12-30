@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Sequence
 
 import numpy as np
@@ -30,6 +31,8 @@ _DIRECTION_EPS = 1e-12
 
 # Sparse timestamps may imply many nominal frames inside the lost-track budget.
 _MAX_SPARSE_REPLAY_STEPS = 120
+# Timestamps carry rounding noise, so a gap this close to half a frame counts as a half and rounds up.
+_HALF_FRAME_TOLERANCE = 1e-3
 
 
 def _rotate_directions(directions: np.ndarray, rot_mtx: np.ndarray) -> np.ndarray:
@@ -308,7 +311,8 @@ class OCSORTTracklet(BaseTracklet):
         # Limit extra work from sparse samples while retaining all observed
         # step resolution and the full elapsed duration.
         step_budget = max(_MAX_SPARSE_REPLAY_STEPS, self.time_since_update)
-        time_gap = min(step_budget, max(1, round(self._elapsed_steps)))
+        whole_frames = math.floor(self._elapsed_steps + 0.5 + _HALF_FRAME_TOLERANCE)
+        time_gap = min(step_budget, max(1, whole_frames))
         sub_step = self._elapsed_steps / time_gap
         if isinstance(self.state_estimator, XCYCSRStateEstimator):
             self._unfreeze_xcycsr(new_bbox, time_gap, sub_step)
@@ -324,9 +328,9 @@ class OCSORTTracklet(BaseTracklet):
         Generates time_gap predict+update cycles with virtual observations interpolated from the last observation to the
         new bbox. The interpolation factors go from 1/time_gap to 1. The caller then does the real update.
         """
-        # Convert to (x, y, s, r) format
-        last_xcycsr = xyxy_to_xcycsr(self.last_observation)
-        new_xcycsr = xyxy_to_xcycsr(new_bbox)
+        # Convert to (x, y, s, r) format. float64, because s * r is the squared width and overflows float32.
+        last_xcycsr = xyxy_to_xcycsr(self.last_observation).astype(np.float64)
+        new_xcycsr = xyxy_to_xcycsr(new_bbox).astype(np.float64)
 
         # Convert s, r back to w, h for interpolation
         x1, y1, s1, r1 = last_xcycsr
@@ -350,9 +354,11 @@ class OCSORTTracklet(BaseTracklet):
             w = w1 + (i + 1) * dw
             h = h1 + (i + 1) * dh
 
-            # Convert back to (x, y, s, r)
+            # Convert back to (x, y, s, r). A box without height has no aspect ratio, and rounding
+            # can leave the interpolated size of such a box just below zero.
+            w, h = max(w, 0.0), max(h, 0.0)
             s = w * h
-            r = w / h
+            r = w / h if h > 0 else 0.0
             virtual_obs = np.array([x, y, s, r]).reshape((4, 1))
 
             self.state_estimator.kf.update(virtual_obs)
