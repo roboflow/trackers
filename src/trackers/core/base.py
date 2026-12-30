@@ -923,10 +923,10 @@ class BaseTracker(ABC):
         associated detection score or class label.
 
         Note:
-            `sv.LabelAnnotator` and other supervision annotators that read
-            `class_id` or `confidence` cannot be used directly on this result
-            and will raise `TypeError`. Guard with
-            ``if detections.class_id is not None`` before annotating.
+            `sv.BoxAnnotator`, `sv.LabelAnnotator` and other supervision
+            annotators color by `class_id` by default and raise `ValueError` on
+            this result. Create them with
+            `color_lookup=sv.ColorLookup.TRACK`.
 
         Returns:
             sv.Detections with Kalman-predicted xyxy and tracker_id for each

@@ -48,6 +48,14 @@ Get started by installing the package.
     pip install git+https://github.com/roboflow/trackers.git
     ```
 
+To check which version is installed, run `trackers --version`, or read it from Python:
+
+```python
+import trackers
+
+print(trackers.__version__)
+```
+
 ---
 
 ## Extras

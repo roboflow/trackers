@@ -39,7 +39,7 @@ BoT-SORT keeps the same tracking-by-detection backbone as [ByteTrack](bytetrack.
 
 **Confidence-aware matching.** Association costs blend geometric overlap (IoU) with detection confidence so that stronger detections are preferred when multiple matches are plausible.
 
-**Track lifecycle.** New tracks are initiated and confirmed with a conservative policy (`minimum_consecutive_frames`) to reduce one-frame false positives. Tracks that remain unmatched longer than `lost_track_buffer` are removed.
+**Track lifecycle.** To reduce one-frame false positives, a new track is confirmed after `minimum_consecutive_frames` consecutive detections, counting the one that created it. A new track gets its ID on a match, so not on the frame that created it, except on the first frame. Tracks that remain unmatched longer than `lost_track_buffer` are removed.
 
 ## Key Parameters
 
@@ -47,12 +47,50 @@ BoT-SORT keeps the same tracking-by-detection backbone as [ByteTrack](bytetrack.
 | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `lost_track_buffer`                       | Frames to keep an unmatched track alive before deletion (specified in 30 FPS units, scaled proportionally by `frame_rate`).                                                                                                | Higher tolerates longer occlusions/camera shake but can increase false re-association. 10-30 common; up to 60 for long gaps.                                                                                                           |
 | `track_activation_threshold`              | Minimum detection confidence required to start a new track.                                                                                                                                                                | Higher reduces noisy track creation; lower retains harder objects. 0.5-0.9 typical depending on detector quality. This does not control low-confidence association, which still discards detections at a fixed `0.1` confidence floor. |
-| `minimum_consecutive_frames`              | Consecutive matches required before confirming a new track.                                                                                                                                                                | 1 for immediate activation; 2-3 improves robustness against flicker and false positives.                                                                                                                                               |
+| `minimum_consecutive_frames`              | Consecutive detections required to confirm a new track, counting the one that created it.                                                                                                                                  | With 1, the first match gives the ID, not the creating frame (except on the first frame, see `instant_first_frame_activation`); 2-3 filters false positives.                                                                           |
 | `minimum_iou_threshold_first_assoc`       | Minimum fused similarity (IoU x detection confidence) for the first association step with high-confidence detections. With Re-ID, appearance can raise a pair's similarity, and this threshold applies to the fused value. | Lower helps maintain matches under fast motion or imperfect compensation; higher is stricter and reduces risky matches.                                                                                                                |
 | `minimum_iou_threshold_second_assoc`      | Minimum IoU for the second association step with lower-confidence detections.                                                                                                                                              | Typically set higher than the first-step threshold: this step has no confidence fusion, so a stricter geometric threshold guards against over-matching low-confidence detections.                                                      |
 | `minimum_iou_threshold_unconfirmed_assoc` | Minimum fused similarity (IoU x detection confidence) when associating unconfirmed tracks. With Re-ID, appearance is fused in as in the first association step.                                                            | Higher values make tentative tracks harder to confirm spuriously; lower values help short-lived or noisy objects survive.                                                                                                              |
 | `high_conf_det_threshold`                 | Confidence split between stage-1 and stage-2 detections.                                                                                                                                                                   | 0.5-0.7 common. Higher shifts more detections to recovery stage; lower gives stage-1 broader coverage.                                                                                                                                 |
 | `enable_cmc`                              | Enables camera motion compensation before association.                                                                                                                                                                     | Keep enabled for moving-camera footage (sports, drone, handheld). Disable mainly for static cameras if you need maximal speed.                                                                                                         |
+| `frame_rate`                              | Frame rate of the source, used to scale `lost_track_buffer`.                                                                                                                                                               | Set it to the real frame rate of the video. 30.0 by default.                                                                                                                                                                           |
+| `cmc_method`                              | Camera motion estimator: `"sparseOptFlow"`, `"orb"`, `"sift"`, or `"ecc"`.                                                                                                                                                 | `"sparseOptFlow"` by default.                                                                                                                                                                                                          |
+| `cmc_downscale`                           | Downscale factor applied to frames before estimating motion.                                                                                                                                                               | 2 by default.                                                                                                                                                                                                                          |
+| `instant_first_frame_activation`          | Tracks created on the first frame get an ID at once, without waiting for `minimum_consecutive_frames`.                                                                                                                     | `True` by default.                                                                                                                                                                                                                     |
+| `state_estimator_class`                   | Kalman state representation, see the [state estimators guide](../guides/state-estimators.md).                                                                                                                              | `XCYCWHStateEstimator` by default.                                                                                                                                                                                                     |
+| `iou`                                     | IoU metric used for association, see the [IoU variants guide](../guides/iou.md).                                                                                                                                           | Standard `IoU` when omitted.                                                                                                                                                                                                           |
+| `reid_model`                              | Appearance encoder for [ReID](#reid-appearance-optional). `update()` then needs `frame`.                                                                                                                                   | `None` by default.                                                                                                                                                                                                                     |
+| `reid_config`                             | `ReIDConfig` with the appearance fusion settings.                                                                                                                                                                          | Passing it without `reid_model` raises `ValueError`.                                                                                                                                                                                   |
+
+## Precomputed camera motion
+
+A drone, a gimbal or your own estimator may already know how the camera moved. Pass that motion as `update(cmc_transform=...)` in place of `frame`:
+
+- It is a finite, real 2x3 affine matrix that maps pixel coordinates of the **previous** frame to the **current** frame. This is what `CMC.estimate()` returns.
+- A 3x3 homography is rejected, including the cumulative one from `MotionEstimator`.
+- Pass it for the step it describes, not as a total since the first frame.
+- It is applied even when `enable_cmc=False`.
+- Passing both `frame` and `cmc_transform` raises `ValueError`. So you cannot use it with `reid_model`, which needs `frame`.
+
+In this example the camera pans, and every static object moves 60 px to the left between frames. The box is only 40 px wide, so without the matrix it would not overlap its predicted position.
+
+```python
+import numpy as np
+import supervision as sv
+
+from trackers import BoTSORTTracker
+
+tracker = BoTSORTTracker(enable_cmc=False)
+previous_to_current = np.array([[1.0, 0.0, -60.0], [0.0, 1.0, 0.0]])
+
+for frame_index in range(5):
+    x = 400.0 - 60.0 * frame_index
+    detections = sv.Detections(xyxy=np.array([[x, 100.0, x + 40.0, 180.0]]), confidence=np.array([0.9]))
+    # The first frame has no previous frame, so it has no motion.
+    transform = previous_to_current if frame_index > 0 else None
+    tracked = tracker.update(detections, cmc_transform=transform)
+    print(tracked.tracker_id)  # [0] in every frame
+```
 
 ## ReID appearance (optional)
 

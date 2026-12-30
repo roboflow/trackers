@@ -197,6 +197,7 @@ nav:
     - ReID: api/reid.md
     - Datasets: api/datasets.md
     - Evals: api/evals.md
+    - Tune: api/tune.md
     - I/O: api/io.md
     - "Migration: CLI": guides/migration_cli.md
     - Changelog: changelog.md
