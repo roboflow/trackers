@@ -1110,3 +1110,21 @@ def test_ocsort_half_frame_gap_replays_alike_on_any_clock(clock: float) -> None:
 
     assert result.tracker_id is not None
     assert result.tracker_id.tolist() == [0]
+
+
+def test_ocsort_replay_keeps_float32_precision_of_ordinary_boxes() -> None:
+    """A borderline match after a replay keeps the ID that 2.7.2 gave it."""
+    tracker = OCSORTTracker(minimum_consecutive_frames=1)
+
+    def box_at(x: float) -> sv.Detections:
+        xyxy = np.array([[x, 0.0, x + 60.0, 180.0]], dtype=np.float32)
+        return sv.Detections(xyxy=xyxy, confidence=np.array([0.9]), class_id=np.array([0]))
+
+    tracker.update(box_at(0.0))
+    tracker.update(sv.Detections.empty())
+    tracker.update(sv.Detections.empty())
+    tracker.update(box_at(7.0))
+    result = tracker.update(box_at(41.6408))
+
+    assert result.tracker_id is not None
+    assert result.tracker_id.tolist() == [0]

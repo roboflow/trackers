@@ -230,6 +230,13 @@ def _warp_frozen_states(tracklets: Sequence[OCSORTTracklet], affine_mtx: np.ndar
         frozen["state_covariance"] = warped_covariance
 
 
+def _overflows_xcycsr(bbox: np.ndarray) -> bool:
+    """Return whether scale times ratio, the squared width, does not fit the precision of ``bbox``."""
+    with np.errstate(over="ignore"):
+        _, _, scale, ratio = xyxy_to_xcycsr(bbox)
+        return not np.isfinite(scale * ratio)
+
+
 class OCSORTTracklet(BaseTracklet):
     """Tracklet for OC-SORT tracker with ORU (Observation-centric Re-Update).
 
@@ -328,9 +335,13 @@ class OCSORTTracklet(BaseTracklet):
         Generates time_gap predict+update cycles with virtual observations interpolated from the last observation to the
         new bbox. The interpolation factors go from 1/time_gap to 1. The caller then does the real update.
         """
-        # Convert to (x, y, s, r) format. float64, because s * r is the squared width and overflows float32.
-        last_xcycsr = xyxy_to_xcycsr(self.last_observation).astype(np.float64)
-        new_xcycsr = xyxy_to_xcycsr(new_bbox).astype(np.float64)
+        # Convert to (x, y, s, r) format, in the precision of the boxes as 2.7.2 did. Only boxes whose squared
+        # width does not fit that precision are converted in float64, because another precision can change IDs.
+        last_box, new_box = self.last_observation, new_bbox
+        if _overflows_xcycsr(last_box) or _overflows_xcycsr(new_box):
+            last_box, new_box = last_box.astype(np.float64), new_box.astype(np.float64)
+        last_xcycsr = xyxy_to_xcycsr(last_box)
+        new_xcycsr = xyxy_to_xcycsr(new_box)
 
         # Convert s, r back to w, h for interpolation
         x1, y1, s1, r1 = last_xcycsr
