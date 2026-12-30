@@ -349,6 +349,9 @@ class TestTunerInit:
             pytest.param("C:\\det\\seq1", id="windows-absolute"),
             pytest.param("C:seq1", id="windows-drive"),
             pytest.param("nested/C:/det/seq1", id="windows-drive-inside"),
+            pytest.param(".. /det/seq1", id="windows-parent-trailing-space"),
+            pytest.param("nested\\.. \\.. . \\det\\seq1", id="windows-parent-inside-trailing-space"),
+            pytest.param(".../det/seq1", id="windows-dots-only"),
         ],
     )
     def test_seqmap_path_cannot_overwrite_detections(self, tmp_path: Path, template: str) -> None:
