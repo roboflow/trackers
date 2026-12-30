@@ -2492,7 +2492,7 @@
 <p>SORT models each tracked object with an eight-dimensional state vector <code>[x1, y1, x2, y2, vx1, vy1, vx2, vy2]</code> by default, where <code>x1, y1</code> and <code>x2, y2</code> are the top-left and bottom-right corners of the bounding box and each corner has its own independent velocity. This corner-based representation lets the box's width, height, and aspect ratio change over time rather than assuming a fixed aspect ratio. SORT can alternatively be configured with <code>state_estimator_class=XCYCSRStateEstimator</code> for the original center-based, constant-aspect-ratio representation <code>[x, y, s, r, dx, dy, ds]</code>.</p>
 <p><strong>Prediction.</strong> A constant-velocity Kalman filter propagates each track's state to the next frame. The filter assumes linear motion between frames and maintains an uncertainty covariance that grows when a track is not matched to a detection.</p>
 <p><strong>Association.</strong> The Hungarian algorithm solves the assignment between predicted track positions and incoming detections. The cost matrix is computed from pairwise IoU between predicted boxes and detection boxes. Any assignment where the IoU falls below <code>minimum_iou_threshold</code> is rejected, leaving both the track and the detection unmatched.</p>
-<p><strong>Track lifecycle.</strong> When a detection is not matched to any existing track, a new tentative track is created. The track is promoted to confirmed status only after it accumulates <code>minimum_consecutive_frames</code> successful updates on consecutive frames. An unconfirmed track that matches no detection in a frame is deleted, and the object starts again with a new one. A confirmed track that goes unmatched for more than <code>lost_track_buffer</code> frames is deleted. This lifecycle prevents single spurious detections from creating permanent tracks and limits unbounded growth of the track set.</p>
+<p><strong>Track lifecycle.</strong> When a detection is not matched to any existing track, a new tentative track is created. The track is promoted to confirmed status only after it accumulates <code>minimum_consecutive_frames</code> successful updates on consecutive frames. An unconfirmed track that matches no detection in a frame is deleted, and the object starts again with a new one. With <code>minimum_consecutive_frames=1</code>, the detection that creates a track is already enough: the track survives misses for up to <code>lost_track_buffer</code> frames, but it still gets its ID only on its first match. A confirmed track that goes unmatched for more than <code>lost_track_buffer</code> frames is deleted. <code>lost_track_buffer</code> counts frames at 30 FPS: <code>frame_rate</code> scales it, and when <code>update()</code> gets timestamps the limit is <code>lost_track_buffer / 30</code> seconds. This lifecycle prevents single spurious detections from creating permanent tracks and limits unbounded growth of the track set.</p>
 <p><strong>Limitations.</strong> SORT uses no appearance features. When two objects cross paths or one object occludes another, the IoU-only matching can swap identities, producing ID switches. For scenes with frequent occlusion, <a href="../bytetrack/">ByteTrack</a> and <a href="../ocsort/">OC-SORT</a> provide mechanisms that reduce these errors.</p>
 <h2 id="key-parameters">Key Parameters</h2>
 <table>
@@ -2516,8 +2516,8 @@
 </tr>
 <tr>
 <td><code>minimum_consecutive_frames</code></td>
-<td>Successful updates required to confirm a new track (a miss deletes an unconfirmed track).</td>
-<td>With 1, the first match gives the ID, not the creating frame; 2-3 filters false positives.</td>
+<td>Successful updates required to confirm a new track, counting the one that created it. A miss deletes an unconfirmed track.</td>
+<td>With 1, a new track survives misses, and the first match gives the ID, not the creating frame; 2-3 filters false positives.</td>
 </tr>
 <tr>
 <td><code>minimum_iou_threshold</code></td>
@@ -2710,7 +2710,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 30, 2026 15:02:03 UTC">2026-12-30</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 30, 2026 19:29:19 UTC">2026-12-30</span>
   </span>
 
     

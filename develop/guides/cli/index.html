@@ -2449,7 +2449,7 @@
 <p>All four <code>inspect</code> subcommands need the mask extra, so install it first:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">&quot;trackers[mask]&quot;</span>
 </span></code></pre></div>
-<p><code>inspect sam</code> builds only SAM. <code>inspect mcbyte --modes=[locked_iou]</code> builds neither SAM nor Cutie and needs only PyTorch from the extra.</p>
+<p><code>inspect sam</code> builds only SAM. <code>inspect mcbyte --modes='[locked_iou]'</code> builds neither SAM nor Cutie and needs only PyTorch from the extra.</p>
 <p>Without the extra, the command exits with an install hint rather than a traceback. For more options, see the <a href="../install/">install guide</a>.</p>
 <hr />
 <h2 id="inspect-subcommands">Inspect Subcommands</h2>
@@ -2484,8 +2484,8 @@
 </tr>
 <tr>
 <td><code>--device</code></td>
-<td>Device for SAM. <code>auto</code> uses CUDA when available, otherwise the CPU.</td>
-<td><code>auto</code>, <code>cpu</code>, <code>cuda</code></td>
+<td>Device for SAM. <code>auto</code> uses CUDA when available, otherwise the CPU. MPS is used only when you ask for it.</td>
+<td><code>auto</code>, <code>cpu</code>, <code>cuda</code>, <code>mps</code></td>
 </tr>
 <tr>
 <td><code>--model_type</code></td>
@@ -2543,8 +2543,8 @@
 </tr>
 <tr>
 <td><code>--device</code></td>
-<td>Device for SAM and Cutie. <code>auto</code> uses CUDA when available, otherwise the CPU.</td>
-<td><code>auto</code>, <code>cpu</code>, <code>cuda</code></td>
+<td>Device for SAM and Cutie. <code>auto</code> uses CUDA when available, otherwise the CPU. MPS is used only when you ask for it.</td>
+<td><code>auto</code>, <code>cpu</code>, <code>cuda</code>, <code>mps</code></td>
 </tr>
 <tr>
 <td><code>--sam_model_type</code></td>
@@ -2633,11 +2633,11 @@
 <tr>
 <td><code>--tracklet_id</code></td>
 <td><em>GT mode.</em> Tracklets to replay. If omitted, all.</td>
-<td>list of int: <code>'[3,7]'</code>, or <code>[all]</code></td>
+<td>list of int: <code>'[3,7]'</code>, or <code>'[all]'</code></td>
 </tr>
 <tr>
 <td><code>--mask_creation_bbox_overlap_threshold</code></td>
-<td><em>GT mode.</em> A mask is created later while boxes overlap more than this. If omitted, <code>0.6</code>.</td>
+<td><em>GT mode.</em> A mask is created later while a box with a lower bottom edge covers this share of the box or more. With <code>0</code>, no mask is created, also for a box that nothing covers. If omitted, <code>0.6</code>.</td>
 <td>float, <code>0</code> to <code>1</code></td>
 </tr>
 <tr>
@@ -2647,8 +2647,8 @@
 </tr>
 <tr>
 <td><code>--device</code></td>
-<td>Device for SAM and Cutie. <code>auto</code> uses CUDA when available, otherwise the CPU.</td>
-<td><code>auto</code>, <code>cpu</code>, <code>cuda</code></td>
+<td>Device for SAM and Cutie. <code>auto</code> uses CUDA when available, otherwise the CPU. MPS is used only when you ask for it.</td>
+<td><code>auto</code>, <code>cpu</code>, <code>cuda</code>, <code>mps</code></td>
 </tr>
 <tr>
 <td><code>--sam_model_type</code></td>
@@ -2716,7 +2716,7 @@
 </tr>
 <tr>
 <td><code>--modes</code></td>
-<td>Configurations to run: <code>--modes=[locked_iou]</code>. If omitted, both.</td>
+<td>Configurations to run: <code>--modes='[locked_iou]'</code>. If omitted, both.</td>
 <td>list of <code>locked_iou</code>, <code>mask_conditioned</code></td>
 </tr>
 <tr>
@@ -2736,8 +2736,8 @@
 </tr>
 <tr>
 <td><code>--mask.device</code></td>
-<td>Device for SAM and Cutie in the run with masks. <code>auto</code> uses CUDA when available, otherwise the CPU.</td>
-<td><code>auto</code>, <code>cpu</code>, <code>cuda</code></td>
+<td>Device for SAM and Cutie in the run with masks. <code>auto</code> uses CUDA when available, otherwise the CPU. MPS is used only when you ask for it.</td>
+<td><code>auto</code>, <code>cpu</code>, <code>cuda</code>, <code>mps</code></td>
 </tr>
 <tr>
 <td><code>--mask.enable_isolated_matching</code></td>
@@ -2780,7 +2780,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 30, 2026 15:38:40 UTC">2026-12-30</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 30, 2026 19:29:19 UTC">2026-12-30</span>
   </span>
 
     

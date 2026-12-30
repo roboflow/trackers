@@ -2864,19 +2864,21 @@
 </tr>
 </tbody>
 </table>
-<p><code>trackers track</code> runs a detection model with <code>--detection.confidence 0.5</code> by default, so the second stage only receives boxes from 0.5 to below 0.6. A detector threshold of 0.6 or higher leaves it nothing. Keep the detector threshold well below <code>high_conf_det_threshold</code>.</p>
+<p>With a detection model, <code>trackers track</code> keeps only boxes with a confidence of 0.5 or more by default, so the second stage only receives boxes from 0.5 to below 0.6. Boxes from <code>--detection.mot_file</code> are not filtered by default. A threshold of 0.6 or higher leaves it nothing. Keep the threshold well below <code>high_conf_det_threshold</code>.</p>
+<p><code>--detection.confidence</code> does not change the threshold of the model itself. The model first drops boxes below its own default, then the option filters what is left. RF-DETR models in <code>inference-models</code> 0.42 return only boxes above 0.4, so a lower value gives no more boxes. To go lower, pass the threshold to the model in Python, or run your own detector and give its boxes to <code>trackers track</code> with <code>--detection.mot_file</code>, which is not filtered by default.</p>
 <div class="tabbed-set tabbed-alternate" data-tabs="4:2"><input checked="checked" id="__tabbed_4_1" name="__tabbed_4" type="radio" /><input id="__tabbed_4_2" name="__tabbed_4" type="radio" /><div class="tabbed-labels"><label for="__tabbed_4_1">CLI</label><label for="__tabbed_4_2">Python</label></div>
 <div class="tabbed-content">
 <div class="tabbed-block">
+<p>This keeps all boxes that an RF-DETR model returns with its own default threshold.</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>trackers<span class="w"> </span>track<span class="w"> </span><span class="se">\</span>
 </span><span id="__span-14-2"><a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="w">    </span>--source<span class="w"> </span>source.mp4<span class="w"> </span><span class="se">\</span>
 </span><span id="__span-14-3"><a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="w">    </span>--tracker<span class="w"> </span>bytetrack<span class="w"> </span><span class="se">\</span>
-</span><span id="__span-14-4"><a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a><span class="w">    </span>--detection.confidence<span class="w"> </span><span class="m">0</span>.1<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-14-4"><a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a><span class="w">    </span>--detection.confidence<span class="w"> </span><span class="m">0</span>.4<span class="w"> </span><span class="se">\</span>
 </span><span id="__span-14-5"><a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a><span class="w">    </span>--output.video<span class="w"> </span>output.mp4
 </span></code></pre></div>
 </div>
 <div class="tabbed-block">
-<p>This uses the <code>inference</code> package (<code>pip install inference</code>).</p>
+<p>This passes the threshold to the model, so it can go below the default. It uses the <code>inference</code> package (<code>pip install inference</code>).</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-15-1"><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">cv2</span>
 </span><span id="__span-15-2"><a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a>
 </span><span id="__span-15-3"><a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="kn">import</span><span class="w"> </span><span class="nn">supervision</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sv</span>
@@ -2928,7 +2930,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 30, 2026 14:57:58 UTC">2026-12-30</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 30, 2026 19:29:19 UTC">2026-12-30</span>
   </span>
 
     
