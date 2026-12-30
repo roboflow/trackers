@@ -78,6 +78,8 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 
 - _Fixed:_ **`trackers tune` can no longer overwrite its input** — a `seqmap` line with the path of a detection file made the tuner write its predictions over that file. `Tuner` now raises `ValueError` for an absolute path, a drive letter or `..` there, also when spaces or dots follow the `..`, which Windows ignores. Names with a folder, such as `train/MOT17-02-FRCNN`, still work ([#731](https://github.com/roboflow/trackers/pull/731)).
 
+- _Fixed:_ **Evaluation no longer reads files outside the given folders** — a `seqmap` line with an absolute path or `..` made `trackers eval` and `evaluate_mot_sequences` score files outside `gt_dir` and `tracker_dir`. Such a line, or one with a drive letter, now raises `ValueError`, as in `trackers tune`. Names with a folder, such as `train/MOT17-02-FRCNN`, still work ([#738](https://github.com/roboflow/trackers/pull/738)).
+
 - _Fixed:_ **Evaluation no longer skips sequences in a mixed ground-truth folder** — with `A.txt` beside `B/gt/gt.txt`, only `A` was scored and nothing said so. `evaluate_mot_sequences` and `trackers eval` now raise an error that names both layouts. A `seqmap` that selects sequences of one layout still works ([#731](https://github.com/roboflow/trackers/pull/731)).
 
 - _Fixed:_ **`Tuner` keeps the first trial inside a custom search range** — a tracker default outside the requested range was tried anyway and could be returned as the best value, and a `choice` list without the default stopped the run. That parameter is now sampled, with a warning ([#731](https://github.com/roboflow/trackers/pull/731)).

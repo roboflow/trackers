@@ -15,7 +15,7 @@ import warnings
 from dataclasses import is_dataclass, replace
 from functools import partial
 from numbers import Real
-from pathlib import Path, PureWindowsPath
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, get_args, get_type_hints
 
 import numpy as np
@@ -28,6 +28,7 @@ from trackers.eval.evaluate import (
     _get_ground_truth_path,
     _is_seqmap_file,
     _read_seqmap_text,
+    _reject_escaping_sequence_names,
     _validate_metrics,
     _warn_if_mot20_sequences_use_mot17_config,
 )
@@ -587,33 +588,6 @@ def _assemble_constructor_params(tracker_class: type[BaseTracker], params: dict[
             config = _nested_config_type(tracker_class, group)()
         assembled[group] = replace(config, **overrides)
     return assembled
-
-
-def _reject_escaping_sequence_names(names: list[str], seqmap_path: str | Path) -> None:
-    """Reject sequence map names that can lead out of a folder, because the tuner writes a prediction file for each.
-
-    Windows rules apply on every platform, so a map is accepted or rejected the same way everywhere.
-
-    Args:
-        names: Sequence names read from the map.
-        seqmap_path: Sequence map file, named in the error.
-
-    Raises:
-        ValueError: If a name is absolute, has a drive or a part of only dots and spaces, or names no file, as `.` does.
-    """
-    for name in names:
-        # Windows rules split at both slashes. A drive is checked in every part, because joining one resets the path.
-        # Windows also ignores spaces and dots at the end of a part, so `.. ` can lead to the parent folder like `..`.
-        path = PureWindowsPath(name)
-        if (
-            not path.parts
-            or path.root
-            or any(not part.rstrip(" .") or PureWindowsPath(part).drive for part in path.parts)
-        ):
-            raise ValueError(
-                f"Sequence map {seqmap_path} lists {name!r}, which can lead out of the data folders. Use sequence "
-                "names relative to them, without a leading slash, drive letters or '..'."
-            )
 
 
 def _discover_sequences(
