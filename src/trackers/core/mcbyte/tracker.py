@@ -594,7 +594,9 @@ class McByteTracker(BaseTracker):
         # Step 2: associate low-confidence detections to remaining *tracked* tracks
         # only (excluding lost tracks, following the original ByteTrack).
         # No score fusing in second association.
-        remaining_tracked = [strack_pool[i] for i in unmatched_pool if strack_pool[i].time_since_update == 1]
+        # A duplicate timestamp skips predict(), so active tracks have not aged.
+        active_age = 0 if timing.skip_predict else 1
+        remaining_tracked = [strack_pool[i] for i in unmatched_pool if strack_pool[i].time_since_update == active_age]
         raw_iou_similarity = self._get_iou_matrix(
             remaining_tracked,
             low_boxes,
