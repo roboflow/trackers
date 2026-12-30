@@ -118,7 +118,7 @@ A tracker results file with no rows is read as a tracker that output nothing: ev
 
 ## Multi-Sequence Evaluation
 
-Evaluate all sequences at once and get per-sequence results plus a combined aggregate. This needs a `results/<sequence>.txt` prediction file for every sequence under `--gt_dir`, so run the tracking command above once per sequence first. To score only some sequences, list their names in a file and pass it with `--seqmap`. Each name is relative to `--gt_dir` and `--predictions_dir` and can include a folder. An absolute path, a drive letter or `..` is an error.
+Evaluate all sequences at once and get per-sequence results plus a combined aggregate. This needs a `results/<sequence>.txt` prediction file for every sequence under `--gt_dir`, so run the tracking command above once per sequence first. To score only some sequences, list their names in a file and pass it with `--seqmap`. Each name is relative to `--gt_dir` and `--predictions_dir` and can include a folder. An absolute path, a drive letter or `..` is an error. Existing symbolic links inside these folders are followed, also when they lead to files outside them.
 
 ```text
 trackers eval \
@@ -211,18 +211,18 @@ All arguments accepted by `trackers eval`.
 
 Give either `--gt` and `--predictions` for one sequence, or `--gt_dir` and `--predictions_dir` for several.
 
-| Argument            | Description                                                                                                   | Values                                              |
-| ------------------- | ------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| `--gt`              | Ground-truth file in MOT format.                                                                              | path                                                |
-| `--predictions`     | Tracker predictions file in MOT format. Formerly `--tracker`.                                                 | path                                                |
-| `--gt_dir`          | Folder with the ground truth of several sequences.                                                            | path                                                |
-| `--predictions_dir` | Folder with the tracker predictions of several sequences. Formerly `--tracker_dir`.                           | path                                                |
-| `--seqmap`          | File that lists the sequences to evaluate. If omitted, all are evaluated.                                     | path                                                |
-| `--metrics`         | Metric families to compute. If omitted, only `CLEAR`.                                                         | list of `CLEAR`, `HOTA`, `Identity`                 |
-| `--threshold`       | IoU needed for a match in `CLEAR` and `Identity`. If omitted, `0.5`. `HOTA` uses its own range of thresholds. | float, `0` to `1`                                   |
-| `--class_config`    | How ground-truth classes are handled. If omitted, `mot17`. `mot20` adds class 6 as a distractor.              | `mot17`, `mot20` (lowercase only), or a JSON object |
-| `--columns`         | Metric columns to show. If omitted, all columns of the selected metrics.                                      | list of names, such as `[MOTA,HOTA]`                |
-| `--output`          | Save the results as JSON.                                                                                     | path                                                |
+| Argument            | Description                                                                                                                                        | Values                                              |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `--gt`              | Ground-truth file in MOT format.                                                                                                                   | path                                                |
+| `--predictions`     | Tracker predictions file in MOT format. Formerly `--tracker`.                                                                                      | path                                                |
+| `--gt_dir`          | Folder with the ground truth of several sequences.                                                                                                 | path                                                |
+| `--predictions_dir` | Folder with the tracker predictions of several sequences. Formerly `--tracker_dir`.                                                                | path                                                |
+| `--seqmap`          | File that lists the sequences to evaluate. If omitted, all sequences found in `--gt_dir` are evaluated, except those whose name starts with a dot. | path                                                |
+| `--metrics`         | Metric families to compute. If omitted, only `CLEAR`.                                                                                              | list of `CLEAR`, `HOTA`, `Identity`                 |
+| `--threshold`       | IoU needed for a match in `CLEAR` and `Identity`. If omitted, `0.5`. `HOTA` uses its own range of thresholds.                                      | float, `0` to `1`                                   |
+| `--class_config`    | How ground-truth classes are handled. If omitted, `mot17`. `mot20` adds class 6 as a distractor.                                                   | `mot17`, `mot20` (lowercase only), or a JSON object |
+| `--columns`         | Metric columns to show. If omitted, all columns of the selected metrics except `CLR_Frames` and `MOTP_sum`.                                        | list of names, such as `'[MOTA,HOTA]'`              |
+| `--output`          | Save the results as JSON.                                                                                                                          | path                                                |
 
 - Quote JSON values: `--class_config '{"distractor_classes": [2, 6, 7, 8, 12]}'`.
 - Columns that are misspelled or have no value for the selected metrics are skipped with a `UserWarning` that names them. If none remain, the default columns are shown.
