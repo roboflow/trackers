@@ -18,6 +18,7 @@ from trackers.cli.track import DEFAULT_REID_MODEL, ReIDModelConfig, _load_reid_m
 
 # jsonargparse resolves ``tune_command``'s annotations when it builds the parser, as in ``trackers.cli.eval``.
 from trackers.eval.mot_classes import MOTClassConfig, MOTClassPreset
+from trackers.io.paths import _is_same_file
 from trackers.reid.config import ReIDConfig
 
 
@@ -135,6 +136,13 @@ def tune_command(
         print(str(e), file=sys.stderr)
         return 1
 
+    if output:
+        try:
+            _reject_output_that_is_input(output, detections_dir, tuner._ground_truth, seqmap)
+        except (OSError, ValueError) as e:
+            print(f"Error: {e}", file=sys.stderr)
+            return 1
+
     try:
         best_params = tuner.run()
     except Exception as e:
@@ -162,3 +170,26 @@ def tune_command(
         print(f"\nResults saved to: {output}")
 
     return 0
+
+
+def _reject_output_that_is_input(
+    output: Path, detections_dir: Path, ground_truth: list[tuple[str, Path]], seqmap: Path | None
+) -> None:
+    """Check that the output file would not replace a file that the same run reads.
+
+    Args:
+        output: Output JSON file.
+        detections_dir: Directory of the detection files.
+        ground_truth: Name and ground-truth file of every tuned sequence.
+        seqmap: Sequence map file, if any.
+
+    Raises:
+        ValueError: If the output leads to a detection, ground-truth or sequence map file, also through links.
+        OSError: If the paths cannot be inspected.
+    """
+    inputs = [("seqmap", seqmap)] if seqmap is not None else []
+    for name, ground_truth_path in ground_truth:
+        inputs += [("detection", detections_dir / f"{name}.txt"), ("ground-truth", ground_truth_path)]
+    for kind, path in inputs:
+        if _is_same_file(output, path):
+            raise ValueError(f"--output is a {kind} file of this run: '{path}'. Use another output path.")
