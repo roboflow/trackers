@@ -172,14 +172,15 @@ def _warp_observation_histories(
 
 
 def _warp_frozen_states(tracklets: Sequence[OCSORTTracklet], affine_mtx: np.ndarray, *, is_xyxy: bool) -> None:
-    """Warp the ORU frozen filter state of every tracklet with one ``_warp_kalman_states`` call.
+    """Warp the filter state ORU would restore for every tracklet with one ``_warp_kalman_states`` call.
 
     Args:
-        tracklets: Tracklets whose ``_frozen_state`` (when set) is warped in place.
+        tracklets: Tracklets whose ``_matched_state`` (when set) is warped in place. ``_frozen_state`` is the same
+            object, so it follows.
         affine_mtx: 2x3 affine transform returned by ``CMC.estimate()``.
         is_xyxy: Whether the states use the ``XYXY`` layout.
     """
-    frozen_states = [state for tracklet in tracklets if (state := tracklet._frozen_state) is not None]
+    frozen_states = [state for tracklet in tracklets if (state := tracklet._matched_state) is not None]
     if not frozen_states:
         return
     # Not bit-identical to warping each frozen state on its own: for the centre-based
@@ -253,12 +254,14 @@ class OCSORTTracklet(BaseTracklet):
         # ORU: saved state for freeze/unfreeze
         self._frozen_state: dict | None = None
         self._observed = True
+        self._matched_state: dict | None = None
         # Frames since the last match
         self._elapsed_steps = 0.0
+        self._frame_rate: float | None = None
 
     def _freeze(self) -> None:
-        """Save Kalman filter state of the last match (ORU mechanism)."""
-        self._frozen_state = self.state_estimator.get_state()
+        """Keep the Kalman filter state of the last match for a lost track (ORU mechanism)."""
+        self._frozen_state = self._matched_state
 
     def _unfreeze(self, new_bbox: np.ndarray) -> None:
         """Restore state and apply virtual trajectory (ORU mechanism).
@@ -314,7 +317,7 @@ class OCSORTTracklet(BaseTracklet):
         dh = (h2 - h1) / time_gap
 
         for i in range(time_gap):
-            self.state_estimator.predict(sub_step)
+            self.state_estimator.predict(sub_step, self._frame_rate)
             x = x1 + (i + 1) * dx
             y = y1 + (i + 1) * dy
             w = w1 + (i + 1) * dw
@@ -344,7 +347,7 @@ class OCSORTTracklet(BaseTracklet):
         delta = (new_xyxy - last_xyxy) / time_gap
 
         for i in range(time_gap):
-            self.state_estimator.predict(sub_step)
+            self.state_estimator.predict(sub_step, self._frame_rate)
             virtual_bbox = last_xyxy + (i + 1) * delta
             virtual_obs = self.state_estimator.bbox_to_measurement(virtual_bbox).reshape((4, 1))
 
@@ -382,7 +385,7 @@ class OCSORTTracklet(BaseTracklet):
         """
         return np.array(_motion_direction(bbox1, bbox2))
 
-    def update(self, bbox: np.ndarray) -> None:
+    def update(self, bbox: np.ndarray, timing: PredictTiming = FIXED_RATE_TIMING) -> None:
         """Update tracklet state with a new bounding-box observation.
 
         Handles ORU: if the track was lost and is now observed again,
@@ -391,6 +394,7 @@ class OCSORTTracklet(BaseTracklet):
 
         Args:
             bbox: Bounding box `[x1, y1, x2, y2]`.
+            timing: Not used. ORU replays the time steps given to ``predict()``.
         """
         # Compute velocity only after the track has been observed at least once
         # (matches original OC-SORT: velocity is None until 2nd match)
@@ -438,11 +442,13 @@ class OCSORTTracklet(BaseTracklet):
             Predicted bounding box `[x1, y1, x2, y2]`.
         """
         if self.time_since_update == 0:
+            self._matched_state = self.state_estimator.get_state()
+        elif self._observed:  # went unmatched last frame
             self._freeze()
-        else:  # went unmatched last frame
             self._observed = False
 
         self._elapsed_steps += timing.frame_step
+        self._frame_rate = timing.frame_rate
         self.state_estimator.predict(timing.frame_step, timing.frame_rate)
 
         self._advance_miss_clocks(timing)
