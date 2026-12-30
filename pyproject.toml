@@ -168,6 +168,7 @@ convention = "google"
 [tool.ruff.lint.per-file-ignores]
 "__init__.py" = ["E402", "F401"]
 "tests/**" = ["S101"]  # Allow assert in tests
+"docs/_tests/**" = ["S101"]
 "trackers" = []
 
 [tool.ruff.lint.mccabe]
@@ -193,7 +194,7 @@ line-ending = "auto"
 
 [tool.pytest.ini_options]
 pythonpath = "src"
-testpaths = ["tests", "src"]
+testpaths = ["tests", "docs/_tests", "src"]
 norecursedirs = ["demo", ".git", ".tox", "dist", "build", "*.egg"]
 addopts = [
   "--doctest-modules",
@@ -216,7 +217,7 @@ ignore-words-list = "mot"
 python_version = "3.10"
 mypy_path = "src"
 plugins = ["numpy.typing.mypy_plugin"]
-files = ["src", "tests", "demo"]
+files = ["src", "tests", "docs/_tests", "demo"]
 
 [[tool.mypy.overrides]]
 module = [
