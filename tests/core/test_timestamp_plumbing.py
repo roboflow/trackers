@@ -961,3 +961,22 @@ def test_xcycsr_shrinking_box_survives_timestamp_gap_without_nan(
     assert len(tracker.tracks) > 0, "Tracker lost all tracks after timestamp gap"
     for tracklet in tracker.tracks:
         assert np.all(np.isfinite(tracklet.get_state_bbox()))
+
+
+def test_ocsort_keeps_speed_when_lost_track_returns_on_repeated_timestamp() -> None:
+    """A track matched on a repeated timestamp replays the time it was lost, not a zero step."""
+    tracker = OCSORTTracker(frame_rate=30.0)
+
+    def box_at(frame: int) -> sv.Detections:
+        return _make_detections([[100.0 + 5 * frame, 100.0, 160.0 + 5 * frame, 280.0]])
+
+    for frame in range(30):
+        tracker.update(box_at(frame), timestamp=frame / 30)
+    for frame in (30, 31, 39):
+        tracker.update(_make_detections([]), timestamp=frame / 30)
+    with pytest.warns(UserWarning, match="duplicate timestamp"):
+        tracker.update(box_at(39), timestamp=39 / 30)
+
+    before = tracker.tracks[0].get_state_bbox().copy()
+    after = tracker.tracks[0].predict()
+    np.testing.assert_allclose(after - before, [5.0, 0.0, 5.0, 0.0], atol=0.05)

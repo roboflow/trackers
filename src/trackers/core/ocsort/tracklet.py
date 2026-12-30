@@ -253,22 +253,23 @@ class OCSORTTracklet(BaseTracklet):
         # ORU: saved state for freeze/unfreeze
         self._frozen_state: dict | None = None
         self._observed = True
+        # Every predict since the last match
+        self._pending_timings: list[PredictTiming] = []
 
     def _freeze(self) -> None:
         """Save Kalman filter state before track is lost (ORU mechanism)."""
         self._frozen_state = self.state_estimator.get_state()
 
-    def _unfreeze(self, new_bbox: np.ndarray, timing: PredictTiming) -> None:
+    def _unfreeze(self, new_bbox: np.ndarray) -> None:
         """Restore state and apply virtual trajectory (ORU mechanism).
 
         Generates linear interpolation between last observation and new
         detection, then re-updates the Kalman filter through this virtual
-        trajectory. Each sub-step uses ``timing.frame_step / time_gap`` so
-        the replayed predictions scale correctly in variable-FPS mode.
+        trajectory. Each replayed predict uses the time step of the original
+        one, and the virtual boxes are spaced by elapsed time.
 
         Args:
             new_bbox: New observation bounding box `[x1, y1, x2, y2]`.
-            timing: Predict timing carrying the actual elapsed frame step.
         """
         if self._frozen_state is None:
             return
@@ -276,23 +277,20 @@ class OCSORTTracklet(BaseTracklet):
         # Restore to frozen state
         self.state_estimator.set_state(self._frozen_state)
 
-        time_gap = self.time_since_update
-        sub_step = timing.frame_step
         # this is oc-sort specific
         if isinstance(self.state_estimator, XCYCSRStateEstimator):
-            self._unfreeze_xcycsr(new_bbox, time_gap, sub_step)
+            self._unfreeze_xcycsr(new_bbox)
         else:
             # Every other estimator: interpolate linearly in xyxy, then encode per estimator.
-            self._unfreeze_linear(new_bbox, time_gap, sub_step)
+            self._unfreeze_linear(new_bbox)
 
         self._frozen_state = None
 
-    def _unfreeze_xcycsr(self, new_bbox: np.ndarray, time_gap: int, sub_step: float) -> None:
+    def _unfreeze_xcycsr(self, new_bbox: np.ndarray) -> None:
         """ORU interpolation for XCYCSR representation.
 
-        Generates time_gap predict+update cycles with virtual observations interpolated from the last observation to the
-        new bbox. The interpolation factors go from 0 to (time_gap-1)/time_gap. The caller is responsible for the final
-        real update at factor 1.0.
+        Runs one update per pending predict, with a virtual observation between the last observation and the new bbox,
+        placed by elapsed time. The last one equals the new bbox. The caller then does the real update.
         """
         # Convert to (x, y, s, r) format
         last_xcycsr = xyxy_to_xcycsr(self.last_observation)
@@ -307,17 +305,22 @@ class OCSORTTracklet(BaseTracklet):
         w2 = np.sqrt(s2 * r2)
         h2 = np.sqrt(s2 / r2) if r2 != 0 else np.float64(0.0)
 
-        # Linear interpolation deltas
-        dx = (x2 - x1) / time_gap
-        dy = (y2 - y1) / time_gap
-        dw = (w2 - w1) / time_gap
-        dh = (h2 - h1) / time_gap
+        # Change per frame unit
+        total = sum(timing.frame_step for timing in self._pending_timings)
+        dx = (x2 - x1) / total
+        dy = (y2 - y1) / total
+        dw = (w2 - w1) / total
+        dh = (h2 - h1) / total
 
-        for i in range(time_gap):
-            x = x1 + (i + 1) * dx
-            y = y1 + (i + 1) * dy
-            w = w1 + (i + 1) * dw
-            h = h1 + (i + 1) * dh
+        elapsed = 0.0
+        for i, timing in enumerate(self._pending_timings):
+            if i > 0:  # frozen state includes the first predict
+                self.state_estimator.predict(timing.frame_step, timing.frame_rate)
+            elapsed += timing.frame_step
+            x = x1 + elapsed * dx
+            y = y1 + elapsed * dy
+            w = w1 + elapsed * dw
+            h = h1 + elapsed * dh
 
             # Convert back to (x, y, s, r)
             s = w * h
@@ -325,32 +328,29 @@ class OCSORTTracklet(BaseTracklet):
             virtual_obs = np.array([x, y, s, r]).reshape((4, 1))
 
             self.state_estimator.kf.update(virtual_obs)
-            if i < time_gap - 1:
-                self.state_estimator.predict(sub_step)
 
-    def _unfreeze_linear(self, new_bbox: np.ndarray, time_gap: int, sub_step: float) -> None:
+    def _unfreeze_linear(self, new_bbox: np.ndarray) -> None:
         """ORU interpolation for every estimator except XCYCSR (XYXY, XCYCWH, ...).
 
-        Same pattern as XCYCSR: time_gap predict+update cycles with factors
-        0 to (time_gap-1)/time_gap. Caller does the final real update. Boxes are
-        interpolated linearly in xyxy, then each one is encoded with
-        ``bbox_to_measurement`` so the virtual observation lives in the filter's
-        measurement space.
+        Same pattern as XCYCSR. Caller does the final real update. Boxes are interpolated linearly in xyxy, then each
+        one is encoded with ``bbox_to_measurement`` so the virtual observation lives in the filter's measurement space.
         """
         # Unsigned corners wrap when the box moves left or up, and narrow types round or overflow.
         last_xyxy = _promote_boxes(self.last_observation)
         new_xyxy = _promote_boxes(new_bbox)
 
-        # Linear interpolation deltas for each coordinate
-        delta = (new_xyxy - last_xyxy) / time_gap
+        # Change per frame unit
+        delta = (new_xyxy - last_xyxy) / sum(timing.frame_step for timing in self._pending_timings)
 
-        for i in range(time_gap):
-            virtual_bbox = last_xyxy + (i + 1) * delta
+        elapsed = 0.0
+        for i, timing in enumerate(self._pending_timings):
+            if i > 0:  # frozen state includes the first predict
+                self.state_estimator.predict(timing.frame_step, timing.frame_rate)
+            elapsed += timing.frame_step
+            virtual_bbox = last_xyxy + elapsed * delta
             virtual_obs = self.state_estimator.bbox_to_measurement(virtual_bbox).reshape((4, 1))
 
             self.state_estimator.kf.update(virtual_obs)
-            if i < time_gap - 1:
-                self.state_estimator.predict(sub_step)
 
     def get_k_previous_obs(self) -> np.ndarray | None:
         """Get observation from delta_t steps ago.
@@ -384,7 +384,7 @@ class OCSORTTracklet(BaseTracklet):
         """
         return np.array(_motion_direction(bbox1, bbox2))
 
-    def update(self, bbox: np.ndarray, timing: PredictTiming = FIXED_RATE_TIMING) -> None:
+    def update(self, bbox: np.ndarray) -> None:
         """Update tracklet state with a new bounding-box observation.
 
         Handles ORU: if the track was lost and is now observed again,
@@ -393,7 +393,6 @@ class OCSORTTracklet(BaseTracklet):
 
         Args:
             bbox: Bounding box `[x1, y1, x2, y2]`.
-            timing: Predict timing for ORU replay sub-step scaling.
         """
         # Compute velocity only after the track has been observed at least once
         # (matches original OC-SORT: velocity is None until 2nd match)
@@ -403,7 +402,7 @@ class OCSORTTracklet(BaseTracklet):
 
         # Check if we need to unfreeze (was lost, now observed)
         if not self._observed and self._frozen_state is not None:
-            self._unfreeze(bbox, timing)
+            self._unfreeze(bbox)
 
         # Update KF with the real observation
         # (after ORU this is the final update at the correct time step;
@@ -411,6 +410,7 @@ class OCSORTTracklet(BaseTracklet):
         self.state_estimator.update(bbox)
 
         self._observed = True
+        self._pending_timings = []
         self.time_since_update = 0
         self.time_since_update_seconds = 0.0
         self.number_of_successful_consecutive_updates += 1
@@ -433,10 +433,8 @@ class OCSORTTracklet(BaseTracklet):
     def predict(self, timing: PredictTiming = FIXED_RATE_TIMING) -> np.ndarray:
         """Predict next bounding box position.
 
-        Note:
-            ORU virtual-trajectory sub-stepping inside ``_unfreeze_*`` still
-            uses unit-frame Kalman steps; gap length follows ``time_since_update``
-            in frame counts, not wall-clock seconds.
+        Args:
+            timing: Time step of this call, kept until the next match so ORU can replay it.
 
         Returns:
             Predicted bounding box `[x1, y1, x2, y2]`.
@@ -451,6 +449,7 @@ class OCSORTTracklet(BaseTracklet):
             self._observed = False
 
         self.state_estimator.predict(timing.frame_step, timing.frame_rate)
+        self._pending_timings.append(timing)
 
         self._advance_miss_clocks(timing)
         return self.state_estimator.state_to_bbox()

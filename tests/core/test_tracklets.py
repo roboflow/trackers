@@ -28,6 +28,7 @@ from trackers.core.bytetrack.tracklet import ByteTrackTracklet
 from trackers.core.ocsort.tracklet import OCSORTTracklet
 from trackers.core.sort.tracklet import SORTTracklet
 from trackers.utils.base_tracklet import BaseTracklet
+from trackers.utils.predict_timing import PredictTiming
 from trackers.utils.state_representations import (
     BaseStateEstimator,
     XCYCSRStateEstimator,
@@ -200,41 +201,6 @@ def test_ocsort_oru_triggers_on_single_frame_gap(bbox: np.ndarray) -> None:
     assert tracklet._observed is True
 
 
-def test_ocsort_oru_unfreeze_uses_timing_frame_step_predicts(bbox: np.ndarray) -> None:
-    """ORU virtual trajectory passes timing.frame_step to each sub-step predict.
-
-    Each sub-step calls ``state_estimator.predict(timing.frame_step)`` so that variable-FPS gaps are scaled correctly,
-    not fixed at 1.0.
-    """
-    from trackers.utils.predict_timing import PredictTiming
-
-    timing = PredictTiming(frame_step=2.5, elapsed_seconds=0.1)
-
-    tracklet = OCSORTTracklet(bbox)
-    tracklet.predict()
-    tracklet.update(np.array([15.0, 25.0, 35.0, 45.0]))
-
-    missed_frames = 3
-    for _ in range(missed_frames):
-        tracklet.predict()
-
-    re_match_bbox = np.array([20.0, 30.0, 40.0, 50.0])
-    tracklet.predict()
-    expected_gap = missed_frames + 1
-
-    with patch.object(
-        tracklet.state_estimator,
-        "predict",
-        wraps=tracklet.state_estimator.predict,
-    ) as mock_predict:
-        tracklet.update(re_match_bbox, timing)
-
-    assert mock_predict.call_count == expected_gap - 1
-    for call in mock_predict.call_args_list:
-        frame_step = call.args[0] if call.args else call.kwargs.get("frame_step", 1.0)
-        assert frame_step == pytest.approx(2.5)
-
-
 _ORU_ESTIMATOR_PARAMS = [
     pytest.param(XCYCSRStateEstimator, id="xcycsr"),
     pytest.param(XYXYStateEstimator, id="xyxy"),
@@ -326,3 +292,47 @@ class TestOCSORTOruMeasurementEncoding:
         assert spy.call_count == time_gap + 1
         actual = [np.asarray(call.args[0]).reshape(4) for call in spy.call_args_list[:time_gap]]
         np.testing.assert_array_equal(actual, expected)
+
+
+class TestOCSORTOruUnevenGaps:
+    """ORU must replay the time that really passed while the track was lost."""
+
+    @pytest.mark.parametrize(
+        "gaps",
+        [
+            pytest.param([1.0, 1.0, 1.0], id="even"),
+            pytest.param([1.0, 1.0, 8.0], id="long-last"),
+            pytest.param([8.0, 1.0, 1.0], id="long-first"),
+            pytest.param([1.0, 30.0], id="long-stall"),
+            pytest.param([0.5, 0.5, 2.0], id="sub-frame"),
+        ],
+    )
+    @pytest.mark.parametrize("estimator_class", _ORU_ESTIMATOR_PARAMS)
+    def test_rematch_keeps_constant_speed(self, estimator_class: type[BaseStateEstimator], gaps: list[float]) -> None:
+        """An object moving at a constant speed keeps that speed after it was lost."""
+        speed = np.array([5.0, 0.0, 5.0, 0.0])
+        tracklet = OCSORTTracklet(_ORU_START_BBOX, state_estimator_class=estimator_class)
+        for step in range(1, 31):
+            tracklet.predict()
+            tracklet.update(_ORU_START_BBOX + step * speed)
+        for gap in gaps:
+            tracklet.predict(PredictTiming(frame_step=gap, elapsed_seconds=gap / 30, frame_rate=30.0))
+
+        tracklet.update(_ORU_START_BBOX + (30 + sum(gaps)) * speed)
+
+        before = tracklet.get_state_bbox().copy()
+        tracklet.state_estimator.predict()
+        np.testing.assert_allclose(tracklet.get_state_bbox() - before, speed, atol=0.05)
+
+    @pytest.mark.parametrize("estimator_class", _ORU_ESTIMATOR_PARAMS)
+    def test_replay_reuses_original_timings(self, estimator_class: type[BaseStateEstimator]) -> None:
+        """Each replayed predict gets the frame step and frame rate of the original call."""
+        tracklet = OCSORTTracklet(_ORU_START_BBOX, state_estimator_class=estimator_class)
+        for gap in (1.0, 2.0, 8.0):
+            tracklet.predict(PredictTiming(frame_step=gap, elapsed_seconds=gap / 60, frame_rate=60.0))
+
+        with patch.object(tracklet.state_estimator, "predict", wraps=tracklet.state_estimator.predict) as mock_predict:
+            tracklet.update(_ORU_REMATCH_BBOX)
+
+        # The first predict is already in the frozen state
+        assert [call.args for call in mock_predict.call_args_list] == [(2.0, 60.0), (8.0, 60.0)]

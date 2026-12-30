@@ -387,7 +387,7 @@ class OCSORTTracker(BaseTracker):
         )
 
         for row, col in matched_indices:
-            self.tracks[row].update(high_boxes[col], timing)
+            self.tracks[row].update(high_boxes[col])
             tid = self.tracks[row].resolve_tracker_id(
                 self.minimum_consecutive_frames,
                 self.frame_count,
@@ -413,7 +413,7 @@ class OCSORTTracker(BaseTracker):
             for ocr_row, ocr_col in ocr_matched:
                 track_idx = unmatched_tracks[ocr_row]
                 det_idx = unmatched_detections[ocr_col]
-                self.tracks[track_idx].update(high_boxes[det_idx], timing)
+                self.tracks[track_idx].update(high_boxes[det_idx])
                 tid = self.tracks[track_idx].resolve_tracker_id(
                     self.minimum_consecutive_frames,
                     self.frame_count,
