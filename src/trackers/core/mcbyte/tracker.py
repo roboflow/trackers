@@ -458,9 +458,11 @@ class McByteTracker(BaseTracker):
             ``MaskManager`` then makes its masks again if the propagator had failed. A custom
             manager with its own ``get_updated_masks`` has to accept the same arguments again.
 
-            An out-of-memory error of PyTorch is not passed on. It is logged, the frame is
-            tracked with IoU only and ``update()`` returns as usual, so do not repeat that
-            call. After three such errors in a row, masks stay off until ``reset()``.
+            An ``OutOfMemoryError``, or an error whose message says "out of memory", is not
+            passed on. It is logged, the frame is tracked with IoU only and ``update()``
+            returns as usual, so do not repeat that call. After three such errors in a row,
+            masks stay off until ``reset()``. Other allocation errors, such as that of the
+            PyTorch CPU allocator, are passed on.
 
         Warns:
             UserWarning: If ``timestamp`` is earlier than the previous call

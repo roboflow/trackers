@@ -361,9 +361,13 @@ def _needs_instance(value: Any, method: str) -> bool:
     """Return whether ``value`` is a class whose ``method`` can only be called on an instance of it."""
     # A static method also reads as a function from the class, so look at what the class stores. A method that comes
     # from the metaclass is stored as a function too, but reads as bound to the class.
+    if not isinstance(value, type):
+        return False
+    stored = inspect.getattr_static(value, method, None)
+    # A plain function without `self`, such as `compute = box_iou`, works on the class as it is.
     return (
-        isinstance(value, type)
-        and inspect.isfunction(inspect.getattr_static(value, method, None))
+        inspect.isfunction(stored)
+        and next(iter(inspect.signature(stored).parameters), None) == "self"
         and not inspect.ismethod(getattr(value, method, None))
     )
 

@@ -343,7 +343,7 @@ All arguments accepted by `trackers tune`.
 | `--metrics`          | Metric families to compute. If omitted, `CLEAR`. The family that `--objective` needs is added automatically.                         | list of `CLEAR`, `HOTA`, `Identity`                 |
 | `--threshold`        | IoU needed for a match in `CLEAR` and `Identity`. If omitted, `0.5`. Higher values make scoring stricter.                            | float, `0` to `1`                                   |
 | `--class_config`     | How ground-truth classes are handled, as in `trackers eval`. If omitted, `mot17`.                                                    | `mot17`, `mot20` (lowercase only), or a JSON object |
-| `--seqmap`           | File that lists the sequences to tune on. If omitted, all `*.txt` files directly in `--detections_dir`, not in its subfolders.       | path                                                |
+| `--seqmap`           | File that lists the sequences to tune on. If omitted, all `*.txt` files directly in `--detections_dir`, except hidden ones.          | path                                                |
 | `--seed`             | Random seed, to sample the same trials again.                                                                                        | int, `0` or more                                    |
 | `--output`           | Save the best parameters as JSON.                                                                                                    | path                                                |
 

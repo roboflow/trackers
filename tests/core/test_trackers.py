@@ -1523,6 +1523,21 @@ class _ComputeFromMetaclass(type):
 _MetaclassIoU = _ComputeFromMetaclass("_MetaclassIoU", (), {})
 
 
+def _plain_compute(boxes_1: np.ndarray, boxes_2: np.ndarray) -> np.ndarray:
+    return IoU().compute(boxes_1, boxes_2)
+
+
+def _plain_normalize(similarity_matrix: np.ndarray) -> np.ndarray:
+    return similarity_matrix
+
+
+class _FunctionIoU:
+    """Metric that is used as a class, with plain functions stored on it."""
+
+    compute = _plain_compute
+    normalize_for_fusion = _plain_normalize
+
+
 class _StaticIoUSubclass(IoU, _StaticIoU):
     """Metric with the ``BaseIoU`` parent whose ``compute`` needs no instance either."""
 
@@ -1652,6 +1667,7 @@ class TestConstructorSettings:
         [
             pytest.param({"iou": _DuckTypedIoU()}, id="duck-typed-iou"),
             pytest.param({"iou": _TrackingIoU()}, id="iou-subclass"),
+            pytest.param({"iou": _FunctionIoU}, id="class-with-plain-functions"),
             pytest.param({"state_estimator_class": partial(XYXYStateEstimator)}, id="estimator-factory"),
             pytest.param({"state_estimator_class": _ForwardingEstimator}, id="forwarding-estimator"),
             pytest.param({"state_estimator_class": _EstimatorFromNew}, id="estimator-from-new"),
