@@ -2747,17 +2747,17 @@
   <tbody>
     <tr>
       <td><code>--source</code></td>
-      <td>Input source. Accepts file paths (<code>.mp4</code>, <code>.avi</code>), device indices (<code>0</code>, <code>1</code>), stream URLs (<code>rtsp://</code>), or image directories.</td>
+      <td>Input source. Accepts file paths (<code>.mp4</code>, <code>.avi</code>), device indices (<code>0</code>, <code>1</code>), stream URLs (such as <code>rtsp://</code>, <code>rtmp://</code>, <code>udp://</code> or <code>http://</code>), or image directories. A source that cannot be opened prints <code>Error: ...</code> and exits with code 1. A webcam or network stream that stops sending frames is reported as lost: output written so far is kept, and the command exits with code 1. It does not reconnect. A video file at an <code>http://</code> or <code>https://</code> URL ends normally if it reports its length.</td>
       <td>—</td>
     </tr>
     <tr>
       <td><code>--output.video</code></td>
-      <td>Path for output video. If a directory is given, saves as <code>output.mp4</code> inside it.</td>
+      <td>Path for output video. If a directory is given, saves as <code>output.mp4</code> inside it. A run without <code>--output.video</code>, <code>--output.mot_results</code> or <code>--display</code> prints a warning, because its results are neither saved nor shown.</td>
       <td>none</td>
     </tr>
     <tr>
       <td><code>--output.overwrite</code></td>
-      <td>Allow overwriting existing output files. Without this flag, existing files cause an error.</td>
+      <td>Allow overwriting existing output files. Without this flag, an existing file prints <code>Error: ...</code> and the command exits with code 1.</td>
       <td><code>false</code></td>
     </tr>
     <tr>
@@ -2772,8 +2772,8 @@
     </tr>
     <tr>
       <td><code>--detection.confidence</code></td>
-      <td>Minimum confidence threshold. Lower values increase recall but may add noise.</td>
-      <td><code>0.5</code></td>
+      <td>Minimum confidence threshold. Lower values increase recall but may add noise. Rows from <code>--detection.mot_file</code> are filtered only when you set this option.</td>
+      <td><code>0.5</code> for a model, all rows for a MOT file</td>
     </tr>
     <tr>
       <td><code>--detection.device</code></td>
@@ -2792,12 +2792,12 @@
     </tr>
     <tr>
       <td><code>--filters.classes</code></td>
-      <td>List of class names or IDs to track. Example: <code>[person,car]</code>, <code>[0,2]</code>, or the mixed <code>[person,2]</code>.</td>
+      <td>List of class names or IDs to track. Example: <code>[person,car]</code>, <code>[0,2]</code>, or the mixed <code>[person,2]</code>. With <code>--detection.mot_file</code>, only numeric IDs work. Unknown entries are skipped with a warning. If no entry is valid, the command prints <code>Error: ...</code> and exits with code 1.</td>
       <td>all</td>
     </tr>
     <tr>
       <td><code>--filters.track_ids</code></td>
-      <td>List of track IDs to keep in the output. Example: <code>[1,3,5]</code>.</td>
+      <td>List of track IDs to keep in the output. Example: <code>[1,3,5]</code>. Entries that are not numbers are skipped with a warning. If no entry is valid, the command prints <code>Error: ...</code> and exits with code 1.</td>
       <td>all</td>
     </tr>
     <tr>
@@ -2959,7 +2959,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 30, 2026 12:46:34 UTC">2026-12-30</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 30, 2026 12:57:02 UTC">2026-12-30</span>
   </span>
 
     

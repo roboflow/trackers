@@ -3750,13 +3750,51 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 <li>
 <p><em>Fixed:</em> <strong><code>xyxy_to_xywh</code> and <code>xywh</code> overlaps handle narrow and wide box types</strong> — <code>xyxy_to_xywh</code> keeps the center of 64-bit integer boxes beyond <code>2**52</code> exact until it is rounded to float64, and batches of int16 or float16 boxes no longer overflow the width or round the center in the narrow type. <code>box_iou</code> and <code>box_ioa</code> widen object arrays of narrow NumPy integers before adding the width, so an int16 box ending above 32767 no longer scores 0 against itself (<a href="https://github.com/roboflow/trackers/pull/725">#725</a>).</p>
 </li>
-<li><strong><code>trackers tune</code> scores with a chosen class configuration</strong> — <code>Tuner(class_config=...)</code> and <code>trackers tune --class_config</code> accept the same values as <code>trackers eval</code>: <code>mot17</code> (default), <code>mot20</code> or a custom <code>MOTClassConfig</code> (<a href="https://github.com/roboflow/trackers/pull/731">#731</a>).</li>
-<li><em>Fixed:</em> <strong><code>trackers tune</code> can no longer overwrite its input</strong> — a <code>seqmap</code> line with the path of a detection file made the tuner write its predictions over that file. <code>Tuner</code> now raises <code>ValueError</code> for an absolute path, a drive letter or <code>..</code> there. Names with a folder, such as <code>train/MOT17-02-FRCNN</code>, still work (<a href="https://github.com/roboflow/trackers/pull/731">#731</a>).</li>
-<li><em>Fixed:</em> <strong>Evaluation no longer skips sequences in a mixed ground-truth folder</strong> — with <code>A.txt</code> beside <code>B/gt/gt.txt</code>, only <code>A</code> was scored and nothing said so. <code>evaluate_mot_sequences</code> and <code>trackers eval</code> now raise an error that names both layouts. A <code>seqmap</code> that selects sequences of one layout still works (<a href="https://github.com/roboflow/trackers/pull/731">#731</a>).</li>
-<li><em>Fixed:</em> <strong><code>Tuner</code> keeps the first trial inside a custom search range</strong> — a tracker default outside the requested range was tried anyway and could be returned as the best value, and a <code>choice</code> list without the default stopped the run. That parameter is now sampled, with a warning (<a href="https://github.com/roboflow/trackers/pull/731">#731</a>).</li>
-<li><em>Fixed:</em> <strong><code>randint</code> search ranges need whole-number limits</strong> — a limit such as <code>30.5</code> was cut to <code>30</code>, so the tuner could try and return a value outside the range. Such a <code>search_space</code> entry now raises <code>ValueError</code>, in <code>Tuner</code> and in a tracker class. <code>10.0</code> is still valid (<a href="https://github.com/roboflow/trackers/pull/731">#731</a>).</li>
-<li><em>Fixed:</em> <strong>An interrupted dataset extraction leaves each existing file complete</strong> — <code>download_dataset</code> and <code>trackers download</code> emptied a file before writing its new copy. Each file is now replaced only when its new copy is complete. This holds for each file, not for the whole archive: after an interruption the folder can hold both new and old files, and running the command again completes it (<a href="https://github.com/roboflow/trackers/pull/731">#731</a>).</li>
-<li><em>Security:</em> <strong>Dataset extraction on Windows stays inside the output folder</strong> — a ZIP member with a drive in a later part, such as <code>a/C:/x</code>, or an existing junction below the output folder could redirect a write. Extraction now stops with <code>ValueError</code> in both cases, and for any other colon in a member name (<a href="https://github.com/roboflow/trackers/pull/731">#731</a>).</li>
+<li>
+<p><strong><code>--detection.confidence</code> applies to <code>--detection.mot_file</code> rows when you set it</strong> — it was ignored for MOT files. A run that leaves it out keeps every row, and a detection model still uses 0.5. A saved <code>--config</code> file that contains <code>confidence: 0.5</code> counts as set, so it now filters MOT rows (<a href="https://github.com/roboflow/trackers/pull/732">#732</a>).</p>
+</li>
+<li>
+<p><strong><code>trackers track</code> warns when no output is requested</strong> — without <code>--output.video</code>, <code>--output.mot_results</code> or <code>--display</code> it processed everything and discarded the results without saying so (<a href="https://github.com/roboflow/trackers/pull/732">#732</a>).</p>
+</li>
+<li>
+<p><strong>Image folders accept the same file types in more places</strong> — <code>frames_from_source</code> and <code>trackers track</code> now also read <code>.webp</code>, and <code>trackers inspect</code> and <code>trackers benchmark mcbyte</code> also read <code>.tif</code> and <code>.tiff</code>. A folder that mixes <code>.webp</code> with other image types now yields the <code>.webp</code> files as frames too (<a href="https://github.com/roboflow/trackers/pull/732">#732</a>).</p>
+</li>
+<li>
+<p><em>Fixed:</em> <strong>A filter whose entries are all invalid stops <code>trackers track</code></strong> — a mistyped <code>--filters.classes</code> or <code>--filters.track_ids</code>, or a class name used with <code>--detection.mot_file</code>, tracked everything and exited 0. It now prints <code>Error: ...</code> and exits 1 before writing output. A partly valid list still warns and continues, and an empty list such as <code>--filters.classes=[]</code> still means no filter (<a href="https://github.com/roboflow/trackers/pull/732">#732</a>).</p>
+</li>
+<li>
+<p><em>Fixed:</em> <strong><code>trackers track</code> reports a lost live source</strong> — a webcam or network stream that stopped sending frames ended with a check mark and exit code 0. It now prints an error, keeps the output written so far and exits 1. Videos that report their length, also over HTTP, still end normally. If fewer frames arrive over the network than reported, a warning gives both numbers and the exit code stays 0, because the reported number can be approximate. <code>rtmp://</code>, <code>rtsps://</code>, <code>udp://</code> and other network URLs now count as streams (<a href="https://github.com/roboflow/trackers/pull/732">#732</a>).</p>
+</li>
+<li>
+<p><em>Fixed:</em> <strong>A missing source or an existing output no longer ends in a traceback</strong> — <code>trackers track</code> prints <code>Error: ...</code> and exits 1, and a missing file is reported before the detection model loads. The same applies when reading a frame fails during the run, for example on a corrupt image in a folder, and output written so far is kept (<a href="https://github.com/roboflow/trackers/pull/732">#732</a>).</p>
+</li>
+<li>
+<p><em>Fixed:</em> <strong><code>trackers track</code> no longer overwrites its own input</strong> — with <code>--output.overwrite</code>, an output path equal to <code>--source</code> or <code>--detection.mot_file</code> replaced that file, and the same path for <code>--output.video</code> and <code>--output.mot_results</code> lost one of the two results, also without the option. Both cases now print <code>Error: ...</code> and exit 1 before anything is written. Links to the same file are recognized (<a href="https://github.com/roboflow/trackers/pull/732">#732</a>).</p>
+</li>
+<li>
+<p><em>Fixed:</em> <strong>No unused-frame warning in default <code>trackers track</code> runs</strong> — frames are passed to a built-in tracker only when camera motion compensation, ReID or masks are enabled (<a href="https://github.com/roboflow/trackers/pull/732">#732</a>).</p>
+</li>
+<li>
+<p><strong><code>trackers tune</code> scores with a chosen class configuration</strong> — <code>Tuner(class_config=...)</code> and <code>trackers tune --class_config</code> accept the same values as <code>trackers eval</code>: <code>mot17</code> (default), <code>mot20</code> or a custom <code>MOTClassConfig</code> (<a href="https://github.com/roboflow/trackers/pull/731">#731</a>).</p>
+</li>
+<li>
+<p><em>Fixed:</em> <strong><code>trackers tune</code> can no longer overwrite its input</strong> — a <code>seqmap</code> line with the path of a detection file made the tuner write its predictions over that file. <code>Tuner</code> now raises <code>ValueError</code> for an absolute path, a drive letter or <code>..</code> there. Names with a folder, such as <code>train/MOT17-02-FRCNN</code>, still work (<a href="https://github.com/roboflow/trackers/pull/731">#731</a>).</p>
+</li>
+<li>
+<p><em>Fixed:</em> <strong>Evaluation no longer skips sequences in a mixed ground-truth folder</strong> — with <code>A.txt</code> beside <code>B/gt/gt.txt</code>, only <code>A</code> was scored and nothing said so. <code>evaluate_mot_sequences</code> and <code>trackers eval</code> now raise an error that names both layouts. A <code>seqmap</code> that selects sequences of one layout still works (<a href="https://github.com/roboflow/trackers/pull/731">#731</a>).</p>
+</li>
+<li>
+<p><em>Fixed:</em> <strong><code>Tuner</code> keeps the first trial inside a custom search range</strong> — a tracker default outside the requested range was tried anyway and could be returned as the best value, and a <code>choice</code> list without the default stopped the run. That parameter is now sampled, with a warning (<a href="https://github.com/roboflow/trackers/pull/731">#731</a>).</p>
+</li>
+<li>
+<p><em>Fixed:</em> <strong><code>randint</code> search ranges need whole-number limits</strong> — a limit such as <code>30.5</code> was cut to <code>30</code>, so the tuner could try and return a value outside the range. Such a <code>search_space</code> entry now raises <code>ValueError</code>, in <code>Tuner</code> and in a tracker class. <code>10.0</code> is still valid (<a href="https://github.com/roboflow/trackers/pull/731">#731</a>).</p>
+</li>
+<li>
+<p><em>Fixed:</em> <strong>An interrupted dataset extraction leaves each existing file complete</strong> — <code>download_dataset</code> and <code>trackers download</code> emptied a file before writing its new copy. Each file is now replaced only when its new copy is complete. This holds for each file, not for the whole archive: after an interruption the folder can hold both new and old files, and running the command again completes it (<a href="https://github.com/roboflow/trackers/pull/731">#731</a>).</p>
+</li>
+<li>
+<p><em>Security:</em> <strong>Dataset extraction on Windows stays inside the output folder</strong> — a ZIP member with a drive in a later part, such as <code>a/C:/x</code>, or an existing junction below the output folder could redirect a write. Extraction now stops with <code>ValueError</code> in both cases, and for any other colon in a member name (<a href="https://github.com/roboflow/trackers/pull/731">#731</a>).</p>
+</li>
 </ul>
 <h2 id="272-2026-12-29"><a href="https://github.com/roboflow/trackers/compare/2.7.1...2.7.2">2.7.2</a> — 2026-12-29</h2>
 <h3 id="trackers">Trackers</h3>
