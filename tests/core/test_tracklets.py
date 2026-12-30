@@ -182,6 +182,7 @@ def test_ocsort_oru_triggers_on_single_frame_gap(bbox: np.ndarray) -> None:
     last_match_state = tracklet.state_estimator.get_state()["state"]
     tracklet.predict()
     assert tracklet._observed is True
+    assert tracklet._frozen_state is not None
     np.testing.assert_array_equal(tracklet._frozen_state["state"], last_match_state)
 
     # Re-match frame: the saved state is kept, then update() unfreezes.
