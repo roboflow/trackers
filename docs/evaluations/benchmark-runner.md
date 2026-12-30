@@ -139,79 +139,17 @@ The MOT17 evaluation server expects one result file per detector name (`FRCNN`, 
 
 All arguments accepted by `trackers benchmark mcbyte`.
 
-<table>
-  <colgroup>
-    <col style="width: 40%">
-    <col style="width: 40%">
-    <col style="width: 20%">
-  </colgroup>
-  <thead>
-    <tr>
-      <th>Argument</th>
-      <th>Description</th>
-      <th>Default</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td><code>--config</code></td>
-      <td>Path to a configuration file.</td>
-      <td>—</td>
-    </tr>
-    <tr>
-      <td><code>--print_config</code></td>
-      <td>Print the configuration after applying all other arguments, then exit.</td>
-      <td>—</td>
-    </tr>
-    <tr>
-      <td><code>--dataset</code></td>
-      <td>Datasets to run, as a list: <code>--dataset=[mot17,soccernet]</code>. Repeat as <code>--dataset+</code> to append instead of overwrite.</td>
-      <td>all datasets</td>
-    </tr>
-    <tr>
-      <td><code>--dataset_roots</code></td>
-      <td>Where each dataset's files live, keyed by the same names <code>--dataset</code> selects. Each entry holds a <code>detection_root</code> and an <code>image_root</code>; neither has a built-in value.</td>
-      <td>—</td>
-    </tr>
-    <tr>
-      <td><code>--device</code></td>
-      <td>Device for SAM + Cutie, e.g. <code>cuda</code>, <code>cpu</code>, or <code>mps</code>. <code>auto</code> resolves to CUDA when available, otherwise CPU; MPS is never auto-selected and must be requested explicitly.</td>
-      <td><code>auto</code></td>
-    </tr>
-    <tr>
-      <td><code>--enable_isolated_mask_matching</code></td>
-      <td>Match masks in isolation. Negate with <code>--no_enable_isolated_mask_matching</code>.</td>
-      <td><code>false</code></td>
-    </tr>
-    <tr>
-      <td><code>--output_root</code></td>
-      <td>Directory holding one timestamped run directory per run.</td>
-      <td><code>outputs/mcbyte_benchmarks</code></td>
-    </tr>
-    <tr>
-      <td><code>--skip_existing</code></td>
-      <td>Skip a sequence whose result file is already present. Negate with <code>--no_skip_existing</code>.</td>
-      <td><code>false</code></td>
-    </tr>
-    <tr>
-      <td><code>--enable_cmc</code></td>
-      <td>Compensate for camera motion. Negate with <code>--no_enable_cmc</code>.</td>
-      <td><code>true</code></td>
-    </tr>
-    <tr>
-      <td><code>--cmc_method</code></td>
-      <td>Camera-motion compensation method. Options: <code>orb</code>, <code>sift</code>, <code>sparseOptFlow</code>, <code>ecc</code>.</td>
-      <td><code>sparseOptFlow</code></td>
-    </tr>
-    <tr>
-      <td><code>--cmc_downscale</code></td>
-      <td>Frame downscale factor applied before compensation.</td>
-      <td><code>6</code></td>
-    </tr>
-    <tr>
-      <td><code>--keep_partial_results</code></td>
-      <td>Keep the <code>.partial</code> file a failed sequence leaves behind instead of deleting it. Negate with <code>--no_keep_partial_results</code>.</td>
-      <td><code>false</code></td>
-    </tr>
-  </tbody>
-</table>
+| Argument                          | Description                                                                                                         | Values                                                        |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `--config`                        | Configuration file.                                                                                                 | path                                                          |
+| `--print_config`                  | Print the configuration after all other arguments are applied, then exit.                                           | flag                                                          |
+| `--dataset`                       | Datasets to run: `--dataset=[mot17,soccernet]`. If omitted, all. `--dataset+` appends instead of replacing.         | list of `mot17`, `dancetrack`, `sportsmot`, `soccernet`       |
+| `--dataset_roots`                 | Where the files of each dataset are. Neither root has a built-in value.                                             | for each dataset name, a `detection_root` and an `image_root` |
+| `--device`                        | Device for SAM and Cutie. `auto` uses CUDA when available, otherwise the CPU. MPS is used only when you ask for it. | `auto`, `cpu`, `cuda`, `mps`                                  |
+| `--enable_isolated_mask_matching` | Let masks match an isolated candidate with low similarity. Off by default.                                          | flag                                                          |
+| `--output_root`                   | Folder that gets one folder with a timestamp per run. If omitted, `outputs/mcbyte_benchmarks`.                      | path                                                          |
+| `--skip_existing`                 | Skip a sequence that already has a result file. Off by default.                                                     | flag                                                          |
+| `--enable_cmc`                    | Compensate for camera motion. On by default; `--no_enable_cmc` turns it off.                                        | flag                                                          |
+| `--cmc_method`                    | Method for camera motion compensation. If omitted, `sparseOptFlow`.                                                 | `orb`, `sift`, `sparseOptFlow`, `ecc`                         |
+| `--cmc_downscale`                 | Shrink frames by this factor for camera motion compensation. If omitted, `6`.                                       | int, `1` or more                                              |
+| `--keep_partial_results`          | Keep the `.partial` file of a failed sequence instead of deleting it. Off by default.                               | flag                                                          |
