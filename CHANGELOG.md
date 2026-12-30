@@ -46,8 +46,6 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 
 - **`trackers.__version__`** — gives the same version as `trackers --version` ([#734](https://github.com/roboflow/trackers/pull/734)).
 
-- **`supervision` 0.32.0 to 0.32.2 are excluded** — these versions print deprecation warnings on `import trackers` and on every `trackers` command ([#734](https://github.com/roboflow/trackers/pull/734)).
-
 - _Fixed:_ **`MotionAwareTraceAnnotator` forgets finished tracks** — it kept a trail for every ID it had ever seen, so memory grew on long streams. An ID missing for more than `maximum_unseen_frames` calls (default 300) now loses its trail; `None` keeps all trails ([#734](https://github.com/roboflow/trackers/pull/734)).
 
 - _Fixed:_ **A failed ReID or mask call can be retried** — when the ReID encoder of `BoTSORTTracker` or the mask manager of `McByteTracker` raised, the frame count and timestamp were already used, and BoT-SORT had also moved its tracks. Both trackers now keep their own state, so the same `update()` call can be repeated. A custom mask manager with its own `get_updated_masks` has to accept the repeated call itself ([#734](https://github.com/roboflow/trackers/pull/734)).

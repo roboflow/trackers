@@ -4798,7 +4798,7 @@ requires-dist = [
     { name = "rf-segment-anything", marker = "extra == 'mask'", specifier = ">=1.0" },
     { name = "rich", specifier = ">=13.0.0" },
     { name = "scipy", specifier = ">=1.13.1" },
-    { name = "supervision", specifier = ">=0.31.0,!=0.32.0,!=0.32.1,!=0.32.2" },
+    { name = "supervision", specifier = ">=0.31.0" },
     { name = "torch", marker = "extra == 'mask'" },
     { name = "torchvision", marker = "extra == 'mask'" },
 ]

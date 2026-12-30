@@ -34,7 +34,7 @@ The tuner needs matching MOT files for ground truth and detections.
 
 By default, the **first trial** evaluates a baseline parameter set before Optuna samples further combinations. That trial counts toward `--n-trials` / `n_trials`. Set `enqueue_defaults=False` on `Tuner` to disable this behavior.
 
-For each `search_space` key, the baseline uses the tracker's default when it lies within the search space. If you pass a `search_space` range that excludes the default, that parameter is sampled in the first trial and a warning names it; the other defaults are kept. The limits of a `randint` range must be whole numbers.
+For each `search_space` key, the baseline uses the tracker's default when it lies within the search space. If you pass a `search_space` range that excludes the default, that parameter is sampled in the first trial and a warning names it; the other defaults are kept. The limits of a `randint` range must be whole numbers. Fractional limits are deprecated: they are cut to whole numbers with a warning, and raise from 2.10.0.
 
 Options that are not tuned (or differ from `__init__`) are set with `fixed_params` on `Tuner`. They apply to every trial, including the baseline, override the same key in `search_space` if present, and are returned from `run()` merged into the best parameter dict.
 
@@ -210,7 +210,7 @@ By default, trials are scored with the `mot17` class rules: only class `1` count
 
 Without a seqmap, the tuner uses every `*.txt` file directly in the detections folder, except hidden files. It does not search subfolders: beside files at the top level, a nested one such as `train/MOT17-02-FRCNN.txt` is left out without a message. To tune on nested sequences, list every sequence you want in a seqmap.
 
-Use a seqmap file as well when you want to tune on a specific subset of sequences. Blank lines, lines starting with `#` (indented or not) and a `name` header line are skipped. Every other line is a sequence name, relative to the ground-truth and detection folders. It can include a folder, such as `train/MOT17-02-FRCNN`. An absolute path, a drive letter or `..`, as in `../MOT17-02-FRCNN`, is an error.
+Use a seqmap file as well when you want to tune on a specific subset of sequences. Blank lines, lines starting with `#` (indented or not) and a `name` header line are skipped. Every other line is a sequence name, relative to the ground-truth and detection folders. It can include a folder, such as `train/MOT17-02-FRCNN`. An absolute path, a drive letter or a `..` that leads out of the folder, as in `../MOT17-02-FRCNN`, is an error. A `..` that stays inside is deprecated: it warns, and raises from 2.10.0.
 
 ```text
 # seqmap.txt

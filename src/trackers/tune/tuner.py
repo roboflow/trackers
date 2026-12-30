@@ -165,7 +165,8 @@ class Tuner:
         seqmap: Optional path to a sequence map file. The listed sequences and
             their ground-truth paths are resolved at initialization and used for every trial.
             An entry can include a folder, such as ``train/seq1``, but cannot be an absolute
-            path, name a drive or contain ``..``. Without a map, the sequences are the
+            path, name a drive or lead out of the folder with ``..``; a ``..`` that stays inside is
+            deprecated. Without a map, the sequences are the
             ``*.txt`` files directly in ``detections_dir``; hidden files and subfolders are skipped.
         search_space: Entries that replace or add to the tracker's
             ``search_space`` for this run, validated the same way. Use it to fit

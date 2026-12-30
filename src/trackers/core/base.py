@@ -394,8 +394,13 @@ def _accepts_box(value: Callable[..., Any]) -> bool:
     if inspect.isabstract(value):
         return False
     try:
-        inspect.signature(value).bind(None)
-    except (TypeError, ValueError):
+        # A wrapper is called with its own signature, not with that of the function it wraps.
+        signature = inspect.signature(value, follow_wrapped=False)
+    except ValueError:
+        return True  # Python cannot read the signature, so leave the call to the first detection.
+    try:
+        signature.bind(None)
+    except TypeError:
         return False
     return True
 

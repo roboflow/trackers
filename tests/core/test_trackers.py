@@ -20,7 +20,7 @@ Sections
 from __future__ import annotations
 
 import warnings
-from functools import partial
+from functools import partial, update_wrapper
 from typing import Any
 
 import numpy as np
@@ -1627,13 +1627,20 @@ class TestConstructorSettings:
             _instantiate(tracker_id, state_estimator_class=value)
 
     @pytest.mark.parametrize("tracker_id", _SETTINGS_TRACKER_IDS)
-    def test_factory_that_refuses_the_sample_box_still_tracks(self, tracker_id: str) -> None:
+    @pytest.mark.parametrize("wrapped", [False, True], ids=["function", "wrapped-partial"])
+    def test_factory_that_refuses_the_sample_box_still_tracks(self, tracker_id: str, wrapped: bool) -> None:
         """Such a factory worked in 2.7.2: it warns, and its estimators are used."""
 
-        def large_boxes_only(bbox: np.ndarray) -> XYXYStateEstimator:
-            if bbox[2] - bbox[0] <= 20:
+        def larger_than(limit: int, bbox: np.ndarray) -> XYXYStateEstimator:
+            if bbox[2] - bbox[0] <= limit:
                 raise ValueError("box too small")
             return XYXYStateEstimator(bbox)
+
+        def large_boxes_only(bbox: np.ndarray) -> XYXYStateEstimator:
+            return larger_than(20, bbox)
+
+        if wrapped:
+            large_boxes_only = update_wrapper(partial(larger_than, 20), larger_than)
 
         with pytest.warns(FutureWarning, match=r"from 2\.10\.0 this raises TypeError"):
             tracker = _instantiate(tracker_id, state_estimator_class=large_boxes_only, minimum_consecutive_frames=1)
