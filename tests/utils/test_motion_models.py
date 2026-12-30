@@ -272,6 +272,19 @@ def test_build_Q_recalibrates_within_the_nominal_band() -> None:
     assert noise.build_Q(1.0 + 2.0e-2).tobytes() == second.tobytes()
 
 
+def test_build_Q_gap_after_short_steps_uses_current_noise() -> None:
+    """A gap after short steps scales the latest noise, not an older one."""
+    noise = _noise_8d(np.eye(8, dtype=np.float64) * 0.01)
+    noise.build_Q(0.5)
+    latest = np.eye(8, dtype=np.float64) * 0.5
+    noise.calibrate(latest)
+    noise.build_Q(0.5)
+
+    fresh = _noise_8d(latest)
+    fresh.calibrate(latest)
+    np.testing.assert_array_equal(noise.build_Q(2.0), fresh.build_Q(2.0))
+
+
 def test_build_Q_at_zero_frame_step_zeroes_kinematic_block_only() -> None:
     """frame_step=0.0 is not a short step: the DWNA kinematic block collapses to all-zero (dt2=dt3=dt4=0), but non-
     kinematic diagonal entries still come from the one-frame reference Q — this is not a blanket all-zero matrix."""

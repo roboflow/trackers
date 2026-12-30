@@ -13,7 +13,7 @@ sets ``F`` and ``Q`` on the filter before each step.
 the box is allowed to drift when there is no new detection. Each tracklet sets
 ``Q`` in ``_configure_noise()``.
 Those values assume **one frame** between updates. ``frame_step=1.0`` is
-that case; other values rescale ``F`` and ``Q`` for shorter or longer gaps.
+that case; other values rescale ``F``, and longer gaps also rescale ``Q``.
 
 ``Q`` uses the standard constant-velocity + white-noise-acceleration (DWNA)
 layout for gaps (``frame_step > 1``): velocity variance scales as ``Δt²``,
@@ -91,7 +91,7 @@ class ScalableProcessNoise:
 
     On tracklet creation, ``_configure_noise()`` sets ``Q`` with values that work when exactly one frame passes between
     updates (see ``SORTTracklet``, ``ByteTrackTracklet``, etc.). ``calibrate`` extracts the per-axis acceleration
-    variance ``sigma_a2`` from that reference ``Q`` and stores the DWNA-at-1 layout as ``baseline_Q``.
+    variance ``sigma_a2`` from that reference ``Q``, and ``baseline_Q`` keeps the reference itself.
 
     For steps up to about one frame, ``build_Q`` returns the original configured Q stored in ``baseline_Q`` — preserving
     hand-tuned per-tracker noise and backward compatibility. The band half-width is time-based when a ``frame_rate`` is
@@ -119,8 +119,8 @@ class ScalableProcessNoise:
         Called from ``set_kf_covariances``. ``baseline_Q`` stores ``Q`` itself
         so that ``build_Q(1.0)`` returns it directly, preserving hand-tuned
         one-frame noise exactly. The DWNA calibration (``sigma_a2``,
-        ``extra_q_diagonal``) is deferred until the first ``build_Q`` with a
-        non-unit frame step, keeping per-frame noise refreshes (e.g. BoT-SORT
+        ``extra_q_diagonal``) is deferred until the first ``build_Q`` for a
+        longer gap, keeping per-frame noise refreshes (e.g. BoT-SORT
         scale-aware noise) cheap on the fixed-rate path.
 
         Args:
@@ -134,8 +134,8 @@ class ScalableProcessNoise:
     def _ensure_calibrated(self) -> None:
         """Extract per-axis acceleration variance from the stored reference Q.
 
-        The velocity-diagonal entries of ``baseline_Q`` define ``sigma_a2``, which scales noise for ``frame_step !=
-        1.0`` via DWNA. Runs only when a ``calibrate`` call marked the extraction as pending.
+        The velocity-diagonal entries of ``baseline_Q`` define ``sigma_a2``, which scales noise for longer gaps via
+        DWNA. Runs only when a ``calibrate`` call marked the extraction as pending.
         """
         if not self._needs_calibration:
             return
