@@ -394,12 +394,12 @@ def _last_frame(frame_data: Mapping[int, object], source: str | Path) -> int:
         source: File the data came from, or a description of it, for the error message.
 
     Returns:
-        The highest frame number in `frame_data`.
+        The highest frame number in `frame_data`, or 0 if all are negative, because frames are counted from 1.
 
     Raises:
         ValueError: If the frame number is above `_MAX_INFERRED_FRAMES`.
     """
-    last_frame = max(frame_data)
+    last_frame = max(0, max(frame_data))
     if last_frame > _MAX_INFERRED_FRAMES:
         raise ValueError(f"Invalid frame number in {source}: {last_frame}, expected at most {_MAX_INFERRED_FRAMES}")
     return last_frame
@@ -422,7 +422,7 @@ def _resolve_num_frames(
         tracker_path: File `tracker_data` came from, named in the error when given.
 
     Returns:
-        `num_frames` if given, otherwise the last frame number in the data, or 0 without data.
+        `num_frames` if given, otherwise the last frame number in the data, or 0 without a frame above 0.
 
     Raises:
         ValueError: If the count is taken from the data and is above `_MAX_INFERRED_FRAMES`.

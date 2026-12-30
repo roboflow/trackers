@@ -46,7 +46,9 @@ One object gets a new ID, or two objects exchange IDs.
 
 ## Lost tracks
 
-A track without a matching detection is removed after `lost_track_buffer` frames, counted at 30 FPS. The tracker scales it by `frame_rate`: the default of 30 keeps a track for 30 frames at 30 FPS and 60 frames at 60 FPS, about one second.
+A confirmed track without a matching detection is removed after `lost_track_buffer` frames, counted at 30 FPS. The tracker scales it by `frame_rate`: the default of 30 keeps a track for 30 frames at 30 FPS and 60 frames at 60 FPS, about one second.
+
+By default, the buffer does not protect a track that is not confirmed yet. Such a track is removed on its first missed frame, and only OC-SORT keeps it for the whole buffer. With `minimum_consecutive_frames=1`, the other trackers keep it too, but ByteTrack only for one missed frame.
 
 ```python
 from trackers import ByteTrackTracker
@@ -54,7 +56,7 @@ from trackers import ByteTrackTracker
 tracker = ByteTrackTracker(lost_track_buffer=90, frame_rate=25.0)
 ```
 
-A larger buffer survives longer occlusions, but it can give an old ID to a new object. If you skip frames or frames arrive at irregular times, pass [`timestamp`](dynamic-frame-rate.md) to `update()`.
+With a larger buffer, confirmed tracks survive longer occlusions, but it can give an old ID to a new object. If you skip frames or frames arrive at irregular times, pass [`timestamp`](dynamic-frame-rate.md) to `update()`.
 
 ---
 
@@ -97,14 +99,15 @@ while failures < max_failures:
         if not ret:
             break
         failures = 0
+        timestamp = time.monotonic()  # taken before detection, whose duration varies
         detections = sv.Detections.from_inference(model.infer(frame)[0])
-        tracked = tracker.update(detections, timestamp=time.monotonic())
+        tracked = tracker.update(detections, timestamp=timestamp)
     capture.release()
     failures += 1
     time.sleep(2.0)
 ```
 
-The loop stops after five dropped or failed connections in a row; each received frame resets the count. The gap between two frames includes the 2 second wait and the time to connect again. The default buffer keeps a lost track for about one second, so the example uses a longer one. Because of `timestamp`, a gap longer than the buffer removes the old tracks, and objects get new IDs. After a shorter gap, a track can continue with the same ID if its object is still close to the predicted position.
+The loop stops after five dropped or failed connections in a row; each received frame resets the count. The time is taken right after `read()`, because the tracker needs the time between captured frames, not the time when their detections are ready. The gap between two frames includes the 2 second wait and the time to connect again. The default buffer keeps a lost track for about one second, so the example uses a longer one. Because of `timestamp`, a gap longer than the buffer removes the old tracks, and objects get new IDs. After a shorter gap, a track can continue with the same ID if its object is still close to the predicted position.
 
 ---
 

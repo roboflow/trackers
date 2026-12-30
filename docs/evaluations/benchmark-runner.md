@@ -93,7 +93,7 @@ MOT17, DanceTrack and SportsMOT detections use `frame,x1,y1,x2,y2,confidence` (X
 Pass `--dataset` as a list to choose which datasets to run. Omit it to run every dataset from Step 1's table.
 
 ```text
-trackers benchmark mcbyte --dataset=[mot17,soccernet] --device=cuda
+trackers benchmark mcbyte --dataset='[mot17,soccernet]' --device=cuda
 ```
 
 A bare repeated `--dataset` overwrites the previous value — use `--dataset+` to append instead:
@@ -143,7 +143,7 @@ All arguments accepted by `trackers benchmark mcbyte`.
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
 | `--config`                        | Configuration file.                                                                                                 | path                                                          |
 | `--print_config`                  | Print the configuration after all other arguments are applied, then exit.                                           | flag                                                          |
-| `--dataset`                       | Datasets to run: `--dataset=[mot17,soccernet]`. If omitted, all. `--dataset+` appends instead of replacing.         | list of `mot17`, `dancetrack`, `sportsmot`, `soccernet`       |
+| `--dataset`                       | Datasets to run: `--dataset='[mot17,soccernet]'`. If omitted, all. `--dataset+` appends instead of replacing.       | list of `mot17`, `dancetrack`, `sportsmot`, `soccernet`       |
 | `--dataset_roots`                 | Where the files of each dataset are. Neither root has a built-in value.                                             | for each dataset name, a `detection_root` and an `image_root` |
 | `--device`                        | Device for SAM and Cutie. `auto` uses CUDA when available, otherwise the CPU. MPS is used only when you ask for it. | `auto`, `cpu`, `cuda`, `mps`                                  |
 | `--enable_isolated_mask_matching` | Let masks match an isolated candidate with low similarity. Off by default.                                          | flag                                                          |

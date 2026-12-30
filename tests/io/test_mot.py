@@ -375,10 +375,11 @@ class TestUnnamedGroundTruthClasses:
 
 
 class TestInferredFrameCount:
-    """A frame count taken from the data is limited, since evaluation and tracking visit every frame up to it.
+    """A frame count taken from the data is limited, since tracking visits every frame up to it.
 
-    A regression must fail these tests, not run through billions of frames: tests that loop over frames use a small
-    limit, and tests on the real limit only resolve the count.
+    Evaluation visits only the frames that have rows, but it reports the count and shares the limit. A regression must
+    fail these tests, not run through billions of frames: tests that loop over frames use a small limit, and tests on
+    the real limit only resolve the count.
     """
 
     def test_corrupt_frame_number_raises(self) -> None:
@@ -395,6 +396,20 @@ class TestInferredFrameCount:
         ground_truth = {last_frame: _frame([1], [[0, 0, 10, 10]], [1.0], [1])}
 
         assert _resolve_num_frames(ground_truth, {}, None) == last_frame
+
+    @pytest.mark.parametrize(
+        ("frames", "expected"),
+        [
+            pytest.param((-1,), 0, id="only-negative"),
+            pytest.param((0,), 0, id="only-zero"),
+            pytest.param((-1, 3), 3, id="negative-and-positive"),
+        ],
+    )
+    def test_frames_before_the_first_give_no_negative_count(self, frames: tuple[int, ...], expected: int) -> None:
+        """Frames are counted from 1, so rows with a lower frame number do not lower the count below 0."""
+        ground_truth = {frame: _frame([1], [[0, 0, 10, 10]], [1.0], [1]) for frame in frames}
+
+        assert _resolve_num_frames(ground_truth, {}, None) == expected
 
     def test_last_frame_at_the_limit_is_scored(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """The limit itself is allowed, and the frames without rows are counted but take no list entries."""
@@ -613,11 +628,14 @@ class TestLoadMotFile:
             pytest.param("1,7,10,20,30,40,-1,-1,-1,-1", [10, 20, 30, 40], -1, id="placeholders"),
             pytest.param("1,7,-1e30,20,1e30,0,1,1,1", [-1e30, 20, 1e30, 0], 1, id="huge-finite-box"),
             pytest.param("1,7,10,20,30,40,nan,1,1", [10, 20, 30, 40], np.nan, id="nan-confidence"),
-            pytest.param("1,7,10,20,30,40,1,1,nan", [10, 20, 30, 40], 1, id="nan-visibility"),
+            pytest.param("1,7,10,20,30,40,1,1,nan", [10, 20, 30, 40], 1, id="ignored-nan-visibility"),
         ],
     )
-    def test_unchecked_values_are_kept(self, tmp_path: Path, row: str, box: list[float], confidence: float) -> None:
-        """Placeholders, large finite boxes and a non-finite confidence or later column load unchanged."""
+    def test_unchecked_values_are_accepted(self, tmp_path: Path, row: str, box: list[float], confidence: float) -> None:
+        """Large finite boxes, a placeholder or non-finite confidence and an unused visibility column are no error.
+
+        The box and the confidence load unchanged. The visibility column is not loaded at all.
+        """
         mot_file = tmp_path / "gt.txt"
         mot_file.write_text(f"{row}\n", encoding="utf-8")
 
