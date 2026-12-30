@@ -23,7 +23,6 @@ import supervision as sv
 
 from trackers.core.base import BaseTracker, _nested_search_fields, _validate_search_space_entry
 from trackers.eval.evaluate import (
-    _collapse_inner_parents,
     _detect_format,
     _evaluate_sequences,
     _get_ground_truth_path,
@@ -619,7 +618,6 @@ def _discover_sequences(
     if seqmap is not None:
         lines = (line.strip() for line in _read_seqmap_text(Path(seqmap)).splitlines())
         names = [line for line in lines if line and not line.startswith("#") and line.lower() != "name"]
-        names = _collapse_inner_parents(names, seqmap)
         _reject_escaping_sequence_names(names, seqmap)
         return names
     return sorted(p.stem for p in detections_dir.glob("*.txt") if not p.name.startswith("."))

@@ -14,7 +14,7 @@ from codecs import BOM_UTF8
 from collections.abc import Iterable
 from contextlib import suppress
 from io import StringIO
-from pathlib import Path, PureWindowsPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Literal
 
 from trackers.eval.clear import aggregate_clear_metrics, compute_clear_metrics
@@ -592,41 +592,20 @@ def _read_seqmap_text(seqmap_path: Path) -> str:
         return data.decode("utf-8")
 
 
-def _collapse_inner_parents(names: list[str], seqmap_path: str | Path) -> list[str]:
-    """Rewrite a name such as `x/../S1`, which stays inside the data folders, to `S1`.
+def _parents_stay_inside(name: str) -> bool:
+    """Return whether every `..` in `name` stays below the data folder, and the name still ends below it.
 
-    Such names are deprecated. Names that lead out of the folders are returned as they are, to be rejected.
-
-    Args:
-        names: Sequence names read from the map.
-        seqmap_path: Sequence map file, named in the warning.
-
-    Returns:
-        The names, without `..` in those that stay inside.
+    Both path rules are checked, because a backslash is a separator only on Windows.
     """
-    collapsed = []
-    for name in names:
-        path = PureWindowsPath(name)
-        if not path.anchor and ".." in path.parts:
-            kept: list[str] = []
-            for part in path.parts:
-                if part != "..":
-                    kept.append(part)
-                elif kept:
-                    kept.pop()
-                else:
-                    break
-            else:
-                if kept:
-                    warnings.warn(
-                        f"Sequence map {seqmap_path} lists {name!r}, which is read as {'/'.join(kept)!r}. '..' in a "
-                        "sequence name is deprecated since 2.7.3 and raises ValueError from 2.10.0.",
-                        FutureWarning,
-                        stacklevel=4,
-                    )
-                    name = "/".join(kept)
-        collapsed.append(name)
-    return collapsed
+    for flavour in (PurePosixPath, PureWindowsPath):
+        depth = 0
+        for part in flavour(name).parts:
+            depth += -1 if part == ".." else 1
+            if depth < 0:
+                return False
+        if not depth:
+            return False
+    return True
 
 
 def _reject_escaping_sequence_names(names: list[str], seqmap_path: str | Path) -> None:
@@ -634,7 +613,8 @@ def _reject_escaping_sequence_names(names: list[str], seqmap_path: str | Path) -
 
     The names become parts of the paths that are read and, by the tuner, also written.
 
-    Windows rules apply on every platform, so a map is accepted or rejected the same way everywhere.
+    Windows rules apply on every platform, so a map is accepted or rejected the same way everywhere. A `..` that
+    stays inside the folders, as in `x/../S1`, is deprecated: it is accepted unchanged, with a `FutureWarning`.
 
     Args:
         names: Sequence names read from the map.
@@ -642,19 +622,25 @@ def _reject_escaping_sequence_names(names: list[str], seqmap_path: str | Path) -
 
     Raises:
         ValueError: If a name is absolute, has a drive or a part of only dots and spaces, or names no file, as `.` does.
+            A `..` part counts only when it leads out of the folders.
     """
     for name in names:
         # Windows rules split at both slashes. A drive is checked in every part, because joining one resets the path.
         # Windows also ignores spaces and dots at the end of a part, so `.. ` can lead to the parent folder like `..`.
         path = PureWindowsPath(name)
-        if (
-            not path.parts
-            or path.root
-            or any(not part.rstrip(" .") or PureWindowsPath(part).drive for part in path.parts)
-        ):
+        inner = ".." in path.parts and _parents_stay_inside(name)
+        parts = [part for part in path.parts if not (inner and part == "..")]
+        if not parts or path.root or any(not part.rstrip(" .") or PureWindowsPath(part).drive for part in parts):
             raise ValueError(
                 f"Sequence map {seqmap_path} lists {name!r}, which can lead out of the data folders. Use sequence "
                 "names relative to them, without a leading slash, drive letters or '..'."
+            )
+        if inner:
+            warnings.warn(
+                f"Sequence map {seqmap_path} lists {name!r}. '..' in a sequence name is deprecated since 2.7.3 and "
+                "raises ValueError from 2.10.0.",
+                FutureWarning,
+                stacklevel=4,
             )
 
 
@@ -673,7 +659,6 @@ def _parse_seqmap(seqmap_path: str | Path) -> list[str]:
                 continue
             sequences.append(line)
 
-    sequences = _collapse_inner_parents(sequences, seqmap_path)
     _reject_escaping_sequence_names(sequences, seqmap_path)
     return sequences
 

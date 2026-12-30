@@ -614,19 +614,20 @@ class TestEvaluateMOTSequencesDiscovery:
         with pytest.raises(FileNotFoundError, match=r"Ground truth file not found: .*sequence2\.txt"):
             evaluate_mot_sequences(gt_dir, tracker_dir, seqmap=seqmap)
 
-    @pytest.mark.parametrize("entry", ["train/../sequence1", "a/b/../../sequence1", "train\\..\\sequence1"])
+    @pytest.mark.parametrize("entry", ["train/../sequence1", "a/b/../../sequence1"])
     def test_seqmap_name_that_stays_inside_is_deprecated(self, tmp_path: Path, entry: str) -> None:
-        """A `..` that stays in the folders selected the sequence in 2.7.2, and still does, with a warning."""
-        for file in (tmp_path / "gt" / "sequence1.txt", tmp_path / "trackers" / "sequence1.txt"):
-            file.parent.mkdir(parents=True)
-            file.write_text("1,1,10,10,20,20,1,1\n")
+        """A `..` that stays in the folders selects the sequence under the listed name, as in 2.7.2, and warns."""
+        for folder in (tmp_path / "gt", tmp_path / "trackers"):
+            (folder / "train").mkdir(parents=True)
+            (folder / "a" / "b").mkdir(parents=True)
+            (folder / "sequence1.txt").write_text("1,1,10,10,20,20,1,1\n")
         seqmap = tmp_path / "seqmap.txt"
         seqmap.write_text(f"{entry}\n")
 
-        with pytest.warns(FutureWarning, match=r"is read as 'sequence1'.*raises ValueError from 2\.10\.0"):
+        with pytest.warns(FutureWarning, match=r"'\.\.' in a sequence name .* raises ValueError from 2\.10\.0"):
             result = evaluate_mot_sequences(tmp_path / "gt", tmp_path / "trackers", seqmap=seqmap)
 
-        assert list(result.sequences) == ["sequence1"]
+        assert list(result.sequences) == [entry]
 
     @pytest.mark.parametrize("template", ["{seq}/gt/gt.txt", "{seq}.txt"], ids=["mot-layout", "flat-layout"])
     def test_seqmap_accepts_nested_names(self, tmp_path: Path, template: str) -> None:
@@ -651,6 +652,8 @@ class TestEvaluateMOTSequencesDiscovery:
             pytest.param("{root}/other/sequence1", id="absolute"),
             pytest.param("../other/sequence1", id="parent"),
             pytest.param("train/../../other/sequence1", id="parent-inside"),
+            pytest.param("a\\b/../../sequence1", id="parent-behind-backslash"),
+            pytest.param("train/..", id="folder-itself"),
             pytest.param("..\\other\\sequence1", id="windows-parent"),
             pytest.param(".. /other/sequence1", id="windows-parent-trailing-space"),
             pytest.param("C:\\other\\sequence1", id="windows-absolute"),

@@ -777,9 +777,10 @@ class TestTunerRun:
         search_space = {"lost_track_buffer": {"type": "randint", "range": bounds}}
 
         with pytest.warns(FutureWarning, match=r"'lost_track_buffer'.*from 2\.10\.0 this raises ValueError"):
-            tuner = Tuner("bytetrack", gt_dir, det_dir, n_trials=1, seed=0, search_space=search_space)
+            tuner = Tuner("bytetrack", gt_dir, det_dir, n_trials=2, seed=0, search_space=search_space)
+        best = tuner.run()
 
-        assert tuner._search_space["lost_track_buffer"]["range"] == cut
+        assert cut[0] <= best["lost_track_buffer"] <= cut[1]
 
     @pytest.mark.parametrize(
         ("low", "fixed_params"),
