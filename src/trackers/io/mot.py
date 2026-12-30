@@ -608,7 +608,7 @@ def _check_ground_truth_classes(
             f"{source} has classes {unnamed_classes} in column 8, which the class configuration does not name, so "
             "those rows would not be scored. Fix the file, or score them alongside the current scored classes: "
             f"class_config=MOTClassConfig({python_args}) in Python, or "
-            f"--class_config '{{{cli_args}}}' with `trackers eval`."
+            f"--class_config '{{{cli_args}}}' with `trackers eval` or `trackers tune`."
         )
 
 
@@ -698,18 +698,21 @@ class _MOTOutput:
         self._file: TextIO | None = None
 
     def write(self, frame_idx: int, detections: sv.Detections) -> None:
-        """Write detections for a frame in MOT format."""
-        if self._file is None or len(detections) == 0:
+        """Write confirmed tracks only.
+
+        Negative IDs are placeholders, not identities.
+        """
+        if self._file is None or detections.tracker_id is None:
             return
 
-        for i in range(len(detections)):
+        for i, track_id in enumerate(detections.tracker_id):
+            if track_id < 0:
+                continue
             x1, y1, x2, y2 = detections.xyxy[i]
             w, h = x2 - x1, y2 - y1
-
-            track_id = int(detections.tracker_id[i]) if detections.tracker_id is not None else -1
             conf = float(detections.confidence[i]) if detections.confidence is not None else -1.0
 
-            self._file.write(f"{frame_idx},{track_id},{x1:.2f},{y1:.2f},{w:.2f},{h:.2f},{conf:.4f},-1,-1,-1\n")
+            self._file.write(f"{frame_idx},{int(track_id)},{x1:.2f},{y1:.2f},{w:.2f},{h:.2f},{conf:.4f},-1,-1,-1\n")
 
     def __enter__(self) -> _MOTOutput:
         if self.path is not None:

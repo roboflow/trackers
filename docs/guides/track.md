@@ -1,6 +1,6 @@
 ---
 title: Track Objects in Video — Python API & CLI Guide
-description: Learn how to run multi-object tracking on video with Roboflow Trackers. Combine any detection model with SORT, ByteTrack, OC-SORT, or BoT-SORT to maintain consistent object IDs across frames.
+description: Learn how to run multi-object tracking on video with Roboflow Trackers. Combine any detection model with SORT, ByteTrack, OC-SORT, BoT-SORT, C-BIoU, or McByte to maintain consistent object IDs across frames.
 ---
 
 # Track Objects
@@ -387,7 +387,7 @@ Most `--tracker.*` flags default to `null` on the CLI — leaving a flag unset m
     </tr>
     <tr>
       <td><code>--output.mot_results</code></td>
-      <td>Path to write MOT-format predictions.</td>
+      <td>Path to write MOT-format predictions. Only confirmed tracks (IDs starting at 0) are written. Boxes without an assigned ID are omitted.</td>
       <td>none</td>
     </tr>
     <tr>

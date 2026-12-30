@@ -9,6 +9,7 @@ from __future__ import annotations
 import errno
 import locale
 import re
+import warnings
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -19,6 +20,7 @@ import supervision as sv
 
 import trackers.tune.tuner as tuner_module
 from trackers import BoTSORTTracker, ByteTrackTracker
+from trackers.eval.mot_classes import MOTClassConfig, MOTClassPreset
 from trackers.eval.results import (
     BenchmarkResult,
     CLEARMetrics,
@@ -335,6 +337,33 @@ class TestTunerInit:
 
         assert tuner._sequences == ["seq1", "seq2"]
 
+    @pytest.mark.parametrize(
+        "template",
+        [
+            pytest.param("{det_dir}/seq1", id="absolute"),
+            pytest.param("../det/seq1", id="parent"),
+            pytest.param("..", id="parent-only"),
+            pytest.param("nested/../../det/seq1", id="parent-inside"),
+            pytest.param("nested\\..\\..\\det\\seq1", id="windows-parent-inside"),
+            pytest.param("\\det\\seq1", id="windows-root"),
+            pytest.param("C:\\det\\seq1", id="windows-absolute"),
+            pytest.param("C:seq1", id="windows-drive"),
+            pytest.param("nested/C:/det/seq1", id="windows-drive-inside"),
+        ],
+    )
+    def test_seqmap_path_cannot_overwrite_detections(self, tmp_path: Path, template: str) -> None:
+        """A sequence map entry that can lead out of its folder is rejected, and the detection file is unchanged."""
+        gt_dir, det_dir = _setup_dirs(tmp_path)
+        detection_file = det_dir / "seq1.txt"
+        original = detection_file.read_bytes()
+        seqmap = tmp_path / "seqmap.txt"
+        seqmap.write_text(template.format(det_dir=det_dir.as_posix()) + "\n")
+
+        with pytest.raises(ValueError, match=r"seqmap\.txt"):
+            Tuner("bytetrack", gt_dir, det_dir, seqmap=seqmap, n_trials=1, seed=0).run()
+
+        assert detection_file.read_bytes() == original
+
     def test_missing_seqmap_preserves_os_error_details(self, tmp_path: Path) -> None:
         """A missing sequence map reports the OS error number and requested filename."""
         gt_dir, det_dir = _setup_dirs(tmp_path)
@@ -383,8 +412,65 @@ class TestTunerInit:
         assert tuner._objective_metric == "MOTA"
 
 
+class TestTunerClassConfig:
+    """`class_config` selects the ground-truth class rules that score every trial."""
+
+    @pytest.mark.parametrize(
+        ("class_config", "other_class", "expected_mota"),
+        [
+            pytest.param("mot17", 6, 0.0, id="mot17"),
+            pytest.param("mot20", 6, 0.5, id="mot20"),
+            pytest.param(MOTClassConfig(distractor_classes=(6,)), 6, 0.5, id="custom"),
+            pytest.param(MOTClassConfig(distractor_classes=(0,)), 0, 0.5, id="custom-class-below-one"),
+        ],
+    )
+    def test_distractor_classes_change_the_objective(
+        self,
+        tmp_path: Path,
+        class_config: MOTClassPreset | MOTClassConfig,
+        other_class: int,
+        expected_mota: float,
+    ) -> None:
+        """A tracked object of another class is a false positive unless the configuration names it as a distractor.
+
+        Class 0 also passes the check before the trials only when that check uses the same configuration.
+        """
+        gt_dir, det_dir = _setup_dirs(tmp_path)
+        boxes = ("10,20,100,80", "500,500,100,80")
+        (gt_dir / "seq1.txt").write_text(
+            "".join(f"{frame},1,{boxes[0]},1,1\n{frame},2,{boxes[1]},1,{other_class}\n" for frame in (1, 2))
+        )
+        (det_dir / "seq1.txt").write_text("".join(f"{frame},-1,{box},0.9,1\n" for frame in (1, 2) for box in boxes))
+
+        tuner = Tuner("bytetrack", gt_dir, det_dir, n_trials=1, seed=0, class_config=class_config)
+        tuner.run()
+
+        assert tuner.study is not None
+        assert tuner.study.best_value == pytest.approx(expected_mota)
+
+
 class TestTunerGroundTruthLayout:
     """Tuner accepts ground truth in the `{seq}/gt/gt.txt` layout."""
+
+    @pytest.mark.parametrize("template", ["{seq}/gt/gt.txt", "{seq}.txt"])
+    @pytest.mark.parametrize("name", ["train/seq1", "train\\seq1", "./seq1"])
+    def test_seqmap_accepts_nested_names(self, tmp_path: Path, template: str, name: str) -> None:
+        """A sequence map entry with a folder is tuned as in evaluation, and no input file changes."""
+        gt_file = tmp_path / "gt" / template.format(seq=name)
+        det_file = tmp_path / "det" / f"{name}.txt"
+        for file in (gt_file, det_file):
+            file.parent.mkdir(parents=True)
+            file.write_text(_MOT_LINE + "2,-1,10,20,100,80,0.9,1\n")
+        seqmap = tmp_path / "seqmap.txt"
+        seqmap.write_text(f"{name}\n")
+        inputs = {path: path.read_bytes() for path in tmp_path.rglob("*.txt")}
+
+        tuner = Tuner("bytetrack", tmp_path / "gt", tmp_path / "det", seqmap=seqmap, n_trials=1, seed=0)
+        tuner.run()
+
+        assert tuner.study is not None
+        assert tuner.study.best_value == pytest.approx(0.5)
+        assert {path: path.read_bytes() for path in tmp_path.rglob("*.txt")} == inputs
 
     def test_runs_trial_with_seqmap_in_mot_ground_truth_root(self, tmp_path: Path) -> None:
         """A root-level sequence map does not prevent tuning on nested ground truth."""
@@ -620,6 +706,70 @@ class TestTunerRun:
         assert "frame_rate" not in enqueued  # not in search_space
         assert "lost_track_buffer" not in enqueued  # fixed → excluded from sampling
         assert enqueued["track_activation_threshold"] == 0.7
+
+    @pytest.mark.parametrize(
+        ("name", "spec", "allowed"),
+        [
+            pytest.param("lost_track_buffer", {"type": "randint", "range": [100, 200]}, (100, 200), id="randint"),
+            pytest.param(
+                "lost_track_buffer", {"type": "randint", "range": [100.0, 200.0]}, (100, 200), id="randint-whole-floats"
+            ),
+            pytest.param(
+                "track_activation_threshold", {"type": "uniform", "range": [0.1, 0.2]}, (0.1, 0.2), id="uniform"
+            ),
+            pytest.param("lost_track_buffer", {"type": "choice", "options": [100, 200]}, (100, 200), id="choice"),
+            pytest.param("track_activation_threshold", {"type": "randint", "range": [0, 1]}, (0, 1), id="fraction"),
+        ],
+    )
+    def test_default_outside_custom_range_is_not_tried(
+        self, tmp_path: Path, name: str, spec: dict, allowed: tuple[float, float]
+    ) -> None:
+        """A default the requested range excludes is sampled instead, with a warning, and other defaults are kept."""
+        assert ByteTrackTracker.search_space is not None
+        defaults = _default_trial_params(ByteTrackTracker, ByteTrackTracker.search_space)
+        gt_dir, det_dir = _setup_dirs(tmp_path)
+        tuner = Tuner("bytetrack", gt_dir, det_dir, n_trials=1, seed=0, search_space={name: spec})
+
+        with pytest.warns(UserWarning, match=rf"default {defaults[name]} of '{name}'") as caught:
+            best_params = tuner.run()
+
+        assert not [str(warning.message) for warning in caught if "Fixed parameter" in str(warning.message)]
+        assert allowed[0] <= best_params[name] <= allowed[1]
+        assert {key: value for key, value in best_params.items() if key != name} == {
+            key: value for key, value in defaults.items() if key != name
+        }
+
+    def test_fractional_randint_bounds_are_rejected(self, tmp_path: Path) -> None:
+        """Optuna would cut the bound 30.5 to 30 and try a value outside the requested range."""
+        gt_dir, det_dir = _setup_dirs(tmp_path)
+        search_space = {"lost_track_buffer": {"type": "randint", "range": [30.5, 31]}}
+
+        with pytest.raises(ValueError, match=r"'lost_track_buffer'.*whole-number bounds, got \[30\.5, 31\]"):
+            Tuner("bytetrack", gt_dir, det_dir, n_trials=1, seed=0, search_space=search_space)
+
+    @pytest.mark.parametrize(
+        ("low", "fixed_params"),
+        [pytest.param(30, None, id="default-on-the-edge"), pytest.param(100, {"lost_track_buffer": 30}, id="fixed")],
+    )
+    def test_usable_or_fixed_default_does_not_warn(self, tmp_path: Path, low: int, fixed_params: dict | None) -> None:
+        """A default equal to the range limit is tried, and a fixed parameter is not checked against its range."""
+        gt_dir, det_dir = _setup_dirs(tmp_path)
+        tuner = Tuner(
+            "bytetrack",
+            gt_dir,
+            det_dir,
+            n_trials=1,
+            seed=0,
+            fixed_params=fixed_params,
+            search_space={"lost_track_buffer": {"type": "randint", "range": [low, 200]}},
+        )
+
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            best_params = tuner.run()
+
+        assert not [str(warning.message) for warning in caught if "lost_track_buffer" in str(warning.message)]
+        assert best_params["lost_track_buffer"] == 30
 
     def test_run_without_enqueue_defaults_skips_default_trial(self, tmp_path: Path) -> None:
         gt_dir, det_dir = _setup_dirs(tmp_path)
@@ -907,10 +1057,12 @@ class TestRunTrackerOnDetections:
         from trackers import ByteTrackTracker
         from trackers.tune.tuner import _run_tracker_on_detections
 
-        # Two detections in frame 1, one in frame 3 — frame 2 is intentionally
-        # absent so the code path feeding sv.Detections.empty() is exercised.
+        # Leave frame 2 empty, then repeat the box so ByteTrack can confirm it.
         det_content = (
-            "1,-1,10,20,100,80,0.90,-1,-1,-1\n1,-1,200,150,80,60,0.85,-1,-1,-1\n3,-1,15,25,100,80,0.88,-1,-1,-1\n"
+            "1,-1,10,20,100,80,0.90,-1,-1,-1\n"
+            "1,-1,200,150,80,60,0.85,-1,-1,-1\n"
+            "3,-1,15,25,100,80,0.88,-1,-1,-1\n"
+            "4,-1,15,25,100,80,0.88,-1,-1,-1\n"
         )
         det_path = tmp_path / "seq.txt"
         pred_path = tmp_path / "pred.txt"
@@ -919,14 +1071,10 @@ class TestRunTrackerOnDetections:
         tracker = ByteTrackTracker()
         _run_tracker_on_detections(tracker, det_path, pred_path)
 
-        assert pred_path.exists(), "prediction file must be created"
-        lines = [ln for ln in pred_path.read_text().splitlines() if ln.strip()]
-        assert len(lines) > 0, "prediction file must contain at least one tracked box"
-        for line in lines:
-            fields = line.split(",")
-            assert len(fields) >= 7, f"invalid MOT line: {line!r}"
-            frame_idx = int(fields[0])
-            assert 1 <= frame_idx <= 3, f"unexpected frame index: {frame_idx}"
+        [row] = pred_path.read_text().splitlines()
+        fields = row.split(",")
+        assert len(fields) == 10
+        assert fields[:2] == ["4", "0"]
 
     def test_empty_frames_do_not_crash(self, tmp_path: Path) -> None:
         """Frames with no detections are fed as sv.Detections.empty() without error."""

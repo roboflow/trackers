@@ -727,6 +727,28 @@ class TestTrackCommandDetectsSourceFrameRate:
         assert captured["detected_frame_rate"] is None
 
 
+def test_mot_results_include_only_confirmed_tracks(tmp_path: Path) -> None:
+    """Unconfirmed boxes share ID -1; keep only the confirmed box when a new one appears."""
+    detections = tmp_path / "det.txt"
+    detections.write_text(
+        "1,-1,10,20,30,40,0.90,-1,-1,-1\n"
+        "1,-1,80,20,30,40,0.85,-1,-1,-1\n"
+        "2,-1,10,20,30,40,0.90,-1,-1,-1\n"
+        "2,-1,150,20,30,40,0.85,-1,-1,-1\n",
+        encoding="utf-8",
+    )
+    results = tmp_path / "results.txt"
+
+    exit_code = track_command(
+        detection=DetectionOptions(mot_file=detections),
+        tracker=TrackerOptions(name="bytetrack", min_consecutive_frames=2),
+        output=OutputOptions(mot_results=results),
+    )
+
+    assert exit_code == 0
+    assert results.read_text(encoding="utf-8").splitlines() == ["2,0,10.00,20.00,30.00,40.00,0.9000,-1,-1,-1"]
+
+
 class TestTrackCommandInvalidMotFile:
     """A detection file that cannot be loaded ends in an error message instead of a traceback."""
 

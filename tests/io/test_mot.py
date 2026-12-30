@@ -12,11 +12,13 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import supervision as sv
 
 from trackers.eval.mot_classes import MOTClassConfig
 from trackers.io.mot import (
     _class_mask,
     _MOTFrameData,
+    _MOTOutput,
     _prepare_mot_sequence,
     _resolve_num_frames,
     load_mot_file,
@@ -667,3 +669,18 @@ class TestLoadMotFile:
         np.testing.assert_array_equal(frames[1].ids, [-1])
         np.testing.assert_array_equal(frames[2].ids, [5])
         np.testing.assert_array_equal(frames[2].classes, [2])
+
+
+@pytest.mark.parametrize(
+    "tracker_id",
+    [pytest.param(None, id="missing"), pytest.param(np.array([-2]), id="negative")],
+)
+def test_mot_output_without_a_track_id_is_empty(tmp_path: Path, tracker_id: np.ndarray | None) -> None:
+    """A box without an assigned track ID must not create a prediction row."""
+    detections = sv.Detections(xyxy=np.array([[0, 1, 2, 3]]), tracker_id=tracker_id)
+    results = tmp_path / "results.txt"
+
+    with _MOTOutput(results) as mot:
+        mot.write(1, detections)
+
+    assert results.read_bytes() == b""
