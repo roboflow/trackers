@@ -3113,6 +3113,54 @@ supply an <code>iou</code> argument.</p>
     </table>
 
 
+<p><span class="doc-section-title">Raises:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="TypeError">TypeError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If <code>state_estimator_class</code> cannot build a state estimator, or
+<code>iou</code> is not an IoU metric instance.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<p><span class="doc-section-title">Warns:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code>UserWarning</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If a confidence threshold is outside 0 to 1, an IoU threshold is
+above 1, or <code>minimum_consecutive_frames</code> is below 1. The value is still used.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
 
 
 
@@ -3552,6 +3600,54 @@ supply an <code>iou</code> argument.</p>
             </td>
             <td>
                   <code>None</code>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<p><span class="doc-section-title">Raises:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="TypeError">TypeError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If <code>state_estimator_class</code> cannot build a state estimator, or
+<code>iou</code> is not an IoU metric instance.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<p><span class="doc-section-title">Warns:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code>UserWarning</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If a confidence threshold is outside 0 to 1, an IoU threshold is
+above 1, or <code>minimum_consecutive_frames</code> is below 1. The value is still used.</p>
+              </div>
             </td>
           </tr>
       </tbody>
@@ -4061,6 +4157,54 @@ Supported values: "orb", "sift", "sparseOptFlow", "ecc". See CMCConfig.</p>
             </td>
             <td>
                   <code>2</code>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<p><span class="doc-section-title">Raises:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="TypeError">TypeError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If <code>state_estimator_class</code> cannot build a state estimator, or
+<code>iou</code> is not an IoU metric instance.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<p><span class="doc-section-title">Warns:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code>UserWarning</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If a confidence threshold is outside 0 to 1, an IoU threshold is
+above 1, or <code>minimum_consecutive_frames</code> is below 1. The value is still used.</p>
+              </div>
             </td>
           </tr>
       </tbody>
@@ -4671,6 +4815,56 @@ baseline.</p>
     </table>
 
 
+<p><span class="doc-section-title">Raises:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="TypeError">TypeError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If <code>state_estimator_class</code> cannot build a state estimator, or
+<code>iou</code> is not an IoU metric instance.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<p><span class="doc-section-title">Warns:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code>UserWarning</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If a confidence threshold is outside 0 to 1, an IoU threshold is
+above 1, or <code>minimum_consecutive_frames</code> is below 1. The value is still used.
+With adaptive ReID fusion, the first and unconfirmed association thresholds may
+go up to the highest fused similarity instead of 1.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
 <details class="notes" open>
   <summary>Notes</summary>
   <ul>
@@ -4902,7 +5096,9 @@ unchanged.</p>
 (backwards order); the whole update is skipped and all output
 IDs are <code>-1</code>. If <code>timestamp</code> equals the previous call
 (duplicate); predict is skipped but association still runs on
-the last state.</p>
+the last state. Also emitted, once per tracker instance, the first
+time <code>enable_cmc=True</code> but neither <code>frame</code> nor <code>cmc_transform</code>
+is given.</p>
               </div>
             </td>
           </tr>
@@ -4920,8 +5116,9 @@ the last state.</p>
   transform via <code>cmc_transform</code>, which is applied regardless of
   <code>enable_cmc</code>.</li>
 <li>Passing both <code>frame</code> and <code>cmc_transform</code> raises <code>ValueError</code>. When both
-  are <code>None</code>, CMC is silently skipped for that step; <code>frame</code> alone
-  is also ignored when <code>enable_cmc=False</code>.</li>
+  are <code>None</code>, CMC is skipped for that step, with one warning per
+  tracker when <code>enable_cmc=True</code>; <code>frame</code> alone is ignored when
+  <code>enable_cmc=False</code>.</li>
 <li><code>cmc_transform</code> is a per-frame <code>(2, 3)</code> affine mapping previous-frame to
   current-frame pixel coordinates, the convention of
   <code>CMC.estimate()</code>. A 3x3 homography, such as the cumulative one
@@ -4931,7 +5128,8 @@ the last state.</p>
   compensating the externally handled motion twice.</li>
 <li>If <code>reid_model</code> is set, <code>frame</code> is required: appearance
   embeddings are extracted from it, and <code>update()</code> raises when it
-  is <code>None</code>.</li>
+  is <code>None</code>. An error raised by the encoder also leaves the tracker
+  unchanged, so the same call can be retried.</li>
 </ul>
 </details>
 
@@ -5306,6 +5504,40 @@ finite positive value (inherited from <code>BoTSORTTracker</code>).</p>
             <td>
               <div class="doc-md-description">
                 <p>If <code>buffer_ratio_first</code> or <code>buffer_ratio_second</code> is negative.</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="TypeError">TypeError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If <code>state_estimator_class</code> cannot build a state estimator.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<p><span class="doc-section-title">Warns:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code>UserWarning</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If a confidence threshold is outside 0 to 1, an IoU threshold is
+above 1, or <code>minimum_consecutive_frames</code> is below 1. The value is still used.</p>
               </div>
             </td>
           </tr>
@@ -6031,6 +6263,67 @@ produced only once at least one tracklet reaches the threshold.</p>
     </table>
 
 
+<p><span class="doc-section-title">Raises:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="TypeError">TypeError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If <code>state_estimator_class</code> cannot build a state estimator, or
+<code>iou</code> is not an IoU metric instance.</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="ValueError">ValueError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If <code>high_conf_det_threshold</code> is not above 0.1, the confidence at or
+below which detections are discarded.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<p><span class="doc-section-title">Warns:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code>UserWarning</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If a confidence threshold is outside 0 to 1, an IoU threshold is
+above 1, or <code>minimum_consecutive_frames</code> is below 1. The value is still used,
+but <code>update()</code> raises <code>ValueError</code> when an association step runs with a
+threshold outside 0 to 1.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
 
 
 
@@ -6215,13 +6508,22 @@ lost-track pruning.</p>
               <div class="doc-md-description">
                 <p>If <code>detections.xyxy</code> contains NaN or inf. The check runs
 before any tracker state is advanced, so a failed call leaves the
-tracker unchanged.</p>
+tracker unchanged. Also if an association step runs with a threshold
+outside 0 to 1.</p>
               </div>
             </td>
           </tr>
       </tbody>
     </table>
 
+
+<details class="note" open>
+  <summary>Note</summary>
+  <p>An error raised by the mask manager leaves the tracks, the frame count and the
+timestamp unchanged, so the same call can be repeated. <code>MaskManager</code> then
+makes its masks again if the propagator had failed. A custom manager with its
+own <code>get_updated_masks</code> has to accept the same arguments again.</p>
+</details>
 
 <p><span class="doc-section-title">Warns:</span></p>
     <table>
@@ -6242,7 +6544,9 @@ tracker unchanged.</p>
 (backwards order); the whole update is skipped and all output
 IDs are <code>-1</code>. If <code>timestamp</code> equals the previous call
 (duplicate); predict is skipped but association still runs on
-the last state.</p>
+the last state. Also emitted, once per tracker instance, the first
+time camera motion compensation is enabled but <code>frame=None</code>
+makes it skip a step.</p>
               </div>
             </td>
           </tr>

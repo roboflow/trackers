@@ -3751,6 +3751,36 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 <p><em>Fixed:</em> <strong><code>xyxy_to_xywh</code> and <code>xywh</code> overlaps handle narrow and wide box types</strong> — <code>xyxy_to_xywh</code> keeps the center of 64-bit integer boxes beyond <code>2**52</code> exact until it is rounded to float64, and batches of int16 or float16 boxes no longer overflow the width or round the center in the narrow type. <code>box_iou</code> and <code>box_ioa</code> widen object arrays of narrow NumPy integers before adding the width, so an int16 box ending above 32767 no longer scores 0 against itself (<a href="https://github.com/roboflow/trackers/pull/725">#725</a>).</p>
 </li>
 <li>
+<p><strong>Trackers check their constructor settings</strong> — these values now raise <code>TypeError</code> instead of failing later in <code>update()</code>: a <code>state_estimator_class</code> that does not build a state estimator from a box, an <code>iou</code> that is a metric class such as <code>GIoU</code> instead of <code>GIoU()</code>, and an <code>iou</code> without a <code>compute</code> method, or without <code>normalize_for_fusion</code> in <code>BoTSORTTracker</code> and <code>McByteTracker</code>. The constructor calls the estimator class once with a sample box for this check. Confidence thresholds outside 0 to 1, IoU thresholds above 1 and <code>minimum_consecutive_frames</code> below 1 give a <code>UserWarning</code> and are used as before. With adaptive ReID fusion, scores can go above 1, so <code>BoTSORTTracker</code> accepts first and unconfirmed association thresholds up to the highest possible score, 2.25 with the default <code>ReIDConfig</code> weights, without a warning. <code>McByteTracker</code> stays stricter: it still raises <code>ValueError</code> for a <code>high_conf_det_threshold</code> of 0.1 or below, and in <code>update()</code> when an association step runs with a threshold outside 0 to 1 (<a href="https://github.com/roboflow/trackers/pull/734">#734</a>).</p>
+</li>
+<li>
+<p><strong>BoT-SORT and McByte warn when camera motion compensation gets no frame</strong> — with <code>enable_cmc=True</code>, the default, <code>update()</code> without <code>frame</code> skipped compensation silently. It now warns once per tracker, as OC-SORT does. Pass <code>frame</code>, or set <code>enable_cmc=False</code> (<a href="https://github.com/roboflow/trackers/pull/734">#734</a>).</p>
+</li>
+<li>
+<p><strong><code>trackers.__version__</code></strong> — gives the same version as <code>trackers --version</code> (<a href="https://github.com/roboflow/trackers/pull/734">#734</a>).</p>
+</li>
+<li>
+<p><strong><code>supervision</code> 0.32.0 to 0.32.2 are excluded</strong> — these versions print deprecation warnings on <code>import trackers</code> and on every <code>trackers</code> command (<a href="https://github.com/roboflow/trackers/pull/734">#734</a>).</p>
+</li>
+<li>
+<p><em>Fixed:</em> <strong><code>MotionAwareTraceAnnotator</code> forgets finished tracks</strong> — it kept a trail for every ID it had ever seen, so memory grew on long streams. An ID missing for more than <code>maximum_unseen_frames</code> calls (default 300) now loses its trail; <code>None</code> keeps all trails (<a href="https://github.com/roboflow/trackers/pull/734">#734</a>).</p>
+</li>
+<li>
+<p><em>Fixed:</em> <strong>A failed ReID or mask call can be retried</strong> — when the ReID encoder of <code>BoTSORTTracker</code> or the mask manager of <code>McByteTracker</code> raised, the frame count and timestamp were already used, and BoT-SORT had also moved its tracks. Both trackers now keep their own state, so the same <code>update()</code> call can be repeated. A custom mask manager with its own <code>get_updated_masks</code> has to accept the repeated call itself (<a href="https://github.com/roboflow/trackers/pull/734">#734</a>).</p>
+</li>
+<li>
+<p><em>Fixed:</em> <strong><code>MaskManager</code> recovers when creating, removing or propagating masks fails</strong> — it kept a half-applied update, so the next call could stop with <code>Cannot add masks for tracklets that already have Cutie objects</code>, also on the next frame after McByte had run out of GPU memory. It now resets the propagator and makes new masks on the next call. These masks start without Cutie's memory of earlier frames, and a track that is lost at that moment gets a new mask when it returns. An error in the mask generator keeps the existing masks (<a href="https://github.com/roboflow/trackers/pull/734">#734</a>).</p>
+</li>
+<li>
+<p><em>Fixed:</em> <strong>McByte handles tracks that end soon after their first mask</strong> — with the long-term memory of Cutie, the default, <code>update()</code> raised <code>KeyError</code> when all objects that got their masks in the same frame ended before Cutie had memorized a second frame of them, also while other objects were still tracked (<a href="https://github.com/roboflow/trackers/pull/734">#734</a>).</p>
+</li>
+<li>
+<p><em>Fixed:</em> <strong><code>McByteTracker.reset()</code> clears the objects of Cutie</strong> — Cutie kept the object list of the last video, so the first mask update of the next video raised an error when it started with another number of objects (<a href="https://github.com/roboflow/trackers/pull/734">#734</a>).</p>
+</li>
+<li>
+<p><em>Fixed:</em> <strong><code>MotionAwareTraceAnnotator</code> does not need <code>resolve_color</code> from <code>supervision</code></strong> — that function is deprecated since <code>supervision</code> 0.32.0 and announced for removal in 0.35.0, which would have made <code>import trackers</code> fail. The trail colors are the same (<a href="https://github.com/roboflow/trackers/pull/734">#734</a>).</p>
+</li>
+<li>
 <p><em>Fixed:</em> <strong>The docs command builder uses each tracker's own defaults</strong> — it showed SORT values for ByteTrack and left them out of the command, so choosing an activation threshold of 0.25 ran with 0.7. It now offers all six trackers with only the options each accepts, adds MOT output, camera motion and ReID, saves a video by default, quotes paths and lists for the shell, reports numbers out of range and an output path that equals the source or the other output, and labels every input (<a href="https://github.com/roboflow/trackers/pull/733">#733</a>).</p>
 </li>
 <li>

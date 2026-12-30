@@ -3114,7 +3114,7 @@ Defaults to <code>30</code>.</p>
                 <code>color_lookup</code>
             </td>
             <td>
-                  <code><span title="supervision.annotators.utils.ColorLookup">ColorLookup</span> | None</code>
+                  <code><span title="supervision.ColorLookup">ColorLookup</span> | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -3124,6 +3124,53 @@ Options are <code>INDEX</code>, <code>CLASS</code>, <code>TRACK</code>. Defaults
             </td>
             <td>
                   <code>None</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>maximum_unseen_frames</code>
+            </td>
+            <td>
+                  <code><span title="int">int</span> | None</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Number of consecutive <code>annotate()</code> calls that a
+tracker ID may be missing before its trajectory is forgotten, so that
+long streams do not store every ID they have ever seen. An ID that
+returns later starts a new trajectory. Defaults to <code>300</code>, which is 10
+seconds at 30 FPS and 10 times the default <code>lost_track_buffer</code> of the
+trackers: with that buffer, a tracker drops an ID long before its
+trajectory is forgotten. Raise it if your tracker keeps lost tracks for
+more than 300 frames. <code>None</code> never forgets an ID; then use
+<code>clear_tracker()</code> or <code>reset()</code> to free memory.</p>
+              </div>
+            </td>
+            <td>
+                  <code>300</code>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<p><span class="doc-section-title">Raises:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="ValueError">ValueError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If <code>maximum_unseen_frames</code> is negative.</p>
+              </div>
             </td>
           </tr>
       </tbody>
