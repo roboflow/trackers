@@ -168,11 +168,7 @@ def test_bytetrack_tracklet_starts_with_one_successful_consecutive_update(
 def test_ocsort_oru_triggers_on_single_frame_gap(bbox: np.ndarray) -> None:
     """ORU unfreeze fires correctly after exactly one missed frame.
 
-    Copilot raised a concern that ``_observed`` stays ``True`` throughout the first missed frame, so ORU would not fire
-    on a 1-frame gap.  The freeze is intentionally deferred to the *start* of the next ``predict()`` call (the re-match
-    frame), where ``time_since_update > 0 AND _observed`` is the reliable first-miss signal.  At that point the frozen
-    KF state is identical to what an immediate freeze would have saved, and ``_unfreeze()`` is called by ``update()`` in
-    the same frame.
+    ``predict()`` saves the state of the last match. ``update()`` replays from it only if a frame was missed.
     """
     tracklet = OCSORTTracklet(bbox)
 
@@ -181,20 +177,18 @@ def test_ocsort_oru_triggers_on_single_frame_gap(bbox: np.ndarray) -> None:
     tracklet.predict()
     tracklet.update(second_bbox)
     assert tracklet._observed is True
-    assert tracklet._frozen_state is None
 
     # Miss exactly one frame — predict advances the clock but no update follows.
+    last_match_state = tracklet.state_estimator.get_state()["state"]
     tracklet.predict()
-    # Freeze has NOT fired yet: _observed is still True.
     assert tracklet._observed is True
-    assert tracklet._frozen_state is None
+    np.testing.assert_array_equal(tracklet._frozen_state["state"], last_match_state)
 
-    # Re-match frame: predict() fires the freeze at its very start
-    # (time_since_update > 0 AND _observed), then update() unfreezes.
+    # Re-match frame: the saved state is kept, then update() unfreezes.
     re_match_bbox = np.array([20.0, 30.0, 40.0, 50.0])
     tracklet.predict()
     assert tracklet._observed is False
-    assert tracklet._frozen_state is not None
+    np.testing.assert_array_equal(tracklet._frozen_state["state"], last_match_state)
 
     tracklet.update(re_match_bbox)
     assert tracklet._frozen_state is None  # _unfreeze() cleared it
@@ -305,6 +299,8 @@ class TestOCSORTOruUnevenGaps:
             pytest.param([8.0, 1.0, 1.0], id="long-first"),
             pytest.param([1.0, 30.0], id="long-stall"),
             pytest.param([0.5, 0.5, 2.0], id="sub-frame"),
+            pytest.param([1.0, 1.25], id="fractional-total"),
+            pytest.param([0.15, 0.15], id="under-half-a-frame"),
         ],
     )
     @pytest.mark.parametrize("estimator_class", _ORU_ESTIMATOR_PARAMS)
@@ -324,15 +320,26 @@ class TestOCSORTOruUnevenGaps:
         tracklet.state_estimator.predict()
         np.testing.assert_allclose(tracklet.get_state_bbox() - before, speed, atol=0.05)
 
+    @pytest.mark.parametrize(
+        "gaps", [pytest.param(g, id="-".join(map(str, g))) for g in ([1, 1, 8], [8, 1, 1], [1, 8, 1], [9, 1])]
+    )
     @pytest.mark.parametrize("estimator_class", _ORU_ESTIMATOR_PARAMS)
-    def test_replay_reuses_original_timings(self, estimator_class: type[BaseStateEstimator]) -> None:
-        """Each replayed predict gets the frame step and frame rate of the original call."""
-        tracklet = OCSORTTracklet(_ORU_START_BBOX, state_estimator_class=estimator_class)
-        for gap in (1.0, 2.0, 8.0):
-            tracklet.predict(PredictTiming(frame_step=gap, elapsed_seconds=gap / 60, frame_rate=60.0))
+    def test_rematch_matches_track_without_dropped_frames(
+        self, estimator_class: type[BaseStateEstimator], gaps: list[int]
+    ) -> None:
+        """Dropped frames inside a gap do not change the state after the re-match, even if the object turned."""
 
-        with patch.object(tracklet.state_estimator, "predict", wraps=tracklet.state_estimator.predict) as mock_predict:
-            tracklet.update(_ORU_REMATCH_BBOX)
+        def rematch(steps: list[int]) -> dict:
+            tracklet = OCSORTTracklet(_ORU_START_BBOX, state_estimator_class=estimator_class)
+            for step in range(1, 6):
+                tracklet.predict()
+                tracklet.update(_ORU_START_BBOX + np.array([5.0 * step, 0.0, 5.0 * step, 0.0]))
+            for step in steps:
+                tracklet.predict(PredictTiming(frame_step=step, elapsed_seconds=step / 30, frame_rate=30.0))
+            tracklet.update(_ORU_START_BBOX + np.array([0.0, 20.0, 5.0, 30.0]))
+            return tracklet.state_estimator.get_state()
 
-        # The first predict is already in the frozen state
-        assert [call.args for call in mock_predict.call_args_list] == [(2.0, 60.0), (8.0, 60.0)]
+        actual, expected = rematch(gaps), rematch([1] * sum(gaps))
+
+        np.testing.assert_allclose(actual["state"], expected["state"], rtol=1e-9)
+        np.testing.assert_allclose(actual["state_covariance"], expected["state_covariance"], rtol=1e-9)

@@ -128,7 +128,7 @@ Pass timestamps with a finer resolution at such rates. A `lost_track_buffer` of 
 
 **`frame_rate` should match your reference timeline.** If the file is 24 FPS but you set `frame_rate=30`, each step over-predicts motion. Same parameter already mattered for threshold scaling in fixed mode; it matters more when gaps are measured in seconds.
 
-**OC-SORT:** when a lost track returns, ORU replays each missed `update()` call with its own time gap and spaces the virtual boxes by elapsed time.
+**OC-SORT:** when a lost track returns, ORU replays the whole gap in steps of about one frame, however many `update()` calls it spans.
 
 **McByte:** the optional mask pipeline (`enable_mask_manager=True`) propagates at most one step per `update()` call, and only when a frame is passed; timestamps scale Kalman prediction and lost-track pruning, not mask propagation. A repeated `timestamp` does not advance the masks: association reuses the previous mask output.
 
