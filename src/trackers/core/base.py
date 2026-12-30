@@ -332,28 +332,51 @@ _IOU_SETTINGS = (
 _FUSED_IOU_SETTINGS = ("minimum_iou_threshold_first_assoc", "minimum_iou_threshold_unconfirmed_assoc")
 
 
-def _builds_state_estimators(value: Any) -> bool:
-    """Return whether calling ``value`` with a box could give a state estimator.
+def _missing_members(value: Any, names: Sequence[str]) -> str:
+    """Return the names that ``value`` does not have, separated by commas."""
+    return ", ".join(name for name in names if not hasattr(value, name))
 
-    Tracklets only call the class, so this rejects no more than what always fails: an object that is not callable, an
-    abstract class, and a class whose constructor takes no box. The result of the call is not known here, so a callable
-    with another signature or without the estimator methods still passes.
+
+def _check_state_estimator_class(value: Any, members: Sequence[str]) -> None:
+    """Check that calling ``value`` with a box gives a state estimator, by doing it once with a sample box.
+
+    Args:
+        value: The ``state_estimator_class`` setting: a class or any other callable that takes a box.
+        members: Attributes and methods that the tracker uses on an estimator.
+
+    Raises:
+        TypeError: If ``value`` is not callable, the call fails, or the result lacks one of ``members``.
     """
-    if not isinstance(value, type):
-        return callable(value)
-    if type(value).__call__ is not type.__call__ or value.__new__ is not object.__new__:
-        return True
-    takes_arguments = value.__init__ is not object.__init__  # type: ignore[misc]
-    return takes_arguments and not inspect.isabstract(value)
+    expected = "state_estimator_class must be a state estimator class such as XYXYStateEstimator"
+    if not callable(value):
+        raise TypeError(f"{expected}, got {value!r}")
+    try:
+        estimator = value(np.array([0.0, 0.0, 10.0, 10.0]))
+    except Exception as e:
+        raise TypeError(f"{expected}, got {value!r}, which fails for a box: {e}") from e
+    if missing := _missing_members(estimator, members):
+        raise TypeError(f"{expected}, got {value!r}, which returns {type(estimator).__name__} without {missing}")
 
 
-def _is_iou_class_without_instance(value: Any) -> bool:
-    """Return whether ``value`` is a metric class such as ``GIoU`` whose ``compute`` needs an instance."""
-    return (
+def _check_iou(value: Any, methods: Sequence[str]) -> None:
+    """Check that ``value`` can be used as an IoU metric.
+
+    Args:
+        value: The ``iou`` setting.
+        methods: Methods that the tracker calls on it.
+
+    Raises:
+        TypeError: If ``value`` lacks one of ``methods``, or is a metric class where an instance is needed.
+    """
+    # A class such as `GIoU` has the methods too, but a plain function there needs an instance.
+    if (
         isinstance(value, type)
         and issubclass(value, BaseIoU)
-        and inspect.isfunction(inspect.getattr_static(value, "compute"))
-    )
+        and any(inspect.isfunction(inspect.getattr_static(value, name)) for name in methods)
+    ):
+        raise TypeError(f"iou must be an IoU metric instance, got a class; pass iou={value.__name__}()")
+    if missing := _missing_members(value, methods):
+        raise TypeError(f"iou must be an IoU metric instance such as IoU() or GIoU(), got {value!r} without {missing}")
 
 
 class TrackletProtocol(Protocol):
@@ -392,6 +415,9 @@ class BaseTracker(ABC):
     _registry: ClassVar[dict[str, TrackerInfo]] = {}
     tracker_id: ClassVar[str | None] = None
     search_space: ClassVar[dict[str, dict] | None] = None
+    # What the tracker uses on its state estimators and its IoU metric, checked by `_validate_settings`.
+    _estimator_members: ClassVar[tuple[str, ...]] = ("kf", "predict", "set_kf_covariances", "state_to_bbox", "update")
+    _iou_methods: ClassVar[tuple[str, ...]] = ("compute",)
     # list[Any]: elements satisfy TrackletProtocol; list is invariant so
     # list[ConcreteTracklet] in subclasses rejects list[TrackletProtocol] base.
     tracks: list[Any]
@@ -510,25 +536,16 @@ class BaseTracker(ABC):
                 with their thresholds. Above 1 when appearance is added to the IoU.
 
         Raises:
-            TypeError: If ``state_estimator_class`` cannot build a state estimator, or ``iou`` is not an IoU metric
-                instance.
+            TypeError: If ``state_estimator_class`` does not build a state estimator from a sample box, or ``iou`` is
+                not an IoU metric instance. Both must have all that this tracker uses.
 
         Warns:
             UserWarning: If a confidence threshold is outside 0 to 1, an IoU threshold is above 1, or
                 ``minimum_consecutive_frames`` is below 1.
         """
         # Read as attributes, because a subclass may keep a setting in a property or a slot.
-        estimator_class = getattr(self, "state_estimator_class")
-        if not _builds_state_estimators(estimator_class):
-            raise TypeError(
-                "state_estimator_class must be a state estimator class such as XYXYStateEstimator, "
-                f"got {estimator_class!r}"
-            )
-        iou = getattr(self, "iou")
-        if _is_iou_class_without_instance(iou):
-            raise TypeError(f"iou must be an IoU metric instance, got a class; pass iou={iou.__name__}()")
-        if not callable(getattr(iou, "compute", None)):
-            raise TypeError(f"iou must be an IoU metric instance such as IoU() or GIoU(), got {iou!r}")
+        _check_state_estimator_class(getattr(self, "state_estimator_class"), self._estimator_members)
+        _check_iou(getattr(self, "iou"), self._iou_methods)
 
         # Every condition is written so that NaN fails it too.
         problems = [

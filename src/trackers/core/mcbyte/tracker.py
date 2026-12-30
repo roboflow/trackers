@@ -302,6 +302,7 @@ class McByteTracker(BaseTracker):
     """
 
     tracker_id = "mcbyte"
+    _iou_methods = ("compute", "normalize_for_fusion")
 
     def __init__(
         self,

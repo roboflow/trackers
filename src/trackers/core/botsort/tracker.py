@@ -130,6 +130,7 @@ class BoTSORTTracker(BaseTracker):
     """
 
     tracker_id = "botsort"
+    _iou_methods = ("compute", "normalize_for_fusion")
     search_space: ClassVar[dict[str, dict]] = {
         "lost_track_buffer": {"type": "randint", "range": [10, 91]},
         "track_activation_threshold": {"type": "uniform", "range": [0.1, 0.9]},

@@ -1483,6 +1483,20 @@ class _EstimatorWithInstanceMethods:
                 setattr(self, name, getattr(wrapped, name))
 
 
+class _EstimatorWithoutFrozenState:
+    """State estimator with all that trackers use, except what OC-SORT needs to restore a lost track."""
+
+    def __init__(self, bbox: np.ndarray) -> None:
+        self._wrapped = XYXYStateEstimator(bbox)
+        self.kf = self._wrapped.kf
+        self.predict = self._wrapped.predict
+        self.state_to_bbox = self._wrapped.state_to_bbox
+        self.set_kf_covariances = self._wrapped.set_kf_covariances
+
+    def update(self, bbox: np.ndarray | None) -> None:
+        self._wrapped.update(bbox)
+
+
 class _StaticIoU:
     """Metric that is used as a class, without an instance."""
 
@@ -1569,6 +1583,9 @@ class TestConstructorSettings:
             pytest.param(XYXYStateEstimator(np.array([0.0, 0.0, 10.0, 10.0])), id="instance"),
             pytest.param(BaseStateEstimator, id="abstract-class"),
             pytest.param(GIoU, id="unrelated-class"),
+            pytest.param(lambda bbox: None, id="factory-of-none"),
+            pytest.param(lambda bbox: object(), id="factory-of-another-object"),
+            pytest.param(lambda: XYXYStateEstimator(np.zeros(4)), id="factory-without-box"),
         ],
     )
     def test_unusable_state_estimator_raises(self, tracker_id: str, value: object) -> None:
@@ -1587,6 +1604,24 @@ class TestConstructorSettings:
     )
     def test_unusable_iou_raises(self, tracker_id: str, value: object, message: str) -> None:
         """An IoU class or an object that is no metric fails at construction with a hint."""
+        with pytest.raises(TypeError, match=message):
+            _instantiate(tracker_id, iou=value)
+
+    def test_estimator_without_frozen_state_is_rejected_by_ocsort(self) -> None:
+        """The error names the members that only OC-SORT needs."""
+        with pytest.raises(TypeError, match="without bbox_to_measurement, get_state, set_state"):
+            _instantiate("ocsort", state_estimator_class=_EstimatorWithoutFrozenState)
+
+    @pytest.mark.parametrize("tracker_id", ["botsort", "mcbyte"])
+    @pytest.mark.parametrize(
+        ("value", "message"),
+        [
+            pytest.param(_StaticIoU(), "without normalize_for_fusion", id="compute-only"),
+            pytest.param(_StaticIoUSubclass, r"iou=_StaticIoUSubclass\(\)", id="class-with-static-compute"),
+        ],
+    )
+    def test_iou_that_cannot_be_fused_with_scores_raises(self, tracker_id: str, value: object, message: str) -> None:
+        """Trackers that fuse the IoU with confidences also need ``normalize_for_fusion``."""
         with pytest.raises(TypeError, match=message):
             _instantiate(tracker_id, iou=value)
 
@@ -1629,6 +1664,12 @@ class TestConstructorSettings:
                     tracker_id, {"state_estimator_class": _EstimatorWithInstanceMethods}, id=f"{tracker_id}-estimator"
                 )
                 for tracker_id in ("ocsort", "botsort", "mcbyte")
+            ],
+            *[
+                pytest.param(
+                    tracker_id, {"state_estimator_class": _EstimatorWithoutFrozenState}, id=f"{tracker_id}-no-freeze"
+                )
+                for tracker_id in ("sort", "bytetrack", "botsort", "mcbyte")
             ],
         ],
     )
