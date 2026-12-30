@@ -25,6 +25,8 @@ _DEFAULT_OUTPUT_FPS = 30.0
 # that a folder whose name ends in a colon is not read as a URL.
 _URL_AT_START = re.compile(r"(?!file:)([a-z0-9+.-]{2,}):([/\\]+)", re.IGNORECASE)
 _URL_INSIDE = re.compile(r"(?<![a-z0-9+.-])(?!file:)([a-z0-9+.-]{2,}):([/\\]{2,})", re.IGNORECASE)
+# A user name after a single slash, as in a message that quotes a URL that went through `Path`.
+_URL_USER = re.compile(r"(?<![a-z0-9+.-])(?!file:)[a-z0-9+.-]{2,}:[/\\]+[^\s/\\]*@", re.IGNORECASE)
 _URL_HOST = re.compile(r"(\[[\w:.%]+\]|[\w.-]+)(:\d+)?")
 
 
@@ -79,7 +81,7 @@ def _display_source(src: str | int | Path) -> str:
 
 def _safe_cause(error: Exception) -> Exception:
     """Return `error`, or a stand-in without its text when that text holds a URL."""
-    if _URL_INSIDE.search(str(error)) is None:
+    if _URL_INSIDE.search(str(error)) is None and _URL_USER.search(str(error)) is None:
         return error
     return RuntimeError(f"{type(error).__name__}: text left out because it holds a URL")
 

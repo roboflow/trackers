@@ -298,16 +298,19 @@ class TestFramesFromSourceMessages:
         assert str(error.value) == f"Failed while reading from capture source {shown}"
 
 
+@pytest.mark.parametrize(
+    "quoted", ["rtsp://viewer@camera.local/live", "rtsp:/viewer@camera.local/live"], ids=["url", "one-slash"]
+)
 @mock.patch("trackers.io.video.cv2.VideoCapture", autospec=True)
-def test_failed_read_cause_holds_no_url(capture: mock.Mock) -> None:
+def test_failed_read_cause_holds_no_url(capture: mock.Mock, quoted: str) -> None:
     """A decoder error that quotes a URL does not reach the chained cause."""
     capture.return_value.isOpened.return_value = True
-    capture.return_value.read.side_effect = cv2.error("cannot read rtsp://viewer@camera.local/live")
+    capture.return_value.read.side_effect = cv2.error(f"cannot read {quoted}")
 
     with pytest.raises(RuntimeError, match="Failed while reading") as error:
         list(frames_from_source("rtsp://camera.local/live"))
 
-    assert "://" not in str(error.value.__cause__)
+    assert "viewer" not in str(error.value.__cause__)
 
 
 class TestVideoOutputFPS:
