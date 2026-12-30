@@ -16,7 +16,7 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 
 - **New docs pages: Count Objects and Troubleshooting** — plus sections on the detector threshold, several classes, when an ID first appears, track IDs in MOT results and moving from `sv.ByteTrack`. List options in the guides are now quoted, so they work in zsh ([#735](https://github.com/roboflow/trackers/pull/735)).
 
-- _Fixed:_ **Trackers keep their tuned noise when frames arrive faster than `frame_rate`** — with timestamps, a 60 FPS video and the default `frame_rate=30`, the Kalman filter lost most of its position noise, trusted its own predictions too much and switched IDs often. Steps shorter than one frame now use the configured noise. The noise for longer steps does not change, and neither does tracking without timestamps ([#747](https://github.com/roboflow/trackers/pull/747)).
+- _Fixed:_ **Trackers keep their position noise when frames arrive faster than `frame_rate`** — with timestamps, a 60 FPS video and the default `frame_rate=30`, the Kalman filter lost most of its position noise, trusted its own predictions too much and switched IDs often. Steps shorter than one frame now use the configured position noise and scale the velocity noise to the step. The noise for longer steps does not change, and neither does tracking without timestamps ([#747](https://github.com/roboflow/trackers/pull/747)).
 
 - _Fixed:_ **`trackers track` writes only confirmed tracks to `--output.mot_results`** — unconfirmed boxes shared the ID `-1`, so TrackEval could reject a frame for duplicate IDs. Track ID `0` is kept ([#729](https://github.com/roboflow/trackers/pull/729)).
 

@@ -138,13 +138,15 @@ def test_build_Q_returns_baseline_for_near_nominal_frame_step(frame_step: float)
 
 @pytest.mark.parametrize("frame_rate", [None, 30.0])
 @pytest.mark.parametrize("frame_step", [0.01, 0.25, 0.5, 0.85])
-def test_build_Q_returns_baseline_for_short_frame_step(frame_step: float, frame_rate: float | None) -> None:
-    """Frames that arrive faster than ``frame_rate`` keep the configured noise."""
+def test_build_Q_scales_only_velocity_for_short_frame_step(frame_step: float, frame_rate: float | None) -> None:
+    """Short steps keep position noise and raise velocity noise, down to a quarter frame."""
     baseline = np.diag([16.0, 81.0, 16.0, 81.0, 0.25, 1.2656, 0.25, 1.2656])
 
     built = _noise_8d(baseline).build_Q(frame_step, frame_rate)
 
-    np.testing.assert_array_equal(built, baseline)
+    expected = np.diag(baseline).copy()
+    expected[4:] /= max(frame_step, 0.25) ** 2
+    np.testing.assert_allclose(built, np.diag(expected))
 
 
 FRAME_RATE_FOR_BOUNDARY_TEST = 60.0
