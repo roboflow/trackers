@@ -88,15 +88,24 @@ function createTrackCommandBuilder(root, framework, data) {
     return !name.startsWith("cmc_") || state.enable_cmc;
   }
 
-  // The limits of a number field, which a tracker can narrow.
+  // The limits of a number field, which a tracker can narrow. A field without
+  // "max" takes any larger number, as the CLI does. With "above", a typed number
+  // can be lower than "min", where the step buttons stop, but not "above" itself.
   function getNumberConfig(state, name) {
-    return { ...numericFields[name], ...limits[state.tracker]?.[name] };
+    return { max: Infinity, ...numericFields[name], ...limits[state.tracker]?.[name] };
   }
 
   function isValidNumber(state, name) {
-    const { min, max, decimals } = getNumberConfig(state, name);
+    const { min, max, above, decimals } = getNumberConfig(state, name);
     const number = Number(state[name]);
-    return number >= min && number <= max && (decimals > 0 || Number.isInteger(number));
+    const isInRange = (above === undefined ? number >= min : number > above) && number <= max;
+    // Above the safe integers, String() can change the number or add an exponent.
+    return isInRange && Number.isFinite(number) && (decimals > 0 || Number.isSafeInteger(number));
+  }
+
+  function describeRange({ min, max, above }) {
+    if (above !== undefined) return `above ${above} and up to ${max}`;
+    return max === Infinity ? `of ${min} or more` : `from ${min} to ${max}`;
   }
 
   // The CLI rejects "3.0" for a whole number, so a valid number is written in
@@ -107,6 +116,7 @@ function createTrackCommandBuilder(root, framework, data) {
 
   // Quote text the shell would split or expand. Double quotes also work in
   // Windows shells; single quotes are for text that double quotes would change.
+  // The page asks for bash or zsh, because Command Prompt keeps single quotes.
   // A leading "~/" stays outside so that it still means the home directory. Any
   // other "~", and in zsh a leading "=", would expand to something else.
   function shellQuote(text) {
@@ -189,8 +199,8 @@ function createTrackCommandBuilder(root, framework, data) {
     const errors = [];
     const checkNumber = (name) => {
       if (state[name] !== "" && !isValidNumber(state, name)) {
-        const { min, max, decimals } = getNumberConfig(state, name);
-        errors.push(`${name} must be a ${decimals > 0 ? "number" : "whole number"} from ${min} to ${max}`);
+        const config = getNumberConfig(state, name);
+        errors.push(`${name} must be a ${config.decimals > 0 ? "number" : "whole number"} ${describeRange(config)}`);
       }
     };
 
@@ -385,7 +395,7 @@ function createTrackCommandBuilder(root, framework, data) {
         )
       );
       modelOptionsContent.appendChild(
-        createTextInputRow("classes", "all, or e.g. person, car", "classes", state.classes, "cb-row--anchor-3")
+        createTextInputRow("classes", "optional, e.g. person, car", "classes", state.classes, "cb-row--anchor-3")
       );
       code.appendChild(modelOptionsContent);
 
