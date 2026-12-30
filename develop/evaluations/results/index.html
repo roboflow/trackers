@@ -99,10 +99,10 @@
       "@type": "SoftwareApplication",
       "@id": "https://trackers.roboflow.com/#software",
       "name": "Roboflow Trackers",
-      "description": "A unified library for multi-object tracking with clean-room implementations of SORT, ByteTrack, OC-SORT, and BoT-SORT, designed to plug into any detection model via the supervision library.",
+      "description": "A unified library for multi-object tracking with clean-room implementations of SORT, ByteTrack, OC-SORT, BoT-SORT, C-BIoU, and McByte, designed to plug into any detection model via the supervision library.",
       "applicationCategory": "DeveloperApplication",
       "applicationSubCategory": "Object Tracking",
-      "featureList": ["SORT tracking", "ByteTrack tracking", "OC-SORT tracking", "HOTA evaluation", "IDF1 evaluation", "MOTA evaluation", "MOT17 dataset support", "SportsMOT dataset support"],
+      "featureList": ["SORT tracking", "ByteTrack tracking", "OC-SORT tracking", "BoT-SORT tracking", "C-BIoU tracking", "McByte tracking", "HOTA evaluation", "IDF1 evaluation", "MOTA evaluation", "MOT17 dataset support", "SportsMOT dataset support"],
       "operatingSystem": "Linux, macOS, Windows",
       "url": "https://trackers.roboflow.com",
       "downloadUrl": "https://pypi.org/project/trackers/",
@@ -160,7 +160,7 @@
       ".md-content p:first-of-type"
     ]
   },
-  "dateModified": "2026-10-30",
+  "dateModified": "2026-12-30",
   "datePublished": "2026-02-04"
 }
 </script>
@@ -2373,15 +2373,15 @@
 
 
 <h1 id="tracker-comparison">Tracker Comparison</h1>
-<p>This page shows head-to-head performance of SORT, ByteTrack, OC-SORT, C-BIoU, BoT-SORT, and McByte on standard MOT benchmarks. Results are shown with default parameters and with parameter-tuned configurations found via grid search. McByte is reported at default parameters only (mask-conditioned association enabled); it is designed to require no per-dataset tuning, so there is no Tuned row. BoT-SORT + ReID is shown at library defaults in the Default tabs, with the default encoder <code>fastreid_mot17_sbs50</code> throughout; its Tuned rows show the best test result among the configurations in the <a href="../../guides/reid/#results">ReID guide</a>, each with an encoder trained on that dataset: <code>osnet_x1_0</code> fine-tuned on the SportsMOT, SoccerNet and DanceTrack train splits, and on MOT17 <code>fastreid_mot17_sbs50</code>, which the BoT-SORT authors trained on MOT17.</p>
+<p>This page shows head-to-head performance of SORT, ByteTrack, OC-SORT, C-BIoU, BoT-SORT, and McByte on standard MOT benchmarks. Results are shown with default parameters and with tuned parameter configurations (see <a href="../methodology/#tuning">Methodology</a> for how they were selected). McByte is reported at default parameters only (mask-conditioned association enabled); it is designed to require no per-dataset tuning, so there is no Tuned row. BoT-SORT + ReID is shown at library defaults in the Default tabs, with the default encoder <code>fastreid_mot17_sbs50</code> throughout; its Tuned rows show the best test result among the configurations in the <a href="../../guides/reid/#results">ReID guide</a>, each with an encoder trained on that dataset: <code>osnet_x1_0</code> fine-tuned on the SportsMOT, SoccerNet and DanceTrack train splits, and on MOT17 <code>fastreid_mot17_sbs50</code>, which the BoT-SORT authors trained on MOT17.</p>
 <div class="admonition info">
 <p class="admonition-title">Benchmark version</p>
-<p>Results use <strong>trackers v2.6.0</strong> (released 2026-08-03), except the BoT-SORT + ReID rows, which were produced in v2.7.0, the release that adds appearance association. Detections are from YOLOX (MOT17, SportsMOT, DanceTrack) or ground-truth oracle boxes (SoccerNet). Parameters were tuned via grid search on held-out splits, and the ReID thresholds with <a href="../../guides/tune/#tune-reid-thresholds"><code>trackers tune</code></a>. See <a href="../methodology/">Methodology</a> for details.</p>
+<p>Results use <strong>trackers v2.6.0</strong> (released 2026-08-03), except the BoT-SORT + ReID rows, which were produced in v2.7.0, the release that adds appearance association. Detections are from YOLOX (MOT17, SportsMOT, DanceTrack) or ground-truth oracle boxes (SoccerNet). Parameters were tuned on held-out splits (grid search, or Optuna for C-BIoU), and the ReID thresholds with <a href="../../guides/tune/#tune-reid-thresholds"><code>trackers tune</code></a>. See <a href="../methodology/">Methodology</a> for details.</p>
 <p>v2.6.0 changed all trackers' lost-track lifecycle from exclusive (<code>time_since_update &lt; maximum_frames_without_update</code>) to inclusive (<code>&lt;=</code>) boundary semantics, so confirmed tracks now survive one additional missed frame. Expect small IDSW/HOTA shifts versus earlier versions even for trackers whose parameters didn't change — see the <a href="../../changelog/">Changelog</a> for details.</p>
 </div>
 <div class="admonition note">
 <p class="admonition-title">Benchmark methodology</p>
-<p>Results measured using YOLOX detections (MOT17, SportsMOT, DanceTrack) or oracle ground-truth boxes (SoccerNet) with default and grid-searched parameters. Performance varies across detectors — see <a href="../../guides/detection-quality/">Detection Quality Matters</a> for the impact of detector quality on tracking metrics.</p>
+<p>Results measured using YOLOX detections (MOT17, SportsMOT, DanceTrack) or oracle ground-truth boxes (SoccerNet) with default and tuned parameters. Performance varies across detectors — see <a href="../../guides/detection-quality/">Detection Quality Matters</a> for the impact of detector quality on tracking metrics.</p>
 </div>
 <h2 id="mot17"><a href="https://arxiv.org/abs/1603.00831">MOT17</a></h2>
 <p>Pedestrian tracking with crowded scenes and frequent occlusions. Strongly tests re-identification and identity stability.</p>
@@ -2463,7 +2463,7 @@
      Change any cell above -> update every listed location + re-check FAQ leader claim still true. -->
 </div>
 <div class="tabbed-block">
-<p>Results after grid search over tracker parameters.</p>
+<p>Results after tuning tracker parameters. See <a href="../methodology/#tuning">Methodology</a> for how each row was selected.</p>
 <table>
 <thead>
 <tr>
@@ -2653,7 +2653,7 @@
      Change any cell above -> update every listed location + re-check FAQ leader claim still true. -->
 </div>
 <div class="tabbed-block">
-<p>Results after grid search over tracker parameters.</p>
+<p>Results after tuning tracker parameters. See <a href="../methodology/#tuning">Methodology</a> for how each row was selected.</p>
 <table>
 <thead>
 <tr>
@@ -2840,7 +2840,7 @@
      Change any cell above -> update every listed location + re-check FAQ leader claim still true. -->
 </div>
 <div class="tabbed-block">
-<p>Results after grid search over tracker parameters.</p>
+<p>Results after tuning tracker parameters. See <a href="../methodology/#tuning">Methodology</a> for how each row was selected.</p>
 <table>
 <thead>
 <tr>
@@ -3147,8 +3147,8 @@
 
 <h2 id="when-to-use-each-tracker">When to Use Each Tracker</h2>
 <p><strong>SORT</strong> is the right choice when speed is the primary constraint and scenes are not heavily occluded. Its Kalman filter plus Hungarian matching runs at hundreds of frames per second and produces clean, easy-to-debug results. Use SORT as a baseline before adding more complex trackers, or when deploying on edge devices with tight compute budgets.</p>
-<p><strong>ByteTrack</strong> is the default recommendation for most applications. It outperforms SORT on all four benchmarks by recovering low-confidence detections that SORT discards. The two-stage association adds almost no extra compute and consistently reduces missed tracks and identity switches. Use ByteTrack when your detector produces noisy or variable-confidence outputs — sports video, aerial footage, and crowded retail scenes all benefit.</p>
-<p><strong>OC-SORT</strong> is best when camera motion is significant or objects follow non-linear paths. Its observation-centric re-update mechanism and direction consistency cost reduce drift from the linear motion assumption. Use OC-SORT when SORT or ByteTrack loses tracks on fast turns, camera pans, or erratic motion — the benchmark edge on MOT17 reflects exactly these conditions.</p>
+<p><strong>ByteTrack</strong> is the default recommendation for most applications. It adds a second association stage for low-confidence detections at almost no extra compute. With default parameters it has a higher HOTA than SORT on all four benchmarks. With tuned parameters the gap is small on MOT17 and SportsMOT, and SORT is slightly ahead on SoccerNet. Use ByteTrack when your detector produces noisy or variable-confidence outputs — sports video, aerial footage, and crowded retail scenes all benefit.</p>
+<p><strong>OC-SORT</strong> targets non-linear motion and occlusion. Its observation-centric re-update mechanism and direction consistency cost reduce drift from the linear motion assumption. Use OC-SORT when SORT or ByteTrack loses tracks on fast turns or erratic motion. Camera motion compensation is off by default: when the camera moves, turn it on with <code>enable_cmc=True</code> and pass each frame to <code>update()</code>. The benchmarks on this page do not measure these conditions separately.</p>
 <p><strong>BoT-SORT</strong> is the choice when camera ego-motion is strong and you need the most stable identities. It extends ByteTrack with camera motion compensation (CMC) and confidence-aware association, which reduces ID switches on panning or handheld footage. Use BoT-SORT for sports broadcasts, drone video, or any scene where the camera moves frequently. The CMC overhead is small relative to the detector, so the trade-off favors identity stability over raw speed.</p>
 <p><strong>C-BIoU</strong> targets fast or irregular motion when you want buffered, cascaded geometric matching without camera motion compensation. In these benchmarks it leads on SoccerNet among the motion-only trackers when tuned, and reaches the highest tuned IDF1 and MOTA on DanceTrack among the motion-only trackers. Use C-BIoU when BoT-SORT-style association is a good fit but CMC is unavailable or harmful, or when plain IoU matching is too strict. See <a href="../../trackers/cbiou/">C-BIoU</a> for buffer scales <strong>b1</strong> and <strong>b2</strong>.</p>
 <p><strong>BoT-SORT + ReID</strong> adds an appearance encoder to BoT-SORT's association; enable it with <code>reid_model=</code>. Appearance helps where overlap alone cannot tell candidates apart. It can only relink a track that is still kept as lost, for <code>lost_track_buffer</code> frames (30 by default, about one second), and at the default <code>reid_config.proximity_threshold</code> it only scores pairs that already overlap. Recovering a target that leaves the frame takes a fully open gate and a buffer long enough to cover the absence, see <a href="../../guides/reid/#choosing-a-proximity-threshold">Choosing a proximity threshold</a>. The gain depends on how well the encoder separates your targets: largest with an encoder trained on footage like yours, smallest when targets look alike. Tune the ReID thresholds on your data with <a href="../../guides/tune/#tune-reid-thresholds"><code>trackers tune</code></a>.</p>
@@ -3179,7 +3179,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="October 30, 2026 19:59:58 UTC">2026-10-30</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 30, 2026 12:46:34 UTC">2026-12-30</span>
   </span>
 
     

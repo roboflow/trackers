@@ -99,10 +99,10 @@
       "@type": "SoftwareApplication",
       "@id": "https://trackers.roboflow.com/#software",
       "name": "Roboflow Trackers",
-      "description": "A unified library for multi-object tracking with clean-room implementations of SORT, ByteTrack, OC-SORT, and BoT-SORT, designed to plug into any detection model via the supervision library.",
+      "description": "A unified library for multi-object tracking with clean-room implementations of SORT, ByteTrack, OC-SORT, BoT-SORT, C-BIoU, and McByte, designed to plug into any detection model via the supervision library.",
       "applicationCategory": "DeveloperApplication",
       "applicationSubCategory": "Object Tracking",
-      "featureList": ["SORT tracking", "ByteTrack tracking", "OC-SORT tracking", "HOTA evaluation", "IDF1 evaluation", "MOTA evaluation", "MOT17 dataset support", "SportsMOT dataset support"],
+      "featureList": ["SORT tracking", "ByteTrack tracking", "OC-SORT tracking", "BoT-SORT tracking", "C-BIoU tracking", "McByte tracking", "HOTA evaluation", "IDF1 evaluation", "MOTA evaluation", "MOT17 dataset support", "SportsMOT dataset support"],
       "operatingSystem": "Linux, macOS, Windows",
       "url": "https://trackers.roboflow.com",
       "downloadUrl": "https://pypi.org/project/trackers/",
@@ -3372,11 +3372,10 @@ camera motion compensation (CMC), the frame is ignored.</p>
 
         <p>ByteTrack operates online by processing all detector outputs, categorizing them by confidence thresholds to
 enable a two-stage association process. High-score boxes are initially linked to tracklets via Kalman filter
-predictions and IoU-based Hungarian matching, optionally enhanced with appearance features. Low-score boxes follow
-in a secondary matching phase using pure motion similarity to revive occluded tracks. Tracks without matches are
-kept briefly for potential re-association, preventing premature termination. This inclusive approach addresses
-common pitfalls in detection filtering, establishing ByteTrack as a flexible enhancer for existing tracking
-frameworks.</p>
+predictions and IoU-based Hungarian matching. Low-score boxes follow in a secondary matching phase using pure motion
+similarity to revive occluded tracks. Tracks without matches are kept briefly for potential re-association,
+preventing premature termination. This inclusive approach addresses common pitfalls in detection filtering,
+establishing ByteTrack as a flexible enhancer for existing tracking frameworks.</p>
 <p>ByteTrack excels in dense environments, where its low-score recovery mechanism
 minimizes missed detections and enhances overall trajectory completeness. It
 consistently improves performance across diverse datasets, demonstrating robustness

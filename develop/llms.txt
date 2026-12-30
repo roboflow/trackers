@@ -16,6 +16,9 @@
 - [SORT](https://trackers.roboflow.com/latest/trackers/sort/): Kalman + Hungarian algorithm tracker
 - [ByteTrack](https://trackers.roboflow.com/latest/trackers/bytetrack/): Low-confidence detection association tracker
 - [OC-SORT](https://trackers.roboflow.com/latest/trackers/ocsort/): Observation-centric re-update tracker
+- [BoT-SORT](https://trackers.roboflow.com/latest/trackers/botsort/): ByteTrack-style association with camera motion compensation
+- [C-BIoU](https://trackers.roboflow.com/latest/trackers/cbiou/): Cascaded buffered IoU tracker
+- [McByte](https://trackers.roboflow.com/latest/trackers/mcbyte/): Mask-conditioned tracker built on the BoT-SORT pipeline
 
 ## API Reference
 
