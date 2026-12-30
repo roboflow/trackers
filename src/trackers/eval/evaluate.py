@@ -14,7 +14,7 @@ from codecs import BOM_UTF8
 from collections.abc import Iterable
 from contextlib import suppress
 from io import StringIO
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Literal
 
 from trackers.eval.clear import aggregate_clear_metrics, compute_clear_metrics
@@ -313,6 +313,7 @@ def evaluate_mot_sequences(
     Raises:
         FileNotFoundError: If `gt_dir` or `tracker_dir` does not exist.
         ValueError: If no sequences are found, if `gt_dir` mixes both layouts and no `seqmap` is given,
+            if a `seqmap` entry is absolute, has a drive or contains `..`,
             if an unsupported metric family is requested, if `class_config`
             is neither a supported preset name nor a `MOTClassConfig`, if a ground-truth row not marked ignored
             has a class below 1 that `class_config` does not name, or if a file is invalid, for example because a
@@ -590,6 +591,35 @@ def _read_seqmap_text(seqmap_path: Path) -> str:
         return data.decode("utf-8")
 
 
+def _reject_escaping_sequence_names(names: list[str], seqmap_path: str | Path) -> None:
+    """Reject sequence map names that can lead out of the data folders.
+
+    The names become parts of the paths that are read and, by the tuner, also written.
+
+    Windows rules apply on every platform, so a map is accepted or rejected the same way everywhere.
+
+    Args:
+        names: Sequence names read from the map.
+        seqmap_path: Sequence map file, named in the error.
+
+    Raises:
+        ValueError: If a name is absolute, has a drive or a part of only dots and spaces, or names no file, as `.` does.
+    """
+    for name in names:
+        # Windows rules split at both slashes. A drive is checked in every part, because joining one resets the path.
+        # Windows also ignores spaces and dots at the end of a part, so `.. ` can lead to the parent folder like `..`.
+        path = PureWindowsPath(name)
+        if (
+            not path.parts
+            or path.root
+            or any(not part.rstrip(" .") or PureWindowsPath(part).drive for part in path.parts)
+        ):
+            raise ValueError(
+                f"Sequence map {seqmap_path} lists {name!r}, which can lead out of the data folders. Use sequence "
+                "names relative to them, without a leading slash, drive letters or '..'."
+            )
+
+
 def _parse_seqmap(seqmap_path: str | Path) -> list[str]:
     """Parse a sequence map file to get list of sequence names."""
     seqmap_path = Path(seqmap_path)
@@ -605,6 +635,7 @@ def _parse_seqmap(seqmap_path: str | Path) -> list[str]:
                 continue
             sequences.append(line)
 
+    _reject_escaping_sequence_names(sequences, seqmap_path)
     return sequences
 
 

@@ -619,6 +619,36 @@ class TestEvaluateMOTSequencesDiscovery:
 
         assert list(result.sequences) == [name]
 
+    @pytest.mark.parametrize("template", ["{seq}/gt/gt.txt", "{seq}.txt"], ids=["mot-layout", "flat-layout"])
+    @pytest.mark.parametrize(
+        "entry",
+        [
+            pytest.param("{root}/other/sequence1", id="absolute"),
+            pytest.param("../other/sequence1", id="parent"),
+            pytest.param("train/../../other/sequence1", id="parent-inside"),
+            pytest.param("..\\other\\sequence1", id="windows-parent"),
+            pytest.param(".. /other/sequence1", id="windows-parent-trailing-space"),
+            pytest.param("C:\\other\\sequence1", id="windows-absolute"),
+        ],
+    )
+    def test_seqmap_name_outside_the_folders_is_rejected(self, tmp_path: Path, template: str, entry: str) -> None:
+        """A seqmap entry that can lead out of `gt_dir` and `tracker_dir` is an error, also when the files exist."""
+        gt_dir, tracker_dir = tmp_path / "gt", tmp_path / "trackers"
+        for folder in (gt_dir / "train", tracker_dir / "train"):
+            folder.mkdir(parents=True)
+        for file in (
+            gt_dir / template.format(seq="sequence1"),
+            tmp_path / "other" / template.format(seq="sequence1"),
+            tmp_path / "other" / "sequence1.txt",
+        ):
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text("1,1,10,10,20,20,1,1\n")
+        seqmap = tmp_path / "seqmap.txt"
+        seqmap.write_text(entry.format(root=tmp_path.as_posix()) + "\n")
+
+        with pytest.raises(ValueError, match=r"seqmap\.txt lists .* lead out of the data folders"):
+            evaluate_mot_sequences(gt_dir, tracker_dir, seqmap=seqmap)
+
     def test_sequence_present_in_both_layouts_uses_the_flat_file(self, tmp_path: Path) -> None:
         """A nested copy of a flat sequence hides nothing, so the flat file is scored as before."""
         gt_dir, tracker_dir = self._write_mixed_layouts(tmp_path)
