@@ -345,15 +345,15 @@ Save tracking results as annotated video files or display them in real time.
 
 ### MOT results and track IDs
 
-`--output.mot_results` writes one line per output row: `frame,id,x,y,width,height,confidence,-1,-1,-1`. The three trailing `-1` values are standard MOT placeholders.
+`--output.mot_results` writes one line per confirmed track and frame: `frame,id,x,y,width,height,confidence,-1,-1,-1`. The three trailing `-1` values are standard MOT placeholders.
 
-- A line with `id` equal to `-1` is a detection without a confirmed track. `trackers eval` ignores these lines. Other tools may read `-1` as one object, so remove the lines first.
+- A detection without a confirmed track has the ID `-1` in Python and is not written to the file. A track is therefore missing from the frames before it got its ID; see [When an ID first appears](#when-an-id-first-appears).
 - Track IDs start at `0`. MOT ground truth usually starts at `1`. Matching in `trackers eval` does not depend on the numbers, but some tools require positive IDs.
 
-This command removes the `-1` lines and shifts the other IDs to start at `1`:
+This command shifts the IDs to start at `1`:
 
 ```bash
-awk 'BEGIN { FS = OFS = "," } $2 >= 0 { $2 += 1; print }' results.txt > results_1based.txt
+awk 'BEGIN { FS = OFS = "," } { $2 += 1; print }' results.txt > results_1based.txt
 ```
 
 ---
@@ -520,7 +520,7 @@ Most `--tracker.*` flags default to `null` on the CLI — leaving a flag unset m
     </tr>
     <tr>
       <td><code>--output.video</code></td>
-      <td>Path for output video. If a directory is given, saves as <code>output.mp4</code> inside it. A path equal to an input or to <code>--output.mot_results</code> is an error. A run without <code>--output.video</code>, <code>--output.mot_results</code> or <code>--display</code> prints a warning, because its results are neither saved nor shown.</td>
+      <td>Path for output video. If a directory is given, saves as <code>output.mp4</code> inside it. A path equal to an input, to an image in the <code>--source</code> folder or to <code>--output.mot_results</code> is an error. A run without <code>--output.video</code>, <code>--output.mot_results</code> or <code>--display</code> prints a warning, because its results are neither saved nor shown.</td>
       <td>none</td>
     </tr>
     <tr>
@@ -530,7 +530,7 @@ Most `--tracker.*` flags default to `null` on the CLI — leaving a flag unset m
     </tr>
     <tr>
       <td><code>--output.mot_results</code></td>
-      <td>Path to write MOT-format predictions. A path equal to an input or to <code>--output.video</code> is an error.</td>
+      <td>Path to write MOT-format predictions. Only confirmed tracks (IDs starting at 0) are written. Boxes without an assigned ID are omitted. A path equal to an input, to an image in the <code>--source</code> folder or to <code>--output.video</code> is an error.</td>
       <td>none</td>
     </tr>
     <tr>

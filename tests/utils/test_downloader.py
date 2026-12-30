@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import stat
+import sys
 import zipfile
 from collections.abc import Callable
 from pathlib import Path
@@ -114,6 +115,87 @@ def test_safe_zip_member_parts_rejects_raw_backslash() -> None:
     """Raw ZIP member validation rejects backslash separators."""
     with pytest.raises(ValueError, match="escapes output directory"):
         _safe_zip_member_parts("nested\\escape.txt")
+
+
+def _link_directory(link: Path, target: Path) -> None:
+    """Link a directory with a junction on Windows, which needs no extra rights, and with a symlink elsewhere."""
+    if sys.platform == "win32":
+        import _winapi
+
+        _winapi.CreateJunction(str(target), str(link))
+    else:
+        link.symlink_to(target, target_is_directory=True)
+
+
+class TestWindowsExtraction:
+    """The path-based route used on Windows keeps every write inside the output directory."""
+
+    @pytest.mark.parametrize(
+        "member_name",
+        [
+            pytest.param("a/C:/x.txt", id="drive-root"),
+            pytest.param("a/C:x.txt", id="drive-relative"),
+            pytest.param("a/file.txt:stream", id="alternate-data-stream"),
+        ],
+    )
+    def test_colon_is_rejected_before_extraction(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, member_name: str
+    ) -> None:
+        """A later part with a drive or a stream name stops the extraction before the first file is written.
+
+        Joining the part `C:` to a Windows path discards everything before it, so the output directory would be lost.
+        """
+        zip_path = tmp_path / "archive.zip"
+        output_dir = tmp_path / "output"
+        output_dir.mkdir()
+        _write_zip(zip_path, [("safe.txt", "safe"), (member_name, "evil")])
+
+        with monkeypatch.context() as patched:
+            patched.setattr(downloader.os, "name", "nt")
+            with pytest.raises(ValueError, match="not valid on Windows"):
+                _extract_zip(zip_path, output_dir)
+
+        assert list(output_dir.iterdir()) == []
+
+    @pytest.mark.skipif(os.name == "nt", reason="Windows does not allow a colon in a file name")
+    def test_colon_in_later_part_is_extracted_on_unix(self, tmp_path: Path) -> None:
+        """A name with a colon after the first folder is an ordinary file name outside Windows."""
+        zip_path = tmp_path / "archive.zip"
+        output_dir = tmp_path / "output"
+        _write_zip(zip_path, [("a/12:30.txt", "payload"), ("a/C:/x.txt", "payload")])
+
+        _extract_zip(zip_path, output_dir)
+
+        assert (output_dir / "a" / "12:30.txt").read_text() == "payload"
+        assert (output_dir / "a" / "C:" / "x.txt").read_text() == "payload"
+
+    @pytest.mark.parametrize("member_name", ["link/file.txt", "link/new/file.txt", "link/new/"])
+    def test_linked_directory_cannot_redirect_writes(self, tmp_path: Path, member_name: str) -> None:
+        """A junction or symlink below the output directory that leads outside stops the member, folders included."""
+        zip_path = tmp_path / "archive.zip"
+        output_dir = tmp_path / "output"
+        outside_dir = tmp_path / "outside"
+        output_dir.mkdir()
+        outside_dir.mkdir()
+        _link_directory(output_dir / "link", outside_dir)
+        _write_zip(zip_path, [(member_name, "")])
+
+        with pytest.raises(ValueError, match="escapes output directory"):
+            _extract_zip_by_path(zip_path, output_dir)
+
+        assert list(outside_dir.iterdir()) == []
+
+    def test_linked_output_directory_is_usable(self, tmp_path: Path) -> None:
+        """An output directory that is itself a link receives the files in the folder it points to."""
+        zip_path = tmp_path / "archive.zip"
+        target_dir = tmp_path / "target"
+        target_dir.mkdir()
+        _link_directory(tmp_path / "output", target_dir)
+        _write_zip(zip_path, [("nested/file.txt", "payload")])
+
+        _extract_zip_by_path(zip_path, tmp_path / "output")
+
+        assert (target_dir / "nested" / "file.txt").read_text() == "payload"
 
 
 @pytest.mark.skipif(os.name == "nt", reason="fd-anchored swap probe is Unix-only")

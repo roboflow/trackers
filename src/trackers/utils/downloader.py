@@ -95,11 +95,20 @@ def _download_file(
     return True
 
 
-def _safe_zip_member_parts(member_name: str) -> tuple[str, ...]:
+def _safe_zip_member_parts(member_name: str, *, windows: bool = False) -> tuple[str, ...]:
     """Return sanitized ZIP path parts for a member.
 
     ZIP member names are treated as forward-slash paths. Backslashes and Windows drive-rooted forms are rejected so the
     extraction contract is consistent across platforms.
+
+    Args:
+        member_name: Member name stored in the archive.
+        windows: Whether the parts will be joined to a Windows path. A later part such as `C:` would then replace the
+            output directory, and `name:stream` would write to a hidden stream, so any colon is rejected. Elsewhere a
+            colon is an ordinary character in a file name.
+
+    Raises:
+        ValueError: If the name is empty, can lead out of the output directory, or is not valid on Windows.
     """
     if not member_name:
         raise ValueError("ZIP archive contains an empty member name")
@@ -115,6 +124,8 @@ def _safe_zip_member_parts(member_name: str) -> tuple[str, ...]:
     parts = posix_path.parts
     if any(part in {"", ".", ".."} for part in parts):
         raise ValueError(f"ZIP member path escapes output directory: {member_name}")
+    if windows and ":" in member_name:
+        raise ValueError(f"ZIP member path is not valid on Windows: {member_name}")
 
     return parts
 
@@ -215,16 +226,22 @@ def _extract_zip_member_by_path(
 
     Windows does not expose the dir-fd primitives used by the Unix path, so the fallback keeps the same member
     validation and writes to resolved absolute paths.
+
+    Raises:
+        ValueError: If the member name is not safe, or an existing junction or symlink leads out of `output_dir`.
     """
-    member_parts = _safe_zip_member_parts(zip_info.filename)
-    member_path = output_dir.joinpath(*member_parts)
+    member_parts = _safe_zip_member_parts(zip_info.filename, windows=True)
+    directory_parts = member_parts if zip_info.is_dir() else member_parts[:-1]
 
-    if zip_info.is_dir():
-        member_path.mkdir(parents=True, exist_ok=True)
-        return
+    # Resolve before creating anything, because `mkdir` would follow an existing junction too.
+    output_dir = output_dir.resolve()
+    directory = output_dir.joinpath(*directory_parts).resolve()
+    if not directory.is_relative_to(output_dir):
+        raise ValueError(f"ZIP member path escapes output directory: {zip_info.filename}")
 
-    member_path.parent.mkdir(parents=True, exist_ok=True)
-    _write_zip_member(zip_file, zip_info, member_path)
+    directory.mkdir(parents=True, exist_ok=True)
+    if not zip_info.is_dir():
+        _write_zip_member(zip_file, zip_info, directory / member_parts[-1])
 
 
 def _extract_zip(zip_path: Path, output_dir: Path) -> None:
@@ -233,23 +250,28 @@ def _extract_zip(zip_path: Path, output_dir: Path) -> None:
     On Unix, extraction is anchored to the directory opened before members are
     written, so a path swap after validation cannot redirect writes outside
     `output_dir`. On Windows, the fallback keeps the member validation but uses
-    resolved absolute paths because dir-fd containment is unavailable.
+    resolved absolute paths because dir-fd containment is unavailable. It checks
+    each path just before writing, so a swap at that moment is not detected.
 
-    Each file is replaced only after its new content is complete, so an
-    interrupted extraction leaves existing files as they were.
+    The guarantee is per file, not for the whole archive. Each file is replaced
+    only after its new content is complete, so after an interruption the files
+    already reached are new and the others are as they were. Extracting again
+    completes the directory.
 
     Raises:
-        ValueError: If any member would extract outside `output_dir`.
+        ValueError: If any member would extract outside `output_dir`, or has a
+            name that is not valid on Windows when running there.
     """
+    on_windows = os.name == "nt"
     output_dir = output_dir.resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
 
     with zipfile.ZipFile(zip_path, "r") as zip_file:
         member_infos = zip_file.infolist()
         for zip_info in member_infos:
-            _safe_zip_member_parts(zip_info.filename)
+            _safe_zip_member_parts(zip_info.filename, windows=on_windows)
 
-        if os.name == "nt":
+        if on_windows:
             for zip_info in member_infos:
                 _extract_zip_member_by_path(zip_file, zip_info, output_dir)
             return

@@ -1459,6 +1459,76 @@ class _ForwardingEstimator:
         return getattr(self._wrapped, name)
 
 
+class _EstimatorFromNew:
+    """Class that is only a factory: calling it returns an estimator of another class."""
+
+    def __new__(cls, bbox: np.ndarray) -> XYXYStateEstimator:  # type: ignore[misc]
+        return XYXYStateEstimator(bbox)
+
+
+class _EstimatorFromMetaclass(type):
+    """Metaclass whose classes build a ready-made estimator when they are called."""
+
+    def __call__(cls, bbox: np.ndarray) -> XYXYStateEstimator:
+        return XYXYStateEstimator(bbox)
+
+
+class _EstimatorWithInstanceMethods:
+    """State estimator that gets its methods in ``__init__``, so the class itself does not show them."""
+
+    def __init__(self, bbox: np.ndarray) -> None:
+        wrapped = XYXYStateEstimator(bbox)
+        for name in dir(wrapped):
+            if not name.startswith("_"):
+                setattr(self, name, getattr(wrapped, name))
+
+
+class _EstimatorWithoutFrozenState:
+    """State estimator with all that trackers use, except what OC-SORT needs to restore a lost track."""
+
+    def __init__(self, bbox: np.ndarray) -> None:
+        self._wrapped = XYXYStateEstimator(bbox)
+        self.kf = self._wrapped.kf
+        self.predict = self._wrapped.predict
+        self.state_to_bbox = self._wrapped.state_to_bbox
+        self.set_kf_covariances = self._wrapped.set_kf_covariances
+
+    def update(self, bbox: np.ndarray | None) -> None:
+        self._wrapped.update(bbox)
+
+
+class _StaticIoU:
+    """Metric that is used as a class, without an instance."""
+
+    @staticmethod
+    def compute(boxes_1: np.ndarray, boxes_2: np.ndarray) -> np.ndarray:
+        return IoU().compute(boxes_1, boxes_2)
+
+
+class _StaticIoUSubclass(IoU, _StaticIoU):
+    """Metric with the ``BaseIoU`` parent whose ``compute`` needs no instance either."""
+
+    compute = staticmethod(_StaticIoU.compute)  # type: ignore[assignment]
+
+
+class _PropertySORT(SORTTracker):
+    """Tracker that keeps two settings outside of the instance ``__dict__``."""
+
+    tracker_id = None  # type: ignore[assignment]
+    __slots__ = ("state_estimator_class",)
+    # Shares the prefix of the threshold settings but is no setting.
+    minimum_iou_threshold_note: str
+
+    @property
+    def minimum_iou_threshold(self) -> float:
+        return self._threshold
+
+    @minimum_iou_threshold.setter
+    def minimum_iou_threshold(self, value: float) -> None:
+        self._threshold = value
+        self.minimum_iou_threshold_note = "tuned by hand"
+
+
 class TestConstructorSettings:
     """All six trackers share one check of their constructor settings."""
 
@@ -1513,6 +1583,9 @@ class TestConstructorSettings:
             pytest.param(XYXYStateEstimator(np.array([0.0, 0.0, 10.0, 10.0])), id="instance"),
             pytest.param(BaseStateEstimator, id="abstract-class"),
             pytest.param(GIoU, id="unrelated-class"),
+            pytest.param(lambda bbox: None, id="factory-of-none"),
+            pytest.param(lambda bbox: object(), id="factory-of-another-object"),
+            pytest.param(lambda: XYXYStateEstimator(np.zeros(4)), id="factory-without-box"),
         ],
     )
     def test_unusable_state_estimator_raises(self, tracker_id: str, value: object) -> None:
@@ -1534,6 +1607,24 @@ class TestConstructorSettings:
         with pytest.raises(TypeError, match=message):
             _instantiate(tracker_id, iou=value)
 
+    def test_estimator_without_frozen_state_is_rejected_by_ocsort(self) -> None:
+        """The error names the members that only OC-SORT needs."""
+        with pytest.raises(TypeError, match="without bbox_to_measurement, get_state, set_state"):
+            _instantiate("ocsort", state_estimator_class=_EstimatorWithoutFrozenState)
+
+    @pytest.mark.parametrize("tracker_id", ["botsort", "mcbyte"])
+    @pytest.mark.parametrize(
+        ("value", "message"),
+        [
+            pytest.param(_StaticIoU(), "without normalize_for_fusion", id="compute-only"),
+            pytest.param(_StaticIoUSubclass, r"iou=_StaticIoUSubclass\(\)", id="class-with-static-compute"),
+        ],
+    )
+    def test_iou_that_cannot_be_fused_with_scores_raises(self, tracker_id: str, value: object, message: str) -> None:
+        """Trackers that fuse the IoU with confidences also need ``normalize_for_fusion``."""
+        with pytest.raises(TypeError, match=message):
+            _instantiate(tracker_id, iou=value)
+
     @pytest.mark.parametrize("tracker_id", [*IOU_TRACKER_IDS, "mcbyte"])
     @pytest.mark.parametrize(
         "settings",
@@ -1542,6 +1633,10 @@ class TestConstructorSettings:
             pytest.param({"iou": _TrackingIoU()}, id="iou-subclass"),
             pytest.param({"state_estimator_class": partial(XYXYStateEstimator)}, id="estimator-factory"),
             pytest.param({"state_estimator_class": _ForwardingEstimator}, id="forwarding-estimator"),
+            pytest.param({"state_estimator_class": _EstimatorFromNew}, id="estimator-from-new"),
+            pytest.param(
+                {"state_estimator_class": _EstimatorFromMetaclass("Factory", (), {})}, id="estimator-from-metaclass"
+            ),
         ],
     )
     def test_custom_components_keep_tracking(self, tracker_id: str, settings: dict[str, object]) -> None:
@@ -1553,6 +1648,45 @@ class TestConstructorSettings:
         ids = [tracker.update(_detection(_TRACKED_BOX)).tracker_id for _ in range(3)]
 
         np.testing.assert_array_equal(ids[1:], [[0], [0]])
+
+    @pytest.mark.parametrize(
+        ("tracker_id", "settings"),
+        [
+            # Only these trackers use nothing but ``compute``.
+            *[
+                pytest.param(tracker_id, {"iou": iou}, id=f"{tracker_id}-{iou.__name__}")
+                for tracker_id in ("sort", "bytetrack", "ocsort")
+                for iou in (_StaticIoU, _StaticIoUSubclass)
+            ],
+            # SORT and ByteTrack read ``update`` from the class.
+            *[
+                pytest.param(
+                    tracker_id, {"state_estimator_class": _EstimatorWithInstanceMethods}, id=f"{tracker_id}-estimator"
+                )
+                for tracker_id in ("ocsort", "botsort", "mcbyte")
+            ],
+            *[
+                pytest.param(
+                    tracker_id, {"state_estimator_class": _EstimatorWithoutFrozenState}, id=f"{tracker_id}-no-freeze"
+                )
+                for tracker_id in ("sort", "bytetrack", "botsort", "mcbyte")
+            ],
+        ],
+    )
+    def test_component_used_by_some_trackers_keeps_tracking(self, tracker_id: str, settings: dict[str, object]) -> None:
+        """A component that works with only some trackers is not rejected by the shared check."""
+        self.test_custom_components_keep_tracking(tracker_id, settings)
+
+    def test_subclass_may_store_settings_elsewhere(self) -> None:
+        """Settings in a property or a slot are checked too, and other attributes of a subclass are not."""
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            tracker = _PropertySORT(minimum_consecutive_frames=1)
+        ids = [tracker.update(_detection(_TRACKED_BOX)).tracker_id for _ in range(2)]
+        np.testing.assert_array_equal(ids[1], [0])
+
+        with pytest.warns(UserWarning, match="minimum_iou_threshold=7"):
+            _PropertySORT(minimum_iou_threshold=7)
 
 
 class TestMissingFrameWithCameraMotionCompensation:
@@ -1724,3 +1858,33 @@ class TestEmptyResultKeepsInputFields:
         kept = [] if tracker_id in _DISCARDS_LOW_CONFIDENCE else ["person"] * len(confidence)
         _assert_keeps_fields(result, kept)
         assert all(result.tracker_id == -1)
+
+
+@pytest.fixture(params=[pytest.param((False, 0), id="active"), pytest.param((True, -1), id="missed")])
+def low_confidence_track_history(tracker_id: str, request: pytest.FixtureRequest) -> tuple[BaseTracker, float, int]:
+    """Provide an active or missed track, its last timestamp, and the expected match ID."""
+    missed, expected_id = request.param
+    tracker = _warmed_up_tracker(tracker_id)
+    timestamp = _WARMUP_TIMESTAMPS[-1]
+    if missed:
+        timestamp = _NEXT_TIMESTAMP
+        tracker.update(sv.Detections.empty(), timestamp=timestamp)
+    return tracker, timestamp, expected_id
+
+
+@pytest.mark.parametrize("tracker_id", ["botsort", "cbiou", "mcbyte"])
+class TestLowConfidenceAssociationTiming:
+    """Check that low-confidence detections match only active tracks."""
+
+    def test_duplicate_timestamp(self, low_confidence_track_history: tuple[BaseTracker, float, int]) -> None:
+        """Only an active track matches at a repeated timestamp, and prediction is skipped with a warning."""
+        tracker, timestamp, expected_id = low_confidence_track_history
+        with pytest.warns(UserWarning, match="duplicate timestamp"):
+            result = tracker.update(_detections_with_fields([0.4]), timestamp=timestamp)
+        np.testing.assert_array_equal(result.tracker_id, [expected_id])
+
+    def test_advancing_timestamp(self, low_confidence_track_history: tuple[BaseTracker, float, int]) -> None:
+        """Only an active track matches after time advances and prediction runs."""
+        tracker, timestamp, expected_id = low_confidence_track_history
+        result = tracker.update(_detections_with_fields([0.4]), timestamp=timestamp + 0.04)
+        np.testing.assert_array_equal(result.tracker_id, [expected_id])

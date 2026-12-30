@@ -67,7 +67,7 @@ def _classify_source(source: str | Path | int) -> _SourceInfo:
     Returns:
         A `_SourceInfo` describing the source.
     """
-    if isinstance(source, int) or (isinstance(source, str) and source.isdigit()):
+    if isinstance(source, int):
         return _SourceInfo(source_type="webcam")
 
     source_str = str(source)
@@ -83,6 +83,10 @@ def _classify_source(source: str | Path | int) -> _SourceInfo:
             total_frames=count if count > 0 else None,
             error=None if count > 0 else f"No supported image files found in directory: {path}",
         )
+
+    # Checked after directories, because `frames_from_source` reads an existing directory named `0` as images.
+    if isinstance(source, str) and source.isdigit():
+        return _SourceInfo(source_type="webcam")
 
     try:
         cap = _open_capture(source_str)

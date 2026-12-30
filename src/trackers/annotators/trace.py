@@ -8,11 +8,12 @@ from __future__ import annotations
 
 from collections import defaultdict
 from itertools import pairwise
+from typing import cast
 
 import cv2
 import numpy as np
 import supervision as sv
-from supervision.annotators.utils import ColorLookup, resolve_color
+from supervision import ColorLookup
 from supervision.draw.color import Color, ColorPalette
 from supervision.geometry.core import Position
 
@@ -110,7 +111,8 @@ class MotionAwareTraceAnnotator:
         self.thickness = thickness
         self.color_lookup: ColorLookup = color_lookup if color_lookup is not None else ColorLookup.TRACK
 
-        self.maximum_unseen_frames = maximum_unseen_frames
+        # A NumPy integer could overflow or wrap around when it is subtracted from the frame count.
+        self.maximum_unseen_frames = None if maximum_unseen_frames is None else int(maximum_unseen_frames)
 
         self._trajectories: dict[int, list[tuple[float, float]]] = defaultdict(list)
         self._last_seen: dict[int, int] = {}
@@ -192,7 +194,7 @@ class MotionAwareTraceAnnotator:
             if len(trajectory) < 2:
                 continue
 
-            color = resolve_color(
+            color = _detection_color(
                 color=self.color,
                 detections=detections,
                 detection_idx=detection_idx,
@@ -242,6 +244,46 @@ class MotionAwareTraceAnnotator:
         oldest_kept = self._frame_count - self.maximum_unseen_frames
         for tracker_id in [tracker_id for tracker_id, seen in self._last_seen.items() if seen < oldest_kept]:
             self.clear_tracker(tracker_id)
+
+
+def _detection_color(
+    color: Color | ColorPalette,
+    detections: sv.Detections,
+    detection_idx: int,
+    color_lookup: ColorLookup | np.ndarray,
+) -> Color:
+    """Choose the color of one detection, as the annotators of supervision do.
+
+    Args:
+        color: A single color, or a palette to choose from.
+        detections: The detections being annotated, with `tracker_id`.
+        detection_idx: Index of the detection.
+        color_lookup: Strategy that gives the palette index, or an array with one palette index per detection.
+
+    Returns:
+        The color of the detection.
+
+    Raises:
+        ValueError: If `color_lookup` is `CLASS` but the detections have no `class_id`, is an array of another length
+            than the detections, or is not a supported strategy.
+    """
+    if isinstance(color_lookup, np.ndarray):
+        if len(color_lookup) != len(detections):
+            raise ValueError(
+                f"Color lookup of length {len(color_lookup)} does not match the {len(detections)} detections."
+            )
+        palette_idx = color_lookup[detection_idx]
+    elif color_lookup == ColorLookup.INDEX:
+        palette_idx = detection_idx
+    elif color_lookup == ColorLookup.CLASS:
+        if detections.class_id is None:
+            raise ValueError("ColorLookup.CLASS needs detections with `class_id`; use TRACK or INDEX instead.")
+        palette_idx = detections.class_id[detection_idx]
+    elif color_lookup == ColorLookup.TRACK:
+        palette_idx = cast(np.ndarray, detections.tracker_id)[detection_idx]
+    else:
+        raise ValueError(f"Unsupported color lookup: {color_lookup}. Use INDEX, CLASS, TRACK or an array.")
+    return color if isinstance(color, Color) else color.by_idx(int(palette_idx))
 
 
 def _trace_paths(points: np.ndarray, width: int, height: int, thickness: int) -> list[np.ndarray]:

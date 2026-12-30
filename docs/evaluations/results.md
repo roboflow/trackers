@@ -5,17 +5,17 @@ description: Side-by-side MOT benchmark comparison of SORT, ByteTrack, OC-SORT, 
 
 # Tracker Comparison
 
-This page shows head-to-head performance of SORT, ByteTrack, OC-SORT, C-BIoU, BoT-SORT, and McByte on standard MOT benchmarks. Results are shown with default parameters and with parameter-tuned configurations found via grid search. McByte is reported at default parameters only (mask-conditioned association enabled); it is designed to require no per-dataset tuning, so there is no Tuned row. BoT-SORT + ReID is shown at library defaults in the Default tabs, with the default encoder `fastreid_mot17_sbs50` throughout; its Tuned rows show the best test result among the configurations in the [ReID guide](../guides/reid.md#results), each with an encoder trained on that dataset: `osnet_x1_0` fine-tuned on the SportsMOT, SoccerNet and DanceTrack train splits, and on MOT17 `fastreid_mot17_sbs50`, which the BoT-SORT authors trained on MOT17.
+This page shows head-to-head performance of SORT, ByteTrack, OC-SORT, C-BIoU, BoT-SORT, and McByte on standard MOT benchmarks. Results are shown with default parameters and with tuned parameter configurations (see [Methodology](methodology.md#tuning) for how they were selected). McByte is reported at default parameters only (mask-conditioned association enabled); it is designed to require no per-dataset tuning, so there is no Tuned row. BoT-SORT + ReID is shown at library defaults in the Default tabs, with the default encoder `fastreid_mot17_sbs50` throughout; its Tuned rows show the best test result among the configurations in the [ReID guide](../guides/reid.md#results), each with an encoder trained on that dataset: `osnet_x1_0` fine-tuned on the SportsMOT, SoccerNet and DanceTrack train splits, and on MOT17 `fastreid_mot17_sbs50`, which the BoT-SORT authors trained on MOT17.
 
 !!! info "Benchmark version"
 
-    Results use **trackers v2.6.0** (released 2026-08-03), except the BoT-SORT + ReID rows, which were produced in v2.7.0, the release that adds appearance association. Detections are from YOLOX (MOT17, SportsMOT, DanceTrack) or ground-truth oracle boxes (SoccerNet). Parameters were tuned via grid search on held-out splits, and the ReID thresholds with [`trackers tune`](../guides/tune.md#tune-reid-thresholds). See [Methodology](methodology.md) for details.
+    Results use **trackers v2.6.0** (released 2026-08-03), except the BoT-SORT + ReID rows, which were produced in v2.7.0, the release that adds appearance association. Detections are from YOLOX (MOT17, SportsMOT, DanceTrack) or ground-truth oracle boxes (SoccerNet). Parameters were tuned on held-out splits (grid search, or Optuna for C-BIoU), and the ReID thresholds with [`trackers tune`](../guides/tune.md#tune-reid-thresholds). See [Methodology](methodology.md) for details.
 
     v2.6.0 changed all trackers' lost-track lifecycle from exclusive (`time_since_update < maximum_frames_without_update`) to inclusive (`<=`) boundary semantics, so confirmed tracks now survive one additional missed frame. Expect small IDSW/HOTA shifts versus earlier versions even for trackers whose parameters didn't change — see the [Changelog](../changelog.md) for details.
 
 !!! note "Benchmark methodology"
 
-    Results measured using YOLOX detections (MOT17, SportsMOT, DanceTrack) or oracle ground-truth boxes (SoccerNet) with default and grid-searched parameters. Performance varies across detectors — see [Detection Quality Matters](../guides/detection-quality.md) for the impact of detector quality on tracking metrics.
+    Results measured using YOLOX detections (MOT17, SportsMOT, DanceTrack) or oracle ground-truth boxes (SoccerNet) with default and tuned parameters. Performance varies across detectors — see [Detection Quality Matters](../guides/detection-quality.md) for the impact of detector quality on tracking metrics.
 
 ## [MOT17](https://arxiv.org/abs/1603.00831)
 
@@ -56,7 +56,7 @@ Pedestrian tracking with crowded scenes and frequent occlusions. Strongly tests 
 
 === "Tuned"
 
-    Results after grid search over tracker parameters.
+    Results after tuning tracker parameters. See [Methodology](methodology.md#tuning) for how each row was selected.
 
     |     Tracker     |   HOTA   |   IDF1   |   MOTA   |
     | :-------------: | :------: | :------: | :------: |
@@ -168,7 +168,7 @@ Sports broadcast tracking with fast motion, camera pans, and similar-looking tar
 
 === "Tuned"
 
-    Results after grid search over tracker parameters.
+    Results after tuning tracker parameters. See [Methodology](methodology.md#tuning) for how each row was selected.
 
     |     Tracker     |   HOTA   |   IDF1   |   MOTA   |
     | :-------------: | :------: | :------: | :------: |
@@ -277,7 +277,7 @@ Long sequences with dense interactions and partial occlusions. Tests long-term I
 
 === "Tuned"
 
-    Results after grid search over tracker parameters.
+    Results after tuning tracker parameters. See [Methodology](methodology.md#tuning) for how each row was selected.
 
     |     Tracker     |   HOTA   |   IDF1   |   MOTA   |
     | :-------------: | :------: | :------: | :------: |

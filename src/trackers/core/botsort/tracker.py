@@ -130,6 +130,7 @@ class BoTSORTTracker(BaseTracker):
     """
 
     tracker_id = "botsort"
+    _iou_methods = ("compute", "normalize_for_fusion")
     search_space: ClassVar[dict[str, dict]] = {
         "lost_track_buffer": {"type": "randint", "range": [10, 91]},
         "track_activation_threshold": {"type": "uniform", "range": [0.1, 0.9]},
@@ -358,8 +359,10 @@ class BoTSORTTracker(BaseTracker):
         # that the same call can be retried.
         det_embeddings: np.ndarray | None = None
         if self.reid_model is not None and frame is not None and len(high_boxes) > 0:
+            # Camera motion is estimated from the same frame later, so an encoder that works in place gets a copy.
+            encoder_frame = frame if self.cmc is None else frame.copy()
             try:
-                det_embeddings = extract_detection_embeddings(self.reid_model, frame, high_boxes)
+                det_embeddings = extract_detection_embeddings(self.reid_model, encoder_frame, high_boxes)
             except BaseException:
                 self._last_timestamp = previous_timestamp
                 raise
@@ -442,7 +445,9 @@ class BoTSORTTracker(BaseTracker):
 
         # Step 2: associate low-confidence detections to remaining *tracked* tracks
         # only (excluding lost tracks, following the original ByteTrack).
-        remaining_tracked = [strack_pool[i] for i in unmatched_pool if strack_pool[i].time_since_update == 1]
+        # A duplicate timestamp skips predict(), so active tracks have not aged.
+        active_age = 0 if timing.skip_predict else 1
+        remaining_tracked = [strack_pool[i] for i in unmatched_pool if strack_pool[i].time_since_update == active_age]
         iou_matrix = self._get_iou_matrix(remaining_tracked, low_boxes, predicted_state_boxes)
         matched, _, unmatched_low = self._get_associated_indices(iou_matrix, self.minimum_iou_threshold_second_assoc)
 

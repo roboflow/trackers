@@ -63,7 +63,7 @@ A larger buffer survives longer occlusions, but it can give an old ID to a new o
 - The detector found nothing. Print `len(detections)` before `update()`.
 - A filter removed everything: `--filters.classes`, `--filters.track_ids` or `--detection.confidence`.
 - BoT-SORT, C-BIoU and McByte leave out detections with confidence 0.1 or lower.
-- You filtered `tracker_id != -1` and no track is confirmed yet. See [Rows with `tracker_id` -1](#rows-with-tracker_id-1).
+- No track is confirmed yet, and you filtered `tracker_id != -1` or wrote MOT results, which contain only confirmed tracks. See [Rows with `tracker_id` -1](#rows-with-tracker_id-1).
 - The CLI printed `No output was requested`: add `--output.video`, `--output.mot_results` or `--display`.
 
 ---

@@ -404,7 +404,11 @@ class TestEncoderFailure:
         np.testing.assert_array_equal(result.tracker_id, [0])
 
     def test_skipped_update_does_not_call_encoder(self) -> None:
-        """An update that is skipped for a backwards timestamp does not pay for embeddings."""
+        """An update that is skipped for a backwards timestamp does not pay for embeddings.
+
+        This does not reproduce an earlier bug. It guards the order of ``update()``: the encoder has to run before any
+        state changes, which must not move it in front of the timestamp check.
+        """
         tracker, encoder = self._tracker()
         tracker.update(_detection(self._BOXES[0]), frame=_frame(), timestamp=1.0)
         calls = encoder.calls
@@ -413,6 +417,33 @@ class TestEncoderFailure:
             tracker.update(_detection(self._BOXES[1]), frame=_frame(), timestamp=0.5)
 
         assert encoder.calls == calls
+
+
+class _InPlaceReIDEncoder(_KeyedReIDEncoder):
+    """Encoder that preprocesses the frame it receives in place."""
+
+    def extract_embeddings(self, detections: sv.Detections, frame: np.ndarray) -> np.ndarray:
+        embeddings = super().extract_embeddings(detections, frame)
+        frame[:] = 0
+        return embeddings
+
+
+def test_encoder_cannot_change_the_frame_for_motion_compensation() -> None:
+    """The encoder runs first, but camera motion is still estimated from the frame that the caller passed."""
+    tracker = BoTSORTTracker(reid_model=_InPlaceReIDEncoder())
+    frame = np.random.default_rng(0).integers(1, 255, (80, 120, 3), dtype=np.uint8)
+    original = frame.copy()
+    seen: list[np.ndarray] = []
+
+    class RecordingMotion(_CountingMotion):
+        def estimate(self, frame: np.ndarray, dets_xyxy: np.ndarray | None = None) -> np.ndarray:
+            seen.append(frame.copy())
+            return super().estimate(frame, dets_xyxy)
+
+    tracker.cmc = RecordingMotion()  # type: ignore[assignment]
+    tracker.update(_detection((10.0, 10.0, 50.0, 50.0)), frame=frame)
+
+    np.testing.assert_array_equal(seen, [original])
 
 
 class TestFuseAdaptiveReidAssociation:

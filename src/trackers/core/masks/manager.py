@@ -123,6 +123,8 @@ class MaskManager:
         self.mask_creation_bbox_overlap_threshold = mask_creation_bbox_overlap_threshold
         self._initialized = False
         self._pending_tracklet_ids: set[int] = set()
+        # Tracklets that have a mask in the propagator.
+        self._masked_tracklet_ids: set[int] = set()
 
     @property
     def pending_tracklet_ids(self) -> frozenset[int]:
@@ -147,6 +149,7 @@ class MaskManager:
         """Reset mask-manager state and the underlying propagator."""
         self._initialized = False
         self._pending_tracklet_ids = set()
+        self._masked_tracklet_ids = set()
         if self.mask_propagator is not None:
             self.mask_propagator.reset()
 
@@ -180,6 +183,12 @@ class MaskManager:
 
         After lifecycle updates are applied, the propagator advances masks to
         ``frame`` and returns the resulting ``MaskOutput``.
+
+        When a step raises, the error is passed on and the same call can be repeated. An
+        error in the mask generator keeps all existing masks. An error in the propagator
+        resets it, because it may have applied only a part of the update: the next call
+        makes new masks for the visible tracklets, without the propagator's memory of
+        earlier frames, and tracklets that are not visible get a new mask when they return.
 
         Args:
             frame: Current RGB frame for which masks should be produced.
@@ -231,6 +240,7 @@ class MaskManager:
         removed_tracklet_ids = [] if removed_tracklet_ids is None else removed_tracklet_ids
 
         self._remove_pending_tracklets(removed_tracklet_ids)
+        self._masked_tracklet_ids -= set(removed_tracklet_ids)
 
         if not self._initialized and len(previous_tracklets) == 0:
             return None
@@ -238,37 +248,50 @@ class MaskManager:
         if self.mask_propagator is None:
             return None
 
-        if not self._initialized:
-            candidates = previous_tracklets
-            clean_tracklets = self._select_clean_tracklets(candidates, previous_tracklets)
-
-            if len(clean_tracklets) == 0:
-                return None
-
-            mask_output = self.mask_generator.generate(previous_frame, clean_tracklets)
-            self.mask_propagator.initialize(previous_frame, mask_output)
-            self._initialized = True
-        else:
+        was_initialized = self._initialized
+        if was_initialized:
             candidates = self._build_addition_candidates(
                 previous_tracklets=previous_tracklets,
                 new_tracklets=new_tracklets,
             )
-            clean_tracklets = self._select_clean_tracklets(candidates, previous_tracklets)
+        else:
+            candidates = previous_tracklets
+        clean_tracklets = self._select_clean_tracklets(candidates, previous_tracklets)
+        if not was_initialized and len(clean_tracklets) == 0:
+            return None
 
-            if len(clean_tracklets) > 0:
-                new_mask_output = self.mask_generator.generate(previous_frame, clean_tracklets)
-                self.mask_propagator.add_masks(previous_frame, new_mask_output)
+        # The tracklets stay in the pending pool until their masks exist, so that a failure does not lose them.
+        clean_tracklet_ids = {tracklet.tracker_id for tracklet in clean_tracklets}
+        self._pending_tracklet_ids |= clean_tracklet_ids
+        new_mask_output = None
+        if len(clean_tracklets) > 0:
+            new_mask_output = self.mask_generator.generate(previous_frame, clean_tracklets)
 
-            if len(removed_tracklet_ids) > 0:
+        try:
+            if new_mask_output is not None:
+                add = self.mask_propagator.add_masks if was_initialized else self.mask_propagator.initialize
+                add(previous_frame, new_mask_output)
+                self._initialized = True
+            if was_initialized and len(removed_tracklet_ids) > 0:
                 self.mask_propagator.remove_masks(removed_tracklet_ids)
 
-        propagated_output = self.mask_propagator.propagate(frame)
-        if propagated_output is not None:
-            _validate_mask_resolution(propagated_output, frame)
-            return propagated_output
+            propagated_output = self.mask_propagator.propagate(frame)
+            if propagated_output is not None:
+                _validate_mask_resolution(propagated_output, frame)
+        except BaseException:
+            # Part of this update may already be applied. Repeating it would then add masks twice, so start over.
+            self._pending_tracklet_ids |= self._masked_tracklet_ids
+            self._masked_tracklet_ids = set()
+            self._initialized = False
+            self.mask_propagator.reset()
+            raise
 
-        self._initialized = False
-        return None
+        self._pending_tracklet_ids -= clean_tracklet_ids
+        self._masked_tracklet_ids |= clean_tracklet_ids
+        if propagated_output is None:
+            self._initialized = False
+            self._masked_tracklet_ids = set()
+        return propagated_output
 
     def _build_addition_candidates(
         self,

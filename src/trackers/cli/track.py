@@ -28,7 +28,12 @@ from trackers.cli._progress import _classify_source, _SourceInfo, _TrackingProgr
 from trackers.core.base import BaseTracker, ParameterInfo
 from trackers.core.mcbyte.tracker import McByteTracker
 from trackers.io.mot import _last_frame, _mot_frame_to_detections, _MOTOutput, load_mot_file
-from trackers.io.paths import _resolve_video_output_path, _validate_output_path
+from trackers.io.paths import (
+    _is_image_in_folder,
+    _is_same_file,
+    _resolve_video_output_path,
+    _validate_output_path,
+)
 from trackers.io.video import (
     _DEFAULT_OUTPUT_FPS,
     _DisplayWindow,
@@ -129,7 +134,7 @@ class OutputOptions:
 
     Attributes:
         video: Annotated-video output path.
-        mot_results: MOT-format predictions output path.
+        mot_results: MOT-format predictions output path. Only tracks with non-negative IDs are written.
         overwrite: Overwrite existing output files without prompting.
     """
 
@@ -387,8 +392,8 @@ def track_command(
         show: Annotation elements to draw on each frame.
 
     Returns:
-        Exit code: ``0`` on success, ``1`` on validation error or when a live
-        source (webcam or network stream) is lost.
+        Exit code: ``0`` on success, ``1`` on validation error, when a live
+        source (webcam or network stream) is lost, or when reading a frame fails.
     """
     if detection is None:
         detection = DetectionOptions()
@@ -435,6 +440,7 @@ def track_command(
         return 1
 
     try:
+        _reject_shared_output_paths(source, source_info, detection.mot_file, output)
         track_id_filter = _resolve_track_id_filter(filters.track_ids)
         if output.video:
             _validate_output_path(_resolve_video_output_path(output.video), overwrite=output.overwrite)
@@ -488,21 +494,25 @@ def track_command(
     if source is not None:
         # source_info was classified above precisely when source is not None,
         # so this narrows what mypy cannot infer across the two variables.
-        return _run_with_source(
-            source=source,
-            source_info=cast(_SourceInfo, source_info),
-            model=model_obj,
-            confidence=confidence,
-            detections_data=detections_data,
-            class_names=class_names,
-            class_filter=class_filter,
-            track_id_filter=track_id_filter,
-            tracker=tracker_obj,
-            output=output.video,
-            mot_results=output.mot_results,
-            display=display,
-            show=show,
-        )
+        try:
+            return _run_with_source(
+                source=source,
+                source_info=cast(_SourceInfo, source_info),
+                model=model_obj,
+                confidence=confidence,
+                detections_data=detections_data,
+                class_names=class_names,
+                class_filter=class_filter,
+                track_id_filter=track_id_filter,
+                tracker=tracker_obj,
+                output=output.video,
+                mot_results=output.mot_results,
+                display=display,
+                show=show,
+            )
+        except _FrameReadError as e:
+            print(f"Error: {e}\nAny output written so far is kept.", file=sys.stderr)
+            return 1
 
     return _run_frameless(
         detections_data=detections_data,
@@ -513,6 +523,44 @@ def track_command(
         tracker=tracker_obj,
         mot_results=output.mot_results,
     )
+
+
+def _reject_shared_output_paths(
+    source: str | None, source_info: _SourceInfo | None, mot_file: Path | None, output: OutputOptions
+) -> None:
+    """Check that no output would replace an input of the same run or the other output.
+
+    Args:
+        source: Source accepted by :func:`frames_from_source`, if any.
+        source_info: Classification of the same source.
+        mot_file: Detections read by the run, if any.
+        output: Output paths.
+
+    Raises:
+        ValueError: If two of the paths lead to the same file, or an output is an image in the source folder.
+    """
+    used: dict[str, Path] = {}
+    image_folder: Path | None = None
+    if source is not None and source_info is not None and not source_info.is_live:
+        # OpenCV also opens local files by URL, and FFmpeg only strips the scheme from it.
+        used["--source"] = Path(source.removeprefix("file:"))
+        image_folder = used["--source"] if used["--source"].is_dir() else None
+    if mot_file is not None:
+        used["--detection.mot_file"] = mot_file
+
+    outputs = {
+        "--output.video": _resolve_video_output_path(output.video) if output.video else None,
+        "--output.mot_results": output.mot_results,
+    }
+    for option, path in outputs.items():
+        if path is None:
+            continue
+        for other_option, other_path in used.items():
+            if _is_same_file(path, other_path):
+                raise ValueError(f"{option} and {other_option} are the same file: '{path}'. Use another output path.")
+        if image_folder is not None and _is_image_in_folder(path, image_folder):
+            raise ValueError(f"{option} is an image in the --source folder: '{path}'. Use another output path.")
+        used[option] = path
 
 
 def _run_frameless(
@@ -563,8 +611,27 @@ def _run_frameless(
     return 0
 
 
-def _open_frames(source: str, source_info: _SourceInfo) -> tuple[Iterator[tuple[int, np.ndarray]], bool]:
-    """Return the frames of a source and whether they can only end because the source was lost.
+class _FrameReadError(Exception):
+    """The source failed while its frames were read, unlike an error of the model or tracker that got them."""
+
+
+def _read_frames(frames: Iterator[tuple[int, np.ndarray]]) -> Iterator[tuple[int, np.ndarray]]:
+    """Yield ``frames`` and mark every error raised by reading them.
+
+    Errors of the code that consumes the frames do not pass through this generator, so they keep their type.
+
+    Raises:
+        _FrameReadError: If the source can no longer be opened or a frame cannot be read.
+    """
+    try:
+        yield from frames
+    except (OSError, ValueError, RuntimeError, cv2.error) as e:
+        cause = f" ({str(e.__cause__).strip()})" if e.__cause__ is not None else ""
+        raise _FrameReadError(f"{e}{cause}") from e
+
+
+def _open_frames(source: str, source_info: _SourceInfo) -> tuple[Iterator[tuple[int, np.ndarray]], int | None]:
+    """Return the frames of a source and the length reported by a network recording.
 
     A live source is opened here, so an unreachable one fails before any output file is created. Its length is read
     from the same connection that delivers the frames, because some cameras and URLs accept only one.
@@ -574,17 +641,19 @@ def _open_frames(source: str, source_info: _SourceInfo) -> tuple[Iterator[tuple[
         source_info: Classification of the same source.
 
     Returns:
-        ``(frames, endless)``. ``endless`` is ``False`` for files, directories, and recordings served over a
-        network, which report their number of frames.
+        ``(frames, reported_frames)``. ``reported_frames`` is the number of frames that a recording served over a
+        network reports. It is ``None`` for files and directories, and for a live source, which reports none and can
+        only end because it was lost.
 
     Raises:
         ValueError: If a live source cannot be opened.
     """
     if not source_info.is_live:
-        return frames_from_source(source), False
+        return _read_frames(frames_from_source(source)), None
     capture = _open_capture(source)
-    is_recording = source_info.source_type == "stream" and capture.get(cv2.CAP_PROP_FRAME_COUNT) > 0
-    return _iter_capture_frames(capture, source), not is_recording
+    frame_count = capture.get(cv2.CAP_PROP_FRAME_COUNT)
+    is_recording = source_info.source_type == "stream" and frame_count > 0
+    return _read_frames(_iter_capture_frames(capture, source)), int(frame_count) if is_recording else None
 
 
 def _uses_frames(tracker: BaseTracker) -> bool:
@@ -620,6 +689,9 @@ def _run_with_source(
         source_info: Metadata already classified by the caller (``track_command``),
             which needs it before the tracker is built to seed ``frame_rate``.
             Reused here instead of calling :func:`_classify_source` a second time.
+
+    Raises:
+        _FrameReadError: If the source fails while its frames are read. The outputs are closed by then.
     """
     annotators, label_annotator = _init_annotators(show)
     trace_annotator = (
@@ -632,10 +704,11 @@ def _run_with_source(
     uses_frames = _uses_frames(tracker)
     frame_idx = 0
     source_lost = False
+    ended_early = False
 
     with suppress(KeyboardInterrupt):
         try:
-            frame_gen, endless = _open_frames(source, source_info)
+            frame_gen, reported_frames = _open_frames(source, source_info)
         except ValueError as e:
             print(f"Error: {e}", file=sys.stderr)
             return 1
@@ -687,7 +760,8 @@ def _run_with_source(
                             interrupted = True
                             break
             else:
-                source_lost = endless
+                source_lost = source_info.is_live and reported_frames is None
+                ended_early = reported_frames is not None and frame_idx < reported_frames
 
             progress.complete(interrupted=interrupted, source_lost=source_lost)
 
@@ -697,6 +771,12 @@ def _run_with_source(
             file=sys.stderr,
         )
         return 1
+    if ended_early:
+        print(
+            f"Warning: The network source ended after {frame_idx} of {reported_frames} reported frames. "
+            "The reported number can be approximate, but frames may be missing.",
+            file=sys.stderr,
+        )
     return 0
 
 

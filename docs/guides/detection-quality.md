@@ -280,7 +280,7 @@ With default settings the confidence bands are:
     cap.release()
     ```
 
-The trade-off: more false positives reach the tracker. A low-confidence box cannot start a track, but the second stage can attach a wrong one to an existing track. Low-confidence boxes that match no track come back with `tracker_id == -1`, so you see more `-1` rows in the output and in MOT files. The effect on tracking metrics was not measured, so compare thresholds on your own video. OC-SORT and SORT do not have this low-confidence stage.
+The trade-off: more false positives reach the tracker. A low-confidence box cannot start a track, but the second stage can attach a wrong one to an existing track. Low-confidence boxes that match no track come back with `tracker_id == -1`, so `update()` returns more `-1` rows. `--output.mot_results` leaves them out. The effect on tracking metrics was not measured, so compare thresholds on your own video. OC-SORT and SORT do not have this low-confidence stage.
 
 ---
 
