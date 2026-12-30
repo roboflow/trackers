@@ -444,7 +444,7 @@ def track_command(
 
     try:
         # Resolved once, because the result depends on which folders exist and the checks below create some.
-        video_path = _resolve_video_output_path(output.video) if output.video else None
+        video_path = _video_output_path(output.video, output.mot_results) if output.video else None
         outputs = {
             option: path
             for option, path in (("--output.video", video_path), ("--output.mot_results", output.mot_results))
@@ -534,6 +534,24 @@ def track_command(
     )
 
 
+def _video_output_path(video: Path, mot_results: Path | None) -> Path:
+    """Return the file that `--output.video` stands for, also when it names a folder that the results are to create.
+
+    Args:
+        video: Value of `--output.video`.
+        mot_results: Value of `--output.mot_results`, if any.
+
+    Raises:
+        OSError: If the paths cannot be inspected.
+    """
+    default = video / "output.mp4"
+    is_folder = not video.suffix and mot_results is not None and _is_inside(mot_results, video)
+    # Results that take the default name leave the video its file name, `video.mp4`.
+    if is_folder and not _is_same_file(cast(Path, mot_results), default):
+        return default
+    return _resolve_video_output_path(video)
+
+
 def _reject_shared_output_paths(
     source: str | None, source_info: _SourceInfo | None, mot_file: Path | None, outputs: dict[str, Path]
 ) -> None:
@@ -559,6 +577,9 @@ def _reject_shared_output_paths(
         else:
             # OpenCV also opens local files by URL. FFmpeg only strips the scheme, while other backends keep it.
             used.append(("--source", Path(source.removeprefix("file:"))))
+            # OpenCV reads a name such as `frames/%d.png` as the numbered images of the folder.
+            if "%" in Path(source).name and Path(source).parent.is_dir():
+                image_folder = Path(source).parent
     if mot_file is not None:
         used.append(("--detection.mot_file", mot_file))
 
@@ -773,7 +794,7 @@ def _run_with_source(
                 ended_early = reported_frames is not None and frame_idx < reported_frames
                 if frame_idx == 0 and not source_lost:
                     raise _FrameReadError(
-                        f"No frame could be read from {source!r}. It may be damaged or use an unsupported codec."
+                        "No frame could be read from the source. It may be damaged or use an unsupported codec."
                     )
 
             progress.complete(interrupted=interrupted, source_lost=source_lost)

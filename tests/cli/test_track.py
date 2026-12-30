@@ -1149,7 +1149,7 @@ class TestTrackCommandLostSource:
 
         captured = capsys.readouterr()
         assert exit_code == 1
-        assert captured.err.startswith(f"Error: No frame could be read from {source!r}")
+        assert captured.err.startswith("Error: No frame could be read from the source.")
         assert "✗" in captured.out
 
     @pytest.mark.parametrize("stop_with", ["quit-key", "ctrl-c", "ctrl-c-while-connecting"])
@@ -1552,6 +1552,34 @@ class TestTrackCommandSourceAndOutputMistakes:
         assert {path: path.read_bytes() for path in folder.iterdir()} == before
 
     @pytest.mark.parametrize(
+        ("source", "output"),
+        [
+            pytest.param("frames", "new/../alias.txt", id="hard-link-past-missing-folder"),
+            pytest.param("frames/%d.png", "frames/1.png", id="numbered-pattern"),
+        ],
+    )
+    def test_frame_reached_indirectly_is_kept(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], source: str, output: str
+    ) -> None:
+        """A frame stays protected behind a hard link and a missing folder, and in a numbered source pattern."""
+        folder = _write_image_folder(tmp_path / "frames", frame_count=2)
+        try:
+            (tmp_path / "alias.txt").hardlink_to(folder / "1.png")
+        except OSError as exc:
+            pytest.skip(f"Links are unavailable: {exc}")
+        before = {path: path.read_bytes() for path in folder.iterdir()}
+
+        exit_code = track_command(
+            source=str(tmp_path / source),
+            detection=DetectionOptions(mot_file=_write_mot_file(tmp_path / "det.txt")),
+            output=OutputOptions(mot_results=tmp_path / output, overwrite=True),
+        )
+
+        assert exit_code == 1
+        assert capsys.readouterr().err.startswith("Error: --output.mot_results is an image in the --source folder: ")
+        assert {path: path.read_bytes() for path in folder.iterdir()} == before
+
+    @pytest.mark.parametrize(
         ("video", "mot_results", "message"),
         [
             pytest.param(
@@ -1617,6 +1645,20 @@ class TestTrackCommandSourceAndOutputMistakes:
         assert exit_code == 0
         assert _written_confidences(results) == {0.9}
         assert len(list(frames_from_source(tmp_path / "out.mp4"))) == 5
+
+    def test_video_goes_into_missing_folder_that_holds_the_results(self, tmp_path: Path) -> None:
+        """`--output.video runs` writes `runs/output.mp4` when the results create the folder `runs`."""
+        results = tmp_path / "runs" / "tracks.txt"
+
+        exit_code = track_command(
+            source=str(_write_image_folder(tmp_path / "frames")),
+            detection=DetectionOptions(mot_file=_write_mot_file(tmp_path / "det.txt")),
+            tracker=TrackerOptions(name="cbiou"),
+            output=OutputOptions(video=tmp_path / "runs", mot_results=results),
+        )
+
+        assert exit_code == 0
+        assert len(list(frames_from_source(tmp_path / "runs" / "output.mp4"))) == 5
 
     @pytest.mark.skipif(os.name == "nt", reason="Windows does not allow a colon in a file name")
     @pytest.mark.parametrize(

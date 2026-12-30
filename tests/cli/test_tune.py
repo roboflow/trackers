@@ -114,6 +114,8 @@ class TestTuneOutputThatIsInput:
         (root / "gt" / "seq1" / "gt" / "gt.txt").write_text("1,1,10,20,100,80,1,1\n2,1,10,20,100,80,1,1\n")
         (root / "det" / "seq1.txt").write_text("1,-1,10,20,100,80,0.9\n2,-1,10,20,100,80,0.9\n")
         (root / "map.txt").write_text("name\nseq1\n")
+        (root / "images" / "seq1" / "img1").mkdir(parents=True)
+        (root / "images" / "seq1" / "img1" / "000001.jpg").write_text("frame")
 
     @pytest.mark.parametrize(
         ("output", "linked_to", "kind"),
@@ -121,6 +123,7 @@ class TestTuneOutputThatIsInput:
             pytest.param("det/seq1.txt", None, "detection", id="detection"),
             pytest.param("gt/seq1/gt/gt.txt", None, "ground-truth", id="ground-truth"),
             pytest.param("map.txt", None, "seqmap", id="seqmap"),
+            pytest.param("images/seq1/img1/000001.jpg", None, "frame", id="frame"),
             pytest.param("det/../det/seq1.txt", None, "detection", id="other-spelling"),
             pytest.param("best.json", "det/seq1.txt", "detection", id="hard-link"),
         ],
@@ -149,6 +152,7 @@ class TestTuneOutputThatIsInput:
                 tmp_path / "gt",
                 tmp_path / "det",
                 seqmap=tmp_path / "map.txt",
+                images_dir=tmp_path / "images",
                 output=tmp_path / output,
             )
 

@@ -83,8 +83,9 @@ def _is_image_in_folder(path: Path, folder: Path) -> bool:
     if target.suffix.lower() in IMAGE_EXTENSIONS and _is_same_file(target.parent, folder):
         return True
     images = (image for image in folder.iterdir() if image.suffix.lower() in IMAGE_EXTENSIONS)
-    if path.exists():
-        return any(image.is_file() and os.path.samefile(path, image) for image in images)
+    # `target`, because a `..` after a folder that does not exist yet hides an existing file from `path.exists()`.
+    if target.exists():
+        return any(image.is_file() and os.path.samefile(target, image) for image in images)
     dangling_links = (image for image in images if image.is_symlink() and not image.exists())
     return any(_is_same_file(path, link) for link in dangling_links)
 

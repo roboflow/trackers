@@ -18,7 +18,7 @@ from trackers.cli.track import DEFAULT_REID_MODEL, ReIDModelConfig, _load_reid_m
 
 # jsonargparse resolves ``tune_command``'s annotations when it builds the parser, as in ``trackers.cli.eval``.
 from trackers.eval.mot_classes import MOTClassConfig, MOTClassPreset
-from trackers.io.paths import _is_same_file
+from trackers.io.paths import _is_image_in_folder, _is_same_file
 from trackers.reid.config import ReIDConfig
 
 
@@ -138,7 +138,7 @@ def tune_command(
 
     if output:
         try:
-            _reject_output_that_is_input(output, detections_dir, tuner._ground_truth, seqmap)
+            _reject_output_that_is_input(output, detections_dir, tuner._ground_truth, seqmap, images_dir)
         except (OSError, ValueError) as e:
             print(f"Error: {e}", file=sys.stderr)
             return 1
@@ -173,7 +173,11 @@ def tune_command(
 
 
 def _reject_output_that_is_input(
-    output: Path, detections_dir: Path, ground_truth: list[tuple[str, Path]], seqmap: Path | None
+    output: Path,
+    detections_dir: Path,
+    ground_truth: list[tuple[str, Path]],
+    seqmap: Path | None,
+    images_dir: Path | None,
 ) -> None:
     """Check that the output file would not replace a file that the same run reads.
 
@@ -182,9 +186,10 @@ def _reject_output_that_is_input(
         detections_dir: Directory of the detection files.
         ground_truth: Name and ground-truth file of every tuned sequence.
         seqmap: Sequence map file, if any.
+        images_dir: Image root with the frames of every sequence, if any.
 
     Raises:
-        ValueError: If the output leads to a detection, ground-truth or sequence map file, also through links.
+        ValueError: If the output leads to a detection, ground-truth, sequence map or frame file, also through links.
         OSError: If the paths cannot be inspected.
     """
     inputs = [("seqmap", seqmap)] if seqmap is not None else []
@@ -193,3 +198,9 @@ def _reject_output_that_is_input(
     for kind, path in inputs:
         if _is_same_file(output, path):
             raise ValueError(f"--output is a {kind} file of this run: '{path}'. Use another output path.")
+    if images_dir is None:
+        return
+    for name, _ in ground_truth:
+        frames = images_dir / name / "img1"
+        if frames.is_dir() and _is_image_in_folder(output, frames):
+            raise ValueError(f"--output is a frame file of this run: '{output}'. Use another output path.")
