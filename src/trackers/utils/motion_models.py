@@ -16,8 +16,10 @@ Those values assume **one frame** between updates. ``frame_step=1.0`` is
 that case; other values rescale ``F`` and ``Q`` for shorter or longer gaps.
 
 ``Q`` uses the standard constant-velocity + white-noise-acceleration (DWNA)
-layout for gaps (``frame_step > 1``) and shorter-than-nominal steps
-(``frame_step < 1``): velocity variance scales as ``Δt²``, position as ``Δt⁴``.
+layout for gaps (``frame_step > 1``): velocity variance scales as ``Δt²``,
+position as ``Δt⁴``. Shorter steps (``frame_step < 1``) keep the configured Q,
+because DWNA would drop its position noise and the filter would trust its own
+prediction too much.
 At a *near-nominal* ``frame_step`` — within a tolerance band of ``1.0`` — the
 original configured Q (set by ``_configure_noise`` via ``set_kf_covariances``)
 is returned unchanged. This preserves the hand-tuned per-tracker noise, keeps
@@ -87,20 +89,15 @@ _NOMINAL_FRAME_STEP_TOLERANCE = 0.1
 class ScalableProcessNoise:
     """Store the tracker's one-frame ``Q`` and scale it for any gap.
 
-    On tracklet creation, ``_configure_noise()`` sets ``Q`` with values that
-    work when exactly one frame passes between updates (see ``SORTTracklet``,
-    ``ByteTrackTracklet``, etc.). ``calibrate`` extracts the per-axis
-    acceleration variance ``sigma_a2`` from that reference ``Q`` and stores the
-    DWNA-at-1 layout as ``baseline_Q``.
+    On tracklet creation, ``_configure_noise()`` sets ``Q`` with values that work when exactly one frame passes between
+    updates (see ``SORTTracklet``, ``ByteTrackTracklet``, etc.). ``calibrate`` extracts the per-axis acceleration
+    variance ``sigma_a2`` from that reference ``Q`` and stores the DWNA-at-1 layout as ``baseline_Q``.
 
-    Within a near-nominal band of ``frame_step = 1.0``, ``build_Q`` returns the
-    original configured Q stored in ``baseline_Q`` — preserving hand-tuned
-    per-tracker noise and backward compatibility. The band half-width is
-    time-based when a ``frame_rate`` is supplied (fps-invariant) and falls back
-    to a fixed frame-unit width otherwise; see ``build_Q``. Outside that band
-    the step is a real gap and DWNA scaling is applied: smaller steps shrink
-    uncertainty; larger steps grow it. Frozen entries (e.g. aspect ratio in
-    XCYCSR) stay at the values from ``_configure_noise()``.
+    For steps up to about one frame, ``build_Q`` returns the original configured Q stored in ``baseline_Q`` — preserving
+    hand-tuned per-tracker noise and backward compatibility. The band half-width is time-based when a ``frame_rate`` is
+    supplied (fps-invariant) and falls back to a fixed frame-unit width otherwise; see ``build_Q``. Above that band the
+    step is a real gap and DWNA scaling is applied. Frozen entries (e.g. aspect ratio in XCYCSR) stay at the values from
+    ``_configure_noise()``.
     """
 
     dim_x: int
@@ -150,10 +147,10 @@ class ScalableProcessNoise:
     def build_Q(self, frame_step: float, frame_rate: float | None = None) -> NDArray[np.float64]:
         """Return process noise Q scaled for the given frame step.
 
-        Within a near-nominal band of ``1.0`` the step counts as one nominal
-        frame and the configured Q (``baseline_Q``) is returned unchanged,
-        preserving hand-tuned noise. Outside that band the step is a real gap
-        and the DWNA formula is applied via ``_dwna``.
+        A step shorter than one frame, or within a near-nominal band above it,
+        returns the configured Q (``baseline_Q``) unchanged, preserving
+        hand-tuned noise. Above that band the step is a real gap and the DWNA
+        formula is applied via ``_dwna``.
 
         The band is what makes dynamic-rate mode line up with fixed-rate mode.
         ``frame_step`` comes from ``(t - t_prev) * frame_rate``, so a stream at
@@ -176,14 +173,8 @@ class ScalableProcessNoise:
           (0.1 frame units), whose own ~50 FPS ceiling is documented on that
           constant.
 
-        The band is symmetric in ``frame_step``, but the DWNA growth it forgoes
-        is not: treating ``1.0 + tol`` as nominal skips ``(1 + tol)**4``
-        position-variance growth while ``1.0 - tol`` skips ``(1 - tol)**4``
-        shrink, so the upper edge is marginally worse-behaved than the lower —
-        immaterial this close to ``1.0``.
-
-        What this does **not** cover: capture jitter wider than the tolerance
-        still takes the gap path, and lost-track pruning remains asymmetric
+        What this does **not** cover: a late frame beyond the tolerance still
+        takes the gap path, and lost-track pruning remains asymmetric
         between the two modes (dynamic-rate mode drops time-expired tracks
         before association, while fixed-rate mode enforces its frame budget
         after association), so the two modes can still differ by one
@@ -191,7 +182,8 @@ class ScalableProcessNoise:
 
         Args:
             frame_step: Elapsed time in frame units; a value within the
-                near-nominal band of ``1.0`` returns ``baseline_Q`` unchanged.
+                near-nominal band of ``1.0``, or any shorter positive step,
+                returns ``baseline_Q`` unchanged.
             frame_rate: Tracker reference FPS. When given (and positive) the band
                 half-width is ``_NOMINAL_FRAME_STEP_TOLERANCE_SECONDS *
                 frame_rate`` frame units, keeping it fps-invariant. When ``None``
@@ -204,7 +196,7 @@ class ScalableProcessNoise:
             tolerance = _NOMINAL_FRAME_STEP_TOLERANCE_SECONDS * frame_rate
         else:
             tolerance = _NOMINAL_FRAME_STEP_TOLERANCE
-        if abs(frame_step - 1.0) <= tolerance:
+        if 0.0 < frame_step and frame_step - 1.0 <= tolerance:
             return self.baseline_Q.copy()
         self._ensure_calibrated()
         return self._dwna(frame_step)
