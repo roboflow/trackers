@@ -89,8 +89,9 @@ function createTrackCommandBuilder(root, framework, data) {
   }
 
   // The limits of a number field, which a tracker can narrow. A field without
-  // "max" takes any larger number, as the CLI does. With "above", a typed number
-  // can be lower than "min", where the step buttons stop, but not "above" itself.
+  // "max" takes any larger number, except that a whole number stops at the
+  // largest one JavaScript holds exactly. With "above", a typed number can be
+  // lower than "min", where the step buttons stop, but not "above" itself.
   function getNumberConfig(state, name) {
     return { max: Infinity, ...numericFields[name], ...limits[state.tracker]?.[name] };
   }

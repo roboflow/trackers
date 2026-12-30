@@ -240,7 +240,7 @@ With default settings the confidence bands are:
 | 0.6 to below 0.7     | First stage. Can continue a track, cannot start one.                                         |
 | Below 0.6            | Second stage only (`high_conf_det_threshold`). BoT-SORT, C-BIoU and McByte drop 0.1 or less. |
 
-`trackers track` keeps only boxes with a confidence of 0.5 or more by default, so the second stage only receives boxes from 0.5 to below 0.6. A threshold of 0.6 or higher leaves it nothing. Keep the threshold well below `high_conf_det_threshold`.
+With a detection model, `trackers track` keeps only boxes with a confidence of 0.5 or more by default, so the second stage only receives boxes from 0.5 to below 0.6. Boxes from `--detection.mot_file` are not filtered by default. A threshold of 0.6 or higher leaves it nothing. Keep the threshold well below `high_conf_det_threshold`.
 
 `--detection.confidence` does not change the threshold of the model itself. The model first drops boxes below its own default, then the option filters what is left. RF-DETR models in `inference-models` 0.42 return only boxes above 0.4, so a lower value gives no more boxes. To go lower, pass the threshold to the model in Python, or run your own detector and give its boxes to `trackers track` with `--detection.mot_file`, which is not filtered by default.
 
