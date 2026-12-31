@@ -314,7 +314,7 @@ def evaluate_mot_sequences(
         FileNotFoundError: If `gt_dir` or `tracker_dir` does not exist.
         ValueError: If no sequences are found, if no `seqmap` is given and `gt_dir` has flat files next to a
             nested sequence without a flat file of the same name, because that sequence would be skipped,
-            if a `seqmap` entry is absolute, has a drive or leads out of the folder with `..`,
+            if a `seqmap` entry names no file (one that leads out of the folders is deprecated and only warns),
             if an unsupported metric family is requested, if `class_config`
             is neither a supported preset name nor a `MOTClassConfig`, if a ground-truth row not marked ignored
             has a class below 1 that `class_config` does not name, or if a file is invalid, for example because a

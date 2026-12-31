@@ -1569,6 +1569,21 @@ def _update_at(tracker: BaseTracker, step: int) -> sv.Detections:
     return tracker.update(sv.Detections(xyxy=box, confidence=np.array([0.9])))
 
 
+def _estimator_without(missing: str) -> Any:
+    """Factory of an estimator that has every member but `missing`."""
+
+    class _Partial:
+        def __init__(self, bbox: np.ndarray) -> None:
+            self.inner = XYXYStateEstimator(bbox)
+
+        def __getattr__(self, name: str) -> object:
+            if name == missing:
+                raise AttributeError(name)
+            return getattr(self.inner, name)
+
+    return _Partial
+
+
 class TestConstructorSettings:
     """All six trackers share one check of their constructor settings."""
 
@@ -1734,6 +1749,29 @@ class TestConstructorSettings:
         """An IoU class or an object that is no metric fails at construction with a hint."""
         with pytest.raises(TypeError, match=message):
             _instantiate(tracker_id, iou=value)
+
+    @pytest.mark.parametrize("missing", ["bbox_to_measurement", "get_state", "set_state"])
+    def test_ocsort_partial_estimator_survives_camera_motion_and_recovery(
+        self, missing: str, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """One missing member turns replay off, with a moving camera and a return at the timestamp of the miss."""
+        tracker = OCSORTTracker(
+            state_estimator_class=_estimator_without(missing), minimum_consecutive_frames=1, enable_cmc=True
+        )
+        shift = np.array([[1.0, 0.0, 3.0], [0.0, 1.0, 0.0]])
+        monkeypatch.setattr(tracker.cmc, "estimate", lambda *args, **kwargs: shift)
+        frame = np.zeros((120, 160, 3), dtype=np.uint8)
+        box = sv.Detections(xyxy=np.array([[10.0, 10.0, 60.0, 80.0]]), confidence=np.array([0.9]))
+
+        with pytest.warns(FutureWarning, match=missing) as caught:
+            tracker.update(box, frame=frame, timestamp=0.0)
+        for step in range(1, 3):
+            tracker.update(box, frame=frame, timestamp=step / 30)
+        tracker.update(sv.Detections.empty(), frame=frame, timestamp=0.1)
+        returned = tracker.update(box, frame=frame, timestamp=0.1)
+
+        assert len(returned) == 1
+        assert caught[0].filename == __file__
 
     @pytest.mark.parametrize(
         "estimator",

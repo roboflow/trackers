@@ -283,14 +283,16 @@ class OCSORTTracklet(BaseTracklet):
         missing = [
             name
             for name in ("bbox_to_measurement", "get_state", "set_state")
-            if not hasattr(self.state_estimator, name)
+            if not callable(getattr(self.state_estimator, name, None))
         ]
+        # Replay needs all three, so an estimator that lacks one (deprecated) gets no replay at all.
+        self._replays = not missing
         if missing:
             warnings.warn(
                 f"A state estimator without {', '.join(missing)} is deprecated for OCSORTTracker since 2.7.3 and "
                 "raises an error from 2.10.0.",
                 FutureWarning,
-                stacklevel=3,
+                stacklevel=4,
             )
         self._configure_noise()
         # Observation history for ORU and delta_t
@@ -505,9 +507,7 @@ class OCSORTTracklet(BaseTracklet):
             Predicted bounding box `[x1, y1, x2, y2]`.
         """
         if self.time_since_update == 0:
-            # Without `get_state` (deprecated) a lost track has no saved state, so nothing is replayed.
-            get_state = getattr(self.state_estimator, "get_state", None)
-            self._matched_state = None if get_state is None else get_state()
+            self._matched_state = self.state_estimator.get_state() if self._replays else None
         elif self._observed:  # went unmatched last frame
             self._freeze()
             self._observed = False
