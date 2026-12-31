@@ -143,9 +143,9 @@ class ScalableProcessNoise:
         """
         if not self._needs_calibration:
             return
-        Q = self.baseline_Q
-        self.sigma_a2 = Q[self.vel_idx, self.vel_idx].astype(np.float64)
-        self.extra_q_diagonal = np.diag(Q).astype(np.float64).copy()
+        baseline_noise = self.baseline_Q
+        self.sigma_a2 = baseline_noise[self.vel_idx, self.vel_idx].astype(np.float64)
+        self.extra_q_diagonal = np.diag(baseline_noise).astype(np.float64).copy()
         self._needs_calibration = False
 
     def build_Q(self, frame_step: float, frame_rate: float | None = None) -> NDArray[np.float64]:
@@ -203,9 +203,9 @@ class ScalableProcessNoise:
             if 1.0 - frame_step <= tolerance:
                 return self.baseline_Q.copy()
             # Velocity is per nominal frame, and its scaled variance may be fractional.
-            Q = self.baseline_Q.astype(np.result_type(self.baseline_Q.dtype, np.float64))
-            Q[self.vel_idx, self.vel_idx] /= max(frame_step, _MINIMUM_NOISE_FRAME_STEP) ** 2
-            return Q
+            process_noise = self.baseline_Q.astype(np.result_type(self.baseline_Q.dtype, np.float64))
+            process_noise[self.vel_idx, self.vel_idx] /= max(frame_step, _MINIMUM_NOISE_FRAME_STEP) ** 2
+            return process_noise
         self._ensure_calibrated()
         return self._dwna(frame_step)
 
@@ -220,7 +220,7 @@ class ScalableProcessNoise:
             blocks scaled by ``frame_step`` and non-kinematic diagonal entries
             taken from the one-frame reference.
         """
-        Q = np.zeros((self.dim_x, self.dim_x), dtype=np.float64)
+        process_noise = np.zeros((self.dim_x, self.dim_x), dtype=np.float64)
         dt2 = frame_step * frame_step
         dt3 = dt2 * frame_step
         dt4 = dt2 * dt2
@@ -228,13 +228,13 @@ class ScalableProcessNoise:
             p_i = int(p)
             v_i = int(v)
             sa2 = float(self.sigma_a2[k])
-            Q[p_i, p_i] = sa2 * dt4 / 4.0
-            Q[p_i, v_i] = sa2 * dt3 / 2.0
-            Q[v_i, p_i] = sa2 * dt3 / 2.0
-            Q[v_i, v_i] = sa2 * dt2
+            process_noise[p_i, p_i] = sa2 * dt4 / 4.0
+            process_noise[p_i, v_i] = sa2 * dt3 / 2.0
+            process_noise[v_i, p_i] = sa2 * dt3 / 2.0
+            process_noise[v_i, v_i] = sa2 * dt2
         for i in self._nonkinematic_idx:
-            Q[i, i] = float(self.extra_q_diagonal[i])
-        return Q
+            process_noise[i, i] = float(self.extra_q_diagonal[i])
+        return process_noise
 
 
 @dataclass
