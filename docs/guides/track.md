@@ -265,7 +265,7 @@ Visualization renders tracking results for debugging, demos, and qualitative eva
     trackers track --source 0 --display
     ```
 
-    The CLI reads the frame rate from local video files. Webcams, network streams (also video files at an `http://` URL) and image folders are processed as 30 FPS, both by the tracker and in the output video. `--tracker.frame_rate` changes the tracker value only. The CLI has no timestamp option; for irregular or dropped frames, use Python and pass `timestamp` to `update()`, as in [Dynamic frame rate](#variable-frame-rate).
+    The CLI reads the frame rate from local video files and from network sources such as `rtmp://` or `udp://`. Webcams, `rtsp://` streams, `http://` and `https://` URLs (also video files served there) and image folders are processed as 30 FPS, both by the tracker and in the output video. `--tracker.frame_rate` changes the tracker value only. The CLI has no timestamp option; for irregular or dropped frames, use Python and pass `timestamp` to `update()`, as in [Dynamic frame rate](#variable-frame-rate).
 
 === "Python"
 

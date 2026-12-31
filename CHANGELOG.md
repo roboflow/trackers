@@ -14,6 +14,8 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 
 ## [Unreleased]
 
+- _Fixed:_ **OC-SORT keeps tracking when a lost track returns as a box without width or height** — the next `update()` raised `ValueError` about non-finite values. When a lost track returns, a box about `2e19` pixels wide and 10 tall no longer leaves the filter state non-finite either ([b392b2ca](https://github.com/roboflow/trackers/commit/b392b2ca)).
+
 - _Fixed:_ **OC-SORT recovers lost tracks correctly after uneven time gaps** — when a lost track returned, its missed steps were all replayed with the last time gap. An object moving at 150 px/s could come back at about 64 px/s after gaps of 1, 1 and 8 frames. Replay uses the elapsed gap, including recovery on a repeated timestamp. Sparse gaps use larger replay steps to bound work. With camera motion compensation enabled, fixed-rate recovery can also change ([#741](https://github.com/roboflow/trackers/pull/741)).
 
 - **New docs pages: Count Objects and Troubleshooting** — plus sections on the detector threshold, several classes, when an ID first appears, track IDs in MOT results and moving from `sv.ByteTrack`. List options in the guides are now quoted, so they work in zsh ([#735](https://github.com/roboflow/trackers/pull/735)).
