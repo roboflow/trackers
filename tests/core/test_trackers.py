@@ -19,6 +19,7 @@ Sections
 
 from __future__ import annotations
 
+import inspect
 import warnings
 from functools import partial, update_wrapper
 from typing import Any
@@ -1647,6 +1648,38 @@ class TestConstructorSettings:
 
         tracker.update(_detection(_TRACKED_BOX))
         assert [track.state_estimator for track in tracker.tracks] == [prepared]
+
+    @pytest.mark.parametrize(
+        "call",
+        [
+            pytest.param(staticmethod(lambda bbox: XYXYStateEstimator(bbox)), id="static"),
+            pytest.param(classmethod(lambda cls, bbox: XYXYStateEstimator(bbox)), id="class"),
+        ],
+    )
+    def test_factory_with_unusual_call_method_tracks(self, call: object) -> None:
+        """Python 3.10 reads a static `__call__` without its argument, which must not refuse the factory."""
+        factory = type("Factory", (), {"__call__": call})()
+
+        tracker = _instantiate("sort", state_estimator_class=factory, minimum_consecutive_frames=1)
+
+        tracker.update(_detection(_TRACKED_BOX))
+        assert [type(track.state_estimator) for track in tracker.tracks] == [XYXYStateEstimator]
+
+    def test_factory_with_unreadable_signature_tracks(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Python 3.14 raises NameError for an annotation that names a type imported only for type checking."""
+
+        def unresolved(*args: object, **kwargs: object) -> None:
+            raise NameError("name 'Array' is not defined")
+
+        def factory(bbox: np.ndarray) -> XYXYStateEstimator:
+            return XYXYStateEstimator(bbox)
+
+        with monkeypatch.context() as patched:
+            patched.setattr(inspect, "signature", unresolved)
+            tracker = _instantiate("sort", state_estimator_class=factory, minimum_consecutive_frames=1)
+
+        tracker.update(_detection(_TRACKED_BOX))
+        assert [type(track.state_estimator) for track in tracker.tracks] == [XYXYStateEstimator]
 
     @pytest.mark.parametrize("tracker_id", _SETTINGS_TRACKER_IDS)
     def test_class_that_refuses_the_sample_box_still_tracks(self, tracker_id: str) -> None:

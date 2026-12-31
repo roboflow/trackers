@@ -16,6 +16,7 @@ import warnings
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, fields, is_dataclass
+from functools import partialmethod
 from numbers import Real
 from typing import Any, ClassVar, Protocol, Union, cast, get_args, get_origin, get_type_hints
 
@@ -401,11 +402,14 @@ def _accepts_box(value: Callable[..., Any]) -> bool:
     """Return whether ``value`` can be called with one box, whatever it then does with it."""
     if inspect.isabstract(value):
         return False
+    # Some Python versions drop the argument of a `__call__` that is not a plain method, such as a static one.
+    if isinstance(inspect.getattr_static(type(value), "__call__", None), (staticmethod, classmethod, partialmethod)):
+        return True
     try:
         # A wrapper is called with its own signature, not with that of the function it wraps.
         signature = inspect.signature(value, follow_wrapped=False)
-    except ValueError:
-        return True  # Python cannot read the signature, so leave the call to the first detection.
+    except Exception:  # For example an annotation that cannot be resolved. Leave the call to the first detection.
+        return True
     try:
         signature.bind(None)
     except TypeError:
