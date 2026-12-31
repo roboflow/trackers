@@ -1770,7 +1770,7 @@ class TestConstructorSettings:
         tracker.update(sv.Detections.empty(), frame=frame, timestamp=0.1)
         returned = tracker.update(box, frame=frame, timestamp=0.1)
 
-        assert len(returned) == 1
+        assert returned.tracker_id.tolist() == [0]
         assert caught[0].filename == __file__
 
     @pytest.mark.parametrize(
@@ -1791,7 +1791,7 @@ class TestConstructorSettings:
 
         assert ids[-1] == [0]
         assert len(missed) == 0
-        assert len(returned) == 1
+        assert returned.tracker_id.tolist() == [0]
 
     @pytest.mark.parametrize("tracker_id", ["botsort", "mcbyte"])
     @pytest.mark.parametrize(
