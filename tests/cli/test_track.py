@@ -1660,6 +1660,68 @@ class TestTrackCommandSourceAndOutputMistakes:
         assert capsys.readouterr().err.replace("\\", "/").startswith(f"Error: {message}")
         assert set(tmp_path.rglob("*")) == before
 
+    @pytest.mark.parametrize(
+        ("names", "source", "output"),
+        [
+            pytest.param(["1.webp", "2.webp"], "frames", "frames/result.webp", id="new-webp-in-webp-folder"),
+            pytest.param(["1.webp", "2.webp"], "frames", "frames/result.png", id="new-png-in-webp-folder"),
+            pytest.param(["1.png", "1.webp"], "frames/%d.webp", "frames/1.webp", id="webp-frame-of-numbered-source"),
+        ],
+    )
+    def test_webp_that_could_be_read_is_kept(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], names: list[str], source: str, output: str
+    ) -> None:
+        """A `.webp` output is refused where the run, or the next run over the folder, reads it as a frame."""
+        (tmp_path / "frames").mkdir()
+        for name in names:
+            assert _write_image(tmp_path / "frames" / name, np.zeros((32, 32, 3), dtype=np.uint8))
+        before = {path: path.read_bytes() for path in (tmp_path / "frames").iterdir()}
+
+        exit_code = track_command(
+            source=str(tmp_path / source),
+            detection=DetectionOptions(mot_file=_write_mot_file(tmp_path / "det.txt")),
+            output=OutputOptions(mot_results=tmp_path / output, overwrite=True),
+        )
+
+        assert exit_code == 1
+        assert capsys.readouterr().err.startswith("Error: --output.mot_results is an image in the --source folder: ")
+        assert {path: path.read_bytes() for path in (tmp_path / "frames").iterdir()} == before
+
+    @pytest.mark.parametrize("output", ["frames/result.webp", "frames/notes.webp"])
+    def test_webp_beside_other_images_takes_results(self, tmp_path: Path, output: str) -> None:
+        """A folder source skips `.webp` files beside other images, so results may go to one."""
+        folder = _write_image_folder(tmp_path / "frames", frame_count=2)
+        (folder / "notes.webp").write_bytes(b"not a frame")
+
+        exit_code = track_command(
+            source=str(folder),
+            detection=DetectionOptions(mot_file=_write_mot_file(tmp_path / "det.txt")),
+            tracker=TrackerOptions(name="cbiou"),  # confirms boxes on the first frame, so every frame gives a row
+            output=OutputOptions(mot_results=tmp_path / output, overwrite=True),
+        )
+
+        assert exit_code == 0
+        assert _written_confidences(tmp_path / output) == {0.9}
+
+    def test_video_link_to_folder_that_results_create_holds_video(self, tmp_path: Path) -> None:
+        """A link to a folder that does not exist yet stands for `output.mp4` in it once the results create it."""
+        try:
+            (tmp_path / "alias.mp4").symlink_to("runs", target_is_directory=True)
+        except OSError as exc:
+            pytest.skip(f"Links are unavailable: {exc}")
+        results = tmp_path / "runs" / "tracks.txt"
+
+        exit_code = track_command(
+            source=str(_write_image_folder(tmp_path / "frames")),
+            detection=DetectionOptions(mot_file=_write_mot_file(tmp_path / "det.txt")),
+            tracker=TrackerOptions(name="cbiou"),
+            output=OutputOptions(video=tmp_path / "alias.mp4", mot_results=results),
+        )
+
+        assert exit_code == 0
+        assert _written_confidences(results) == {0.9}
+        assert len(list(frames_from_source(tmp_path / "runs" / "output.mp4"))) == 5
+
     def test_results_in_missing_folder_named_like_video_do_not_move_video(self, tmp_path: Path) -> None:
         """`--output.video out` writes `out.mp4`, also when the results create a folder `out` during the run.
 
