@@ -56,6 +56,27 @@ DEFAULT_CONFIDENCE = 0.5
 DEFAULT_DEVICE = "auto"
 DEFAULT_REID_MODEL = "fastreid_mot17_sbs50"
 
+# A missing `--output.video` with one of these suffixes is a file. Any other one, as in `run.v1`, can end a folder name.
+_VIDEO_SUFFIXES = frozenset(
+    {
+        ".3gp",
+        ".avi",
+        ".flv",
+        ".m2ts",
+        ".m4v",
+        ".mkv",
+        ".mov",
+        ".mp4",
+        ".mpeg",
+        ".mpg",
+        ".mts",
+        ".ogv",
+        ".ts",
+        ".webm",
+        ".wmv",
+    }
+)
+
 # Re-exported: the palette moved to _annotate so that inspect draws tracklets in
 # the same colours, and track's own callers keep importing it from here.
 COLOR_PALETTE = _COLOR_PALETTE
@@ -398,7 +419,8 @@ def track_command(
     Returns:
         Exit code: ``0`` on success, ``1`` on validation error, when a live
         source (webcam or network stream) is lost, or when reading a frame fails
-        or gives no frame at all.
+        or gives no frame at all. An HTTP source that ends without having reported
+        a length may be a finished recording, so it only gives a warning.
     """
     if detection is None:
         detection = DetectionOptions()
@@ -555,7 +577,9 @@ def _video_output_path(video: Path, mot_results: Path | None) -> Path:
         OSError: If the paths cannot be inspected.
     """
     default = video / "output.mp4"
-    is_folder = not video.suffix and mot_results is not None and _is_inside(mot_results, video)
+    is_folder = (
+        video.suffix.lower() not in _VIDEO_SUFFIXES and mot_results is not None and _is_inside(mot_results, video)
+    )
     # Results that take the default name leave the video its file name, `video.mp4`.
     if is_folder and not _is_same_file(cast(Path, mot_results), default):
         return default
@@ -681,8 +705,7 @@ def _open_frames(source: str, source_info: _SourceInfo) -> tuple[Iterator[tuple[
 
     Returns:
         ``(frames, reported_frames)``. ``reported_frames`` is the number of frames that a recording served over a
-        network reports. It is ``None`` for files and directories, and for a live source, which reports none and can
-        only end because it was lost.
+        network reports. It is ``None`` for files and directories, and for a live source, which reports none.
 
     Raises:
         ValueError: If a live source cannot be opened.
@@ -693,6 +716,14 @@ def _open_frames(source: str, source_info: _SourceInfo) -> tuple[Iterator[tuple[
     frame_count = capture.get(cv2.CAP_PROP_FRAME_COUNT)
     is_recording = source_info.source_type == "stream" and frame_count > 0
     return _read_frames(_iter_capture_frames(capture, source)), int(frame_count) if is_recording else None
+
+
+def _may_be_recording(source: str) -> bool:
+    """Return whether a network source of unknown length can be a recording that ends by itself.
+
+    HTTP serves video files and cameras alike. Webcams and the streaming protocols, such as ``rtsp://``, are live.
+    """
+    return source.lower().startswith(("http://", "https://"))
 
 
 def _uses_frames(tracker: BaseTracker) -> bool:
@@ -745,6 +776,7 @@ def _run_with_source(
     frame_idx = 0
     source_lost = False
     ended_early = False
+    ended_unexplained = False
 
     with suppress(KeyboardInterrupt):
         try:
@@ -800,7 +832,9 @@ def _run_with_source(
                             interrupted = True
                             break
             else:
-                source_lost = source_info.is_live and reported_frames is None
+                has_unknown_length = source_info.is_live and reported_frames is None
+                ended_unexplained = has_unknown_length and frame_idx > 0 and _may_be_recording(source)
+                source_lost = has_unknown_length and not ended_unexplained
                 ended_early = reported_frames is not None and frame_idx < reported_frames
                 if frame_idx == 0 and not source_lost:
                     raise _FrameReadError(
@@ -819,6 +853,12 @@ def _run_with_source(
         print(
             f"Warning: The network source ended after {frame_idx} of {reported_frames} reported frames. "
             "The reported number can be approximate, but frames may be missing.",
+            file=sys.stderr,
+        )
+    if ended_unexplained:
+        print(
+            f"Warning: The network source ended after {frame_idx} frame(s) and did not report its length. "
+            "A recording ends this way, but so does a live stream that was lost.",
             file=sys.stderr,
         )
     return 0

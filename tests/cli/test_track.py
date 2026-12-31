@@ -1054,8 +1054,23 @@ class TestTrackCommandFiltersThatMatchNothing:
 class TestTrackCommandLostSource:
     """A live source that ends by itself is a failure, while a finished recording is a success."""
 
-    @pytest.mark.parametrize("source", ["0", "rtsp://camera/stream", "http://camera/live.mjpg", "udp://127.0.0.1:1234"])
-    @pytest.mark.parametrize("readable_frames", [pytest.param(5, id="drops-later"), pytest.param(0, id="no-frame")])
+    @pytest.mark.parametrize(
+        ("source", "readable_frames"),
+        [
+            *[
+                (source, readable_frames)
+                for source in (
+                    "0",
+                    "rtsp://camera/stream",
+                    "rtmp://camera/live",
+                    "udp://127.0.0.1:1234",
+                    "srt://127.0.0.1:1234",
+                )
+                for readable_frames in (5, 0)
+            ],
+            ("http://camera/live.mjpg", 0),
+        ],
+    )
     def test_dropped_live_source_exits_with_error(
         self,
         tmp_path: Path,
@@ -1176,17 +1191,21 @@ class TestTrackCommandLostSource:
         assert "lost" not in capsys.readouterr().err
 
     @pytest.mark.parametrize(
-        ("source", "reported_frames", "stop_with", "warns"),
+        ("source", "reported_frames", "stop_with", "warning"),
         [
-            pytest.param("https://host/clip.mp4", 12.0, None, True, id="network-short"),
-            pytest.param("https://host/clip.mp4", 5.0, None, False, id="network-complete"),
-            pytest.param("https://host/clip.mp4", 3.0, None, False, id="network-longer-than-reported"),
-            pytest.param("https://host/clip.mp4", 12.0, "ctrl-c", False, id="network-ctrl-c"),
-            pytest.param("https://host/clip.mp4", 12.0, "quit-key", False, id="network-quit-key"),
-            pytest.param("clip.mp4", 12.0, None, False, id="local-short"),
+            pytest.param("https://host/clip.mp4", 12.0, None, "5 of 12 reported frames", id="network-short"),
+            pytest.param("https://host/clip.mp4", 5.0, None, None, id="network-complete"),
+            pytest.param("https://host/clip.mp4", 3.0, None, None, id="network-longer-than-reported"),
+            pytest.param("https://host/clip.mp4", 12.0, "ctrl-c", None, id="network-ctrl-c"),
+            pytest.param("https://host/clip.mp4", 12.0, "quit-key", None, id="network-quit-key"),
+            pytest.param("https://host/clip.mp4", 0.0, None, "did not report its length", id="https-unknown-length"),
+            pytest.param("HTTP://host/clip", 0.0, None, "did not report its length", id="http-unknown-length"),
+            pytest.param("https://host/clip.mp4", 0.0, "ctrl-c", None, id="unknown-length-ctrl-c"),
+            pytest.param("https://host/clip.mp4", 0.0, "quit-key", None, id="unknown-length-quit-key"),
+            pytest.param("clip.mp4", 12.0, None, None, id="local-short"),
         ],
     )
-    def test_network_recording_that_ends_early_warns(
+    def test_network_recording_that_may_be_incomplete_warns(
         self,
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
@@ -1194,11 +1213,12 @@ class TestTrackCommandLostSource:
         source: str,
         reported_frames: float,
         stop_with: str | None,
-        warns: bool,
+        warning: str | None,
     ) -> None:
         """Five frames arrive.
 
-        Fewer than reported is worth a warning, not an error, as reports can be approximate.
+        Fewer than reported is worth a warning, not an error, as reports can be approximate. So is an unknown length,
+        because a finished recording then looks like a lost camera.
         """
         monkeypatch.setattr(_FakeCapture, "frame_count", reported_frames)
         monkeypatch.setattr(_FakeCapture, "error_at_end", KeyboardInterrupt if stop_with == "ctrl-c" else None)
@@ -1212,10 +1232,12 @@ class TestTrackCommandLostSource:
             display=stop_with == "quit-key",
         )
 
-        warnings = [line for line in capsys.readouterr().err.splitlines() if line.startswith("Warning: ")]
+        captured = capsys.readouterr()
+        warnings = [line for line in captured.err.splitlines() if line.startswith("Warning: ")]
         assert exit_code == 0
-        assert len(warnings) == warns
-        assert all("ended after 5 of 12 reported frames" in warning for warning in warnings)
+        assert "(source lost)" not in captured.out
+        assert len(warnings) == (warning is not None)
+        assert all("ended after 5 " in line and str(warning) in line for line in warnings)
 
     @pytest.mark.parametrize(
         ("failure", "message", "rows"),
@@ -1588,6 +1610,15 @@ class TestTrackCommandSourceAndOutputMistakes:
             pytest.param(
                 "out", "out.mp4/output.mp4", "--output.mot_results is inside --output.video", id="suffix-added-to-video"
             ),
+            pytest.param(
+                "OUT.MP4", "OUT.MP4/tracks.txt", "--output.mot_results is inside --output.video", id="upper-case-suffix"
+            ),
+            pytest.param(
+                "run.v1",
+                "run.v1/output.mp4",
+                "--output.mot_results is inside --output.video",
+                id="results-named-like-video-in-dotted-folder",
+            ),
             pytest.param("out/a.mp4", "out", "--output.video is inside --output.mot_results", id="video-in-results"),
             pytest.param("folder", None, "Output path 'folder/output.mp4' is a folder", id="video-is-folder"),
             pytest.param(None, "folder", "Output path 'folder' is a folder", id="results-is-folder"),
@@ -1646,19 +1677,21 @@ class TestTrackCommandSourceAndOutputMistakes:
         assert _written_confidences(results) == {0.9}
         assert len(list(frames_from_source(tmp_path / "out.mp4"))) == 5
 
-    def test_video_goes_into_missing_folder_that_holds_the_results(self, tmp_path: Path) -> None:
+    @pytest.mark.parametrize("folder", ["runs", "run.v1"])
+    def test_video_goes_into_missing_folder_that_holds_the_results(self, tmp_path: Path, folder: str) -> None:
         """`--output.video runs` writes `runs/output.mp4` when the results create the folder `runs`."""
-        results = tmp_path / "runs" / "tracks.txt"
+        results = tmp_path / folder / "tracks.txt"
 
         exit_code = track_command(
             source=str(_write_image_folder(tmp_path / "frames")),
             detection=DetectionOptions(mot_file=_write_mot_file(tmp_path / "det.txt")),
             tracker=TrackerOptions(name="cbiou"),
-            output=OutputOptions(video=tmp_path / "runs", mot_results=results),
+            output=OutputOptions(video=tmp_path / folder, mot_results=results),
         )
 
         assert exit_code == 0
-        assert len(list(frames_from_source(tmp_path / "runs" / "output.mp4"))) == 5
+        assert _written_confidences(results) == {0.9}
+        assert len(list(frames_from_source(tmp_path / folder / "output.mp4"))) == 5
 
     @pytest.mark.skipif(os.name == "nt", reason="Windows does not allow a colon in a file name")
     @pytest.mark.parametrize(
@@ -1771,11 +1804,21 @@ class TestTrackCommandSourceAndOutputMistakes:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ignores_case: bool
     ) -> None:
         """Both answers of the file system are followed on every platform."""
-        monkeypatch.setattr(os.path, "normcase", lambda path: path)  # Windows folds the case before asking
+        monkeypatch.setattr(os.path, "normcase", str.lower)  # as on Windows, where a folder can be case-sensitive
         monkeypatch.setattr("trackers.io.paths._names_one_file", lambda *args: ignores_case)
 
         assert _is_same_file(tmp_path / "new" / "a.txt", tmp_path / "new" / "A.txt") is ignores_case
         assert not _is_same_file(tmp_path / "new" / "a.txt", tmp_path / "new" / "b.txt")
+
+    @pytest.mark.parametrize("is_one_file", [True, False])
+    def test_existing_files_differing_in_case_are_compared_by_identity(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, is_one_file: bool
+    ) -> None:
+        """`Clip.mp4` and `clip.mp4` are two files in a case-sensitive folder, also on Windows."""
+        monkeypatch.setattr(os.path, "normcase", str.lower)  # as on Windows
+        monkeypatch.setattr(os.path, "samefile", lambda *args: is_one_file)
+
+        assert _is_same_file(tmp_path / "Clip.mp4", tmp_path / "clip.mp4") is is_one_file
 
     @pytest.mark.parametrize(
         ("source", "video", "mot_results", "written"),

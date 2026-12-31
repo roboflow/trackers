@@ -1616,8 +1616,7 @@ class TestConstructorSettings:
             pytest.param(XYXYStateEstimator(np.array([0.0, 0.0, 10.0, 10.0])), id="instance"),
             pytest.param(BaseStateEstimator, id="abstract-class"),
             pytest.param(GIoU, id="unrelated-class"),
-            pytest.param(lambda bbox: None, id="factory-of-none"),
-            pytest.param(lambda bbox: object(), id="factory-of-another-object"),
+            pytest.param(list, id="class-of-another-object"),
             pytest.param(lambda: XYXYStateEstimator(np.zeros(4)), id="factory-without-box"),
         ],
     )
@@ -1628,25 +1627,42 @@ class TestConstructorSettings:
 
     @pytest.mark.parametrize("tracker_id", _SETTINGS_TRACKER_IDS)
     @pytest.mark.parametrize("wrapped", [False, True], ids=["function", "wrapped-partial"])
-    def test_factory_that_refuses_the_sample_box_still_tracks(self, tracker_id: str, wrapped: bool) -> None:
-        """Such a factory worked in 2.7.2: it warns, and its estimators are used."""
+    def test_factory_is_not_called_before_the_first_detection(self, tracker_id: str, wrapped: bool) -> None:
+        """A factory that hands out one prepared estimator still has it for the first track."""
+        prepared = XYXYStateEstimator(np.array(_TRACKED_BOX))
+        pool = [prepared]
 
-        def larger_than(limit: int, bbox: np.ndarray) -> XYXYStateEstimator:
-            if bbox[2] - bbox[0] <= limit:
-                raise ValueError("box too small")
-            return XYXYStateEstimator(bbox)
+        def take(estimators: list[XYXYStateEstimator], bbox: np.ndarray) -> XYXYStateEstimator:
+            return estimators.pop()
 
-        def large_boxes_only(bbox: np.ndarray) -> XYXYStateEstimator:
-            return larger_than(20, bbox)
+        def factory(bbox: np.ndarray) -> XYXYStateEstimator:
+            return take(pool, bbox)
 
         if wrapped:
-            large_boxes_only = update_wrapper(partial(larger_than, 20), larger_than)
+            factory = update_wrapper(partial(take, pool), take)
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            tracker = _instantiate(tracker_id, state_estimator_class=factory, minimum_consecutive_frames=1)
+
+        tracker.update(_detection(_TRACKED_BOX))
+        assert [track.state_estimator for track in tracker.tracks] == [prepared]
+
+    @pytest.mark.parametrize("tracker_id", _SETTINGS_TRACKER_IDS)
+    def test_class_that_refuses_the_sample_box_still_tracks(self, tracker_id: str) -> None:
+        """Such a class worked in 2.7.2: it warns, and its estimators are used."""
+
+        class LargeBoxesOnly(XYXYStateEstimator):
+            def __init__(self, bbox: np.ndarray) -> None:
+                if bbox[2] - bbox[0] <= 20:
+                    raise ValueError("box too small")
+                super().__init__(bbox)
 
         with pytest.warns(FutureWarning, match=r"from 2\.10\.0 this raises TypeError"):
-            tracker = _instantiate(tracker_id, state_estimator_class=large_boxes_only, minimum_consecutive_frames=1)
+            tracker = _instantiate(tracker_id, state_estimator_class=LargeBoxesOnly, minimum_consecutive_frames=1)
 
         tracker.update(_detection((100.0, 100.0, 160.0, 280.0)))
-        assert [type(track.state_estimator) for track in tracker.tracks] == [XYXYStateEstimator]
+        assert [type(track.state_estimator) for track in tracker.tracks] == [LargeBoxesOnly]
 
     @pytest.mark.parametrize("tracker_id", [*IOU_TRACKER_IDS, "mcbyte"])
     @pytest.mark.parametrize(

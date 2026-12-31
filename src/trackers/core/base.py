@@ -359,25 +359,33 @@ def _missing_members(value: Any, names: Sequence[str]) -> str:
 
 
 def _check_state_estimator_class(value: Any, members: Sequence[str]) -> None:
-    """Check that calling ``value`` with a box gives a state estimator, by doing it once with a sample box.
+    """Check that ``value`` can build a state estimator from a box.
+
+    A class is called once with a sample box to check what it builds. Any other callable is only checked for taking a
+    box: it may hand out prepared estimators, so a call here would change what the first detection gets.
 
     Args:
         value: The ``state_estimator_class`` setting: a class or any other callable that takes a box.
         members: Attributes and methods that the tracker uses on an estimator.
 
     Raises:
-        TypeError: If ``value`` is not callable, cannot be called with a box, or the result lacks one of ``members``.
+        TypeError: If ``value`` is not callable, cannot be called with a box, or is a class whose result lacks one of
+            ``members``.
     """
     expected = "state_estimator_class must be a state estimator class such as XYXYStateEstimator"
     if not callable(value):
         raise TypeError(f"{expected}, got {value!r}")
+    if not isinstance(value, type):
+        if not _accepts_box(value):
+            raise TypeError(f"{expected}, got {value!r}, which cannot be called with a box")
+        return
     try:
         estimator = value(np.array([0.0, 0.0, 10.0, 10.0]))
     except Exception as e:
         message = f"{expected}, got {value!r}, which fails for a box: {e}"
         if not _accepts_box(value):
             raise TypeError(message) from e
-        # A factory may refuse the sample box and still work for the boxes of a video.
+        # A class may refuse the sample box and still work for the boxes of a video.
         warnings.warn(
             f"{message}. Deprecated since 2.7.3: from 2.10.0 this raises TypeError. Make it accept the box "
             "[0, 0, 10, 10].",
@@ -595,8 +603,9 @@ class BaseTracker(ABC):
                 with their thresholds. Above 1 when appearance is added to the IoU.
 
         Raises:
-            TypeError: If ``state_estimator_class`` does not build a state estimator from a sample box, or ``iou`` is
-                not an IoU metric instance. Both must have all that this tracker uses.
+            TypeError: If ``state_estimator_class`` cannot be called with a box or is a class that does not build a
+                state estimator from a sample box, or if ``iou`` is not an IoU metric instance. The estimator of a class
+                and the metric must have all that this tracker uses.
 
         Warns:
             UserWarning: If a confidence threshold is outside 0 to 1, an IoU threshold is above 1, or

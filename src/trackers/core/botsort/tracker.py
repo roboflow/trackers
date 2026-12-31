@@ -358,8 +358,11 @@ class BoTSORTTracker(BaseTracker):
         # count, the tracks or the camera-motion estimator change, and give the timestamp
         # back on an error, so that the same call can be retried.
         det_embeddings: np.ndarray | None = None
+        mask_boxes = high_boxes
         if self.reid_model is not None and frame is not None and len(high_boxes) > 0:
             try:
+                # An encoder that edits its boxes in place must not move the mask of the camera-motion estimate.
+                mask_boxes = high_boxes.copy()
                 # Camera motion is estimated from the same frame later, so an encoder that works in place gets a copy.
                 encoder_frame = frame if self.cmc is None else frame.copy()
                 det_embeddings = extract_detection_embeddings(self.reid_model, encoder_frame, high_boxes)
@@ -411,8 +414,7 @@ class BoTSORTTracker(BaseTracker):
                 # re-initializes instead of re-applying motion already compensated.
                 self.cmc.reset()
         elif self.cmc is not None and frame is not None:
-            mask_boxes = high_boxes if len(high_boxes) > 0 else None
-            H = self.cmc.estimate(frame, mask_boxes)
+            H = self.cmc.estimate(frame, mask_boxes if len(mask_boxes) > 0 else None)
         CMC.apply_batch(H, self.tracks)  # None (no CMC this step) is a no-op
 
         # Cache each tracklet's predicted state bbox once per update. Track state

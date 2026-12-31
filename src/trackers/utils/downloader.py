@@ -175,6 +175,9 @@ def _write_zip_member(
     An existing file is replaced by a new one, not written in place. Only its mode bits are kept. Owner, group, ACL and
     extended attributes are those that a file newly created there gets.
 
+    A folder without write permission takes no temporary file. An existing `target` is then written in place, so an
+    interrupted copy leaves it incomplete.
+
     Args:
         zip_file: Open archive.
         zip_info: File member to write.
@@ -191,7 +194,19 @@ def _write_zip_member(
 
     # The name does not contain the member's own, which may already be as long as the filesystem allows.
     temp_path = target.with_name(f".trackers-{secrets.token_hex(8)}")
-    temp_fd = os.open(temp_path, flags | os.O_CREAT | os.O_EXCL, 0o666, dir_fd=dir_fd)
+    # Until it gets the mode of the file it replaces, nobody else may open it.
+    temp_mode = 0o666 if existing_mode is None else 0o600
+    try:
+        temp_fd = os.open(temp_path, flags | os.O_CREAT | os.O_EXCL, temp_mode, dir_fd=dir_fd)
+    except PermissionError:
+        if existing_mode is None:
+            raise
+        with (
+            zip_file.open(zip_info, "r") as source,
+            os.fdopen(os.open(target, flags | os.O_TRUNC, dir_fd=dir_fd), "wb") as existing,
+        ):
+            shutil.copyfileobj(source, existing, length=_CHUNK_SIZE_BYTES)
+        return
     try:
         with os.fdopen(temp_fd, "wb") as staged, zip_file.open(zip_info, "r") as source:
             # Windows has only the read-only flag, and a read-only target was refused above.
@@ -260,7 +275,8 @@ def _extract_zip(zip_path: Path, output_dir: Path) -> None:
     The guarantee is per file, not for the whole archive. Each file is replaced
     only after its new content is complete, so after an interruption the files
     already reached are new and the others are as they were. Extracting again
-    completes the directory.
+    completes the directory. In a folder without write permission, existing files
+    are written in place instead, without this guarantee.
 
     A replaced file keeps its mode bits, but not its owner, group, ACL or extended
     attributes. It gets the ones of a new file, as described in `_write_zip_member`.

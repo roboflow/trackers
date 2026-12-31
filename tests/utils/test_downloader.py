@@ -11,6 +11,7 @@ import stat
 import sys
 import zipfile
 from collections.abc import Callable
+from contextlib import nullcontext
 from pathlib import Path
 from typing import IO
 
@@ -298,6 +299,77 @@ class TestExtractZipReplacesFiles:
 
         assert extracted.read_text() == "new payload"
         assert stat.S_IMODE(extracted.stat().st_mode) == expected_mode
+
+    @pytest.mark.skipif(os.name == "nt", reason="Windows has no Unix permission bits")
+    @pytest.mark.parametrize("extract", _EXTRACTORS)
+    @pytest.mark.parametrize(
+        ("existing_mode", "created_mode"), [pytest.param(None, 0o644, id="new"), pytest.param(0o640, 0o600, id="0640")]
+    )
+    def test_temporary_file_is_private_until_it_gets_the_old_mode(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        extract: Callable[[Path, Path], None],
+        existing_mode: int | None,
+        created_mode: int,
+    ) -> None:
+        """Other users cannot open the copy of a file they may not read, while a new file has the usual mode at once."""
+        zip_path = tmp_path / "archive.zip"
+        output_dir = tmp_path / "output"
+        output_dir.mkdir()
+        _write_zip(zip_path, [("file.txt", "new payload")])
+        if existing_mode is not None:
+            (output_dir / "file.txt").write_text("old payload")
+            (output_dir / "file.txt").chmod(existing_mode)
+        original_open = downloader.os.open
+        created_modes: list[int] = []
+
+        def recording_open(
+            path: os.PathLike[str] | str, flags: int, mode: int = 0o777, *, dir_fd: int | None = None
+        ) -> int:
+            fd = original_open(path, flags, mode, dir_fd=dir_fd)
+            if flags & os.O_CREAT:
+                created_modes.append(stat.S_IMODE(os.fstat(fd).st_mode))
+            return fd
+
+        monkeypatch.setattr(downloader.os, "open", recording_open)
+        previous_mask = os.umask(0o022)
+        try:
+            extract(zip_path, output_dir)
+        finally:
+            os.umask(previous_mask)
+
+        assert created_modes == [created_mode]
+
+    @pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="Only checked for Unix users without root access")
+    @pytest.mark.parametrize("extract", _EXTRACTORS)
+    @pytest.mark.parametrize(
+        ("member", "written"),
+        [pytest.param("file.txt", True, id="existing-file"), pytest.param("new.txt", False, id="new-file")],
+    )
+    def test_folder_without_write_permission_takes_only_existing_files(
+        self, tmp_path: Path, extract: Callable[[Path, Path], None], member: str, written: bool
+    ) -> None:
+        """A writable file there is overwritten in place, because the folder takes no temporary file."""
+        zip_path = tmp_path / "archive.zip"
+        output_dir = tmp_path / "output"
+        output_dir.mkdir()
+        existing = output_dir / "file.txt"
+        existing.write_text("old and longer payload")
+        existing.chmod(0o640)
+        _write_zip(zip_path, [(member, "new payload")])
+
+        output_dir.chmod(0o500)
+        try:
+            with nullcontext() if written else pytest.raises(PermissionError):
+                extract(zip_path, output_dir)
+        finally:
+            output_dir.chmod(0o700)
+
+        assert {path.name: path.read_text() for path in output_dir.iterdir()} == {
+            "file.txt": "new payload" if written else "old and longer payload"
+        }
+        assert stat.S_IMODE(existing.stat().st_mode) == 0o640
 
     @pytest.mark.skipif(os.name == "nt", reason="O_NOFOLLOW is Unix-only")
     @pytest.mark.parametrize("extract", _EXTRACTORS)

@@ -443,30 +443,34 @@ class TestEncoderFailure:
 
 
 class _InPlaceReIDEncoder(_KeyedReIDEncoder):
-    """Encoder that preprocesses the frame it receives in place."""
+    """Encoder that preprocesses the frame and the boxes it receives in place."""
 
     def extract_embeddings(self, detections: sv.Detections, frame: np.ndarray) -> np.ndarray:
         embeddings = super().extract_embeddings(detections, frame)
         frame[:] = 0
+        detections.xyxy[:, :2] += 5
         return embeddings
 
 
-def test_encoder_cannot_change_the_frame_for_motion_compensation() -> None:
-    """The encoder runs first, but camera motion is still estimated from the frame that the caller passed."""
+def test_encoder_cannot_change_the_input_of_motion_compensation() -> None:
+    """The encoder runs first, but camera motion is still estimated from the frame and boxes that the caller passed."""
     tracker = BoTSORTTracker(reid_model=_InPlaceReIDEncoder())
     frame = np.random.default_rng(0).integers(1, 255, (80, 120, 3), dtype=np.uint8)
     original = frame.copy()
     seen: list[np.ndarray] = []
+    seen_boxes: list[np.ndarray | None] = []
 
     class RecordingMotion(_CountingMotion):
         def estimate(self, frame: np.ndarray, dets_xyxy: np.ndarray | None = None) -> np.ndarray:
             seen.append(frame.copy())
+            seen_boxes.append(dets_xyxy)
             return super().estimate(frame, dets_xyxy)
 
     tracker.cmc = RecordingMotion()  # type: ignore[assignment]
     tracker.update(_detection((10.0, 10.0, 50.0, 50.0)), frame=frame)
 
     np.testing.assert_array_equal(seen, [original])
+    np.testing.assert_array_equal(seen_boxes, [[[10.0, 10.0, 50.0, 50.0]]])
 
 
 class TestFuseAdaptiveReidAssociation:
