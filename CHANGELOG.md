@@ -14,6 +14,8 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 
 ## [Unreleased]
 
+- **HOTA evaluation uses less memory on sequences with many different track IDs** — it records the thresholds each match passes instead of keeping a full table of ID pairs for every threshold.
+
 - _Fixed:_ **Dataset extraction preserves existing files when a replacement cannot be staged** — on Unix, a staged replacement stays private until its content has been copied. If the destination directory cannot stage the replacement, extraction reports the error and keeps the existing file ([#751](https://github.com/roboflow/trackers/pull/751)).
 
 - _Fixed:_ **BoT-SORT protects tracking boxes from in-place ReID preprocessing** — the encoder receives its own box array, so it cannot change the coordinates used by association or camera motion compensation ([#751](https://github.com/roboflow/trackers/pull/751)).
