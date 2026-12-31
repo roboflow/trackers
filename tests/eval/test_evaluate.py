@@ -654,6 +654,7 @@ class TestEvaluateMOTSequencesDiscovery:
             pytest.param("train/../../other/sequence1", id="parent-inside"),
             pytest.param("a\\b/../../sequence1", id="parent-behind-backslash"),
             pytest.param("train/..", id="folder-itself"),
+            pytest.param("x/.. /../sequence1", id="parent-after-trailing-space-part"),
             pytest.param("..\\other\\sequence1", id="windows-parent"),
             pytest.param(".. /other/sequence1", id="windows-parent-trailing-space"),
             pytest.param("C:\\other\\sequence1", id="windows-absolute"),
