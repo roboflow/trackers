@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 import numpy as np
+from deprecate import TargetMode, deprecated
 from numpy.typing import NDArray
 
 
@@ -97,42 +98,45 @@ class KalmanFilter:
         self.state_prior = self.state
         self.state_covariance_prior = self.state_covariance
 
-    def update(self, z: NDArray[np.float64] | None) -> None:
+    # TODO(v2.11): remove this shim of the old argument name.
+    @deprecated(TargetMode.ARGS_REMAP, deprecated_in="2.8.0", remove_in="2.11.0", args_mapping={"z": "measurement"})
+    def update(self, measurement: NDArray[np.float64] | None) -> None:
         """Update state estimate with measurement.
 
-        If z is None, the state is not updated (prediction only).
+        If measurement is None, the state is not updated (prediction only).
 
         Args:
-            z: Measurement vector (dim_z, 1) or None for no observation.
+            measurement: Measurement vector (dim_z, 1) or None for no observation.
         """
-        if z is None:
+        if measurement is None:
             # No observation - posterior equals prior (reference; see predict()).
             self.state_post = self.state
             self.state_covariance_post = self.state_covariance
             self.innovation = np.zeros((self.dim_z, 1), dtype=np.float64)
             return
 
-        # Ensure z is column vector
-        z = np.asarray(z, dtype=np.float64).reshape((self.dim_z, 1))
+        # Ensure measurement is a column vector
+        measurement = np.asarray(measurement, dtype=np.float64).reshape((self.dim_z, 1))
 
-        # Residual: innovation = z - observation_mtx @ state
-        self.innovation = z - self.observation_mtx @ self.state
+        # Residual: innovation = measurement - observation_mtx @ state
+        self.innovation = measurement - self.observation_mtx @ self.state
 
         # System uncertainty: innovation_cov = H @ P @ H.T + measurement_noise
-        PHT = self.state_covariance @ self.observation_mtx.T
-        self.innovation_cov = self.observation_mtx @ PHT + self.measurement_noise
+        cov_times_obs_t = self.state_covariance @ self.observation_mtx.T
+        self.innovation_cov = self.observation_mtx @ cov_times_obs_t + self.measurement_noise
 
         # Kalman gain: kalman_gain = state_covariance @ observation_mtx.T @ innovation_cov^-1
-        self.kalman_gain = PHT @ np.linalg.inv(self.innovation_cov)
+        self.kalman_gain = cov_times_obs_t @ np.linalg.inv(self.innovation_cov)
 
         # State update: state = state + kalman_gain @ innovation
         self.state = self.state + self.kalman_gain @ self.innovation
 
         # Covariance update (Joseph form for numerical stability):
         # P = (I - K @ H) @ P @ (I - K @ H).T + K @ measurement_noise @ K.T
-        I_KH = self._identity - self.kalman_gain @ self.observation_mtx
+        identity_minus_gain_obs = self._identity - self.kalman_gain @ self.observation_mtx
         self.state_covariance = (
-            I_KH @ self.state_covariance @ I_KH.T + self.kalman_gain @ self.measurement_noise @ self.kalman_gain.T
+            identity_minus_gain_obs @ self.state_covariance @ identity_minus_gain_obs.T
+            + self.kalman_gain @ self.measurement_noise @ self.kalman_gain.T
         )
 
         # Reference the posterior (debug/inspection only; see predict()).
@@ -188,7 +192,9 @@ class KalmanFilter:
 
         states = np.stack([kf.state for kf in filters])
         covariances = np.stack([kf.state_covariance for kf in filters])
-        observations = np.stack([np.asarray(z, dtype=np.float64).reshape((dim_z, 1)) for z in measurements])
+        observations = np.stack(
+            [np.asarray(measurement, dtype=np.float64).reshape((dim_z, 1)) for measurement in measurements]
+        )
 
         observation_mtx = first.observation_mtx
         measurement_noise = first.measurement_noise
@@ -199,10 +205,13 @@ class KalmanFilter:
         kalman_gains = cov_times_obs_t @ np.linalg.inv(innovations_cov)
 
         states_post = states + kalman_gains @ innovations
-        i_kh = first._identity - kalman_gains @ observation_mtx
-        i_kh_t = i_kh.transpose(0, 2, 1)
+        identity_minus_gain_obs = first._identity - kalman_gains @ observation_mtx
+        identity_minus_gain_obs_t = identity_minus_gain_obs.transpose(0, 2, 1)
         gain_t = kalman_gains.transpose(0, 2, 1)
-        covariances_post = i_kh @ covariances @ i_kh_t + kalman_gains @ measurement_noise @ gain_t
+        covariances_post = (
+            identity_minus_gain_obs @ covariances @ identity_minus_gain_obs_t
+            + kalman_gains @ measurement_noise @ gain_t
+        )
 
         for i, kf in enumerate(filters):
             kf.state = states_post[i]

@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import numpy as np
+from deprecate import TargetMode, deprecated
 
 from trackers.utils.cmc import CMC
 from trackers.utils.predict_timing import FIXED_RATE_TIMING, PredictTiming
@@ -29,7 +30,7 @@ class McByteTracklet(ScaleAwareNoiseTracklet):
       never explicitly fed ``update(None)``.
     * ``number_of_successful_updates`` counts every successful measurement
       update (never reset on a miss).
-    * ``apply_cmc(H)`` applies a 2x3 affine camera-motion transform to the
+    * ``apply_cmc(affine_mtx)`` applies a 2x3 affine camera-motion transform to the
       internal Kalman state and covariance.
     """
 
@@ -81,7 +82,9 @@ class McByteTracklet(ScaleAwareNoiseTracklet):
         """Return the current bounding-box estimate in xyxy format."""
         return self.state_estimator.state_to_bbox()
 
-    def apply_cmc(self, H: np.ndarray | None) -> None:
+    # TODO(v2.11): remove this shim of the old argument name.
+    @deprecated(TargetMode.ARGS_REMAP, deprecated_in="2.8.0", remove_in="2.11.0", args_mapping={"H": "affine_mtx"})
+    def apply_cmc(self, affine_mtx: np.ndarray | None) -> None:
         """Apply a 2x3 affine camera-motion transform **in place**.
 
         Delegates to :meth:`CMC.apply_batch` with ``[self]`` as the
@@ -90,14 +93,14 @@ class McByteTracklet(ScaleAwareNoiseTracklet):
         update rules.
 
         Args:
-            H: 2x3 affine transform matrix. If ``None``, this is a no-op.
+            affine_mtx: 2x3 affine transform matrix. If ``None``, this is a no-op.
 
         Examples:
             >>> import numpy as np
             >>> bbox = np.array([10.0, 20.0, 50.0, 80.0])
             >>> tracklet = McByteTracklet(bbox)
-            >>> H = np.array([[1.0, 0.0, 5.0], [0.0, 1.0, -3.0]], dtype=np.float32)
-            >>> tracklet.apply_cmc(H)
+            >>> affine_mtx = np.array([[1.0, 0.0, 5.0], [0.0, 1.0, -3.0]], dtype=np.float32)
+            >>> tracklet.apply_cmc(affine_mtx)
             >>> tracklet.apply_cmc(None)  # no-op
         """
-        CMC.apply_batch(H, [self])
+        CMC.apply_batch(affine_mtx, [self])

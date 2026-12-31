@@ -159,11 +159,11 @@ def test_ocsort_motion_direction(dtype: str, x: int, dx: float, dy: float) -> No
 
     with np.errstate(over="raise", invalid="raise"):
         velocity = OCSORTTracklet._compute_velocity(start, end)
-        y, x_dir = _speed_direction_batch(start[None], np.stack([start, end]))
+        direction_y, direction_x = _speed_direction_batch(start[None], np.stack([start, end]))
 
     np.testing.assert_allclose(velocity, expected, rtol=1e-6)
-    np.testing.assert_allclose(y, [[0, expected[0]]], rtol=1e-6)
-    np.testing.assert_allclose(x_dir, [[0, expected[1]]], rtol=1e-6)
+    np.testing.assert_allclose(direction_y, [[0, expected[0]]], rtol=1e-6)
+    np.testing.assert_allclose(direction_x, [[0, expected[1]]], rtol=1e-6)
 
 
 @pytest.mark.parametrize("integer_first", [True, False])
@@ -176,10 +176,10 @@ def test_ocsort_motion_direction_between_integer_and_float_boxes(integer_first: 
     expected = -1.0 if integer_first else 1.0
 
     velocity = OCSORTTracklet._compute_velocity(start, end)
-    y, x_dir = _speed_direction_batch(start[None], end[None])
+    direction_y, direction_x = _speed_direction_batch(start[None], end[None])
 
     np.testing.assert_allclose(velocity, [0, expected], atol=1e-5)
-    np.testing.assert_allclose([y[0, 0], x_dir[0, 0]], [0, expected], atol=1e-5)
+    np.testing.assert_allclose([direction_y[0, 0], direction_x[0, 0]], [0, expected], atol=1e-5)
 
 
 @pytest.mark.parametrize("other_dtype", ["float64", "uint64"])
@@ -224,9 +224,9 @@ def test_ocsort_motion_direction_stays_finite_for_boxes_at_opposite_float_limits
     start = np.array([-offset, 0, -offset, 10], dtype=dtype)
     end = np.array([offset, 0, offset, 10], dtype=dtype)
 
-    y, x = _speed_direction_batch(start[None], end[None])
+    direction_y, direction_x = _speed_direction_batch(start[None], end[None])
 
-    assert np.isfinite([y[0, 0], x[0, 0]]).all()
+    assert np.isfinite([direction_y[0, 0], direction_x[0, 0]]).all()
 
 
 def test_ocsort_keeps_ids_when_fp16_boxes_reverse_direction() -> None:

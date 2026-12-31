@@ -342,7 +342,7 @@ def test_float_dtype_gt_ids_fall_back_and_match_int_ids() -> None:
     """
     gt_ids_int = [np.array([0, 1]), np.array([0, 1])]
     tracker_ids = [np.array([10, 20]), np.array([10, 20])]
-    gt_ids_float = [a.astype(np.float64) for a in gt_ids_int]
+    gt_ids_float = [ids.astype(np.float64) for ids in gt_ids_int]
     similarity_scores = [
         np.array([[0.9, 0.1], [0.1, 0.8]]),
         np.array([[0.85, 0.1], [0.1, 0.75]]),
@@ -370,7 +370,7 @@ def test_contiguity_gap_at_end_falls_back_correctly() -> None:
     ]
     baseline = compute_clear_metrics(gt_ids, tracker_ids, similarity_scores)
 
-    gt_ids_with_gap = [np.where(a == 2, 3, a) for a in gt_ids]  # unique becomes [0, 1, 3]
+    gt_ids_with_gap = [np.where(ids == 2, 3, ids) for ids in gt_ids]  # unique becomes [0, 1, 3]
     gapped = compute_clear_metrics(gt_ids_with_gap, tracker_ids, similarity_scores)
 
     assert gapped == baseline

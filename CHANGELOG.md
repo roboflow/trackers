@@ -14,6 +14,10 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 
 ## [Unreleased]
 
+- _Deprecated:_ **argument `H` of `apply_cmc_batch` is now `affine_mtx`** — on `BoTSORTTracker`, `CBIoUTracker` and `McByteTracker`. Passing `H=` still works until 2.11.0. Positional calls are unchanged.
+
+- _Deprecated:_ **math names in the Kalman and camera-motion internals have descriptive names** — `KalmanFilter.update(z=)` is `update(measurement=)`, `McByteTracklet.apply_cmc(H=)` is `apply_cmc(affine_mtx=)`, and on `ScalableProcessNoise`, `build_Q` is `build_process_noise`, `baseline_Q` is `baseline_process_noise` and `calibrate(Q=)` is `calibrate(process_noise=)`. The old names work until 2.11.0.
+
 - _Fixed:_ **OC-SORT recovers lost tracks correctly after uneven time gaps** — when a lost track returned, its missed steps were all replayed with the last time gap. An object moving at 150 px/s could come back at about 64 px/s after gaps of 1, 1 and 8 frames. Replay uses the elapsed gap, including recovery on a repeated timestamp. Sparse gaps use larger replay steps to bound work. With camera motion compensation enabled, fixed-rate recovery can also change ([#741](https://github.com/roboflow/trackers/pull/741)).
 
 - **New docs pages: Count Objects and Troubleshooting** — plus sections on the detector threshold, several classes, when an ID first appears, track IDs in MOT results and moving from `sv.ByteTrack`. List options in the guides are now quoted, so they work in zsh ([#735](https://github.com/roboflow/trackers/pull/735)).

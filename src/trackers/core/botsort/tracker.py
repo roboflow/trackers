@@ -402,9 +402,9 @@ class BoTSORTTracker(BaseTracker):
         # CMC: apply to all predicted tracks before association
         # A precomputed cmc_transform is applied regardless of enable_cmc, which only
         # controls the internal frame-based estimator (self.cmc).
-        H: np.ndarray | None = None
+        affine_mtx: np.ndarray | None = None
         if cmc_transform is not None:
-            H = cmc_transform
+            affine_mtx = cmc_transform
             if self.cmc is not None:
                 # Motion for this step is compensated externally; drop the internal
                 # estimator's previous-frame state so a later frame-based call
@@ -412,8 +412,8 @@ class BoTSORTTracker(BaseTracker):
                 self.cmc.reset()
         elif self.cmc is not None and frame is not None:
             mask_boxes = high_boxes if len(high_boxes) > 0 else None
-            H = self.cmc.estimate(frame, mask_boxes)
-        CMC.apply_batch(H, self.tracks)  # None (no CMC this step) is a no-op
+            affine_mtx = self.cmc.estimate(frame, mask_boxes)
+        CMC.apply_batch(affine_mtx, self.tracks)  # None (no CMC this step) is a no-op
 
         # Cache each tracklet's predicted state bbox once per update. Track state
         # is unchanged across the three association stages: a track matched in an
@@ -716,19 +716,21 @@ class BoTSORTTracker(BaseTracker):
         if self.cmc is not None:
             self.cmc.reset()
 
+    # TODO(v2.11): remove this shim of the old argument name.
+    @deprecated(TargetMode.ARGS_REMAP, deprecated_in="2.8.0", remove_in="2.11.0", args_mapping={"H": "affine_mtx"})
     @deprecated(target=TargetMode.NOTIFY, deprecated_in="2.5", remove_in="3.0")
-    def apply_cmc_batch(self, H: np.ndarray | None) -> None:
+    def apply_cmc_batch(self, affine_mtx: np.ndarray | None) -> None:
         """Apply CMC to all active tracks.
 
         .. deprecated:: 2.5
-            Use CMC.apply_batch(H, self.tracks) directly.
+            Use CMC.apply_batch(affine_mtx, self.tracks) directly.
 
         Args:
-            H: 2x3 affine transform matrix returned by CMC.estimate().
+            affine_mtx: 2x3 affine transform matrix returned by CMC.estimate().
                 If None, this method is a no-op.
 
         Examples:
             >>> tracker = BoTSORTTracker()
             >>> tracker.apply_cmc_batch(None)  # no-op
         """
-        CMC.apply_batch(H, self.tracks)
+        CMC.apply_batch(affine_mtx, self.tracks)

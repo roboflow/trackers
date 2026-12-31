@@ -365,7 +365,7 @@ def test_ocsort_replay_and_forward_prediction_use_timestamp_noise(bbox: np.ndarr
     tracklet.predict(PredictTiming(frame_step=1.5, elapsed_seconds=1.5 / 64, frame_rate=64.0))
     timing = PredictTiming(frame_step=1.25, elapsed_seconds=1.25 / 64, frame_rate=64.0)
     estimator = tracklet.state_estimator
-    expected = estimator.motion.process_noise.build_Q(timing.frame_step, timing.frame_rate)
+    expected = estimator.motion.process_noise.build_process_noise(timing.frame_step, timing.frame_rate)
 
     tracklet.update(bbox)
     replay_noise = estimator.kf.process_noise.copy()
