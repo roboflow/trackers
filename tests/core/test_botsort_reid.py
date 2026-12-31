@@ -473,6 +473,26 @@ def test_encoder_cannot_change_the_input_of_motion_compensation() -> None:
     np.testing.assert_array_equal(seen_boxes, [[[10.0, 10.0, 50.0, 50.0]]])
 
 
+@pytest.mark.parametrize("with_cmc", [True, False])
+def test_mutating_encoder_preserves_matched_track_state(with_cmc: bool) -> None:
+    """An established track uses the same geometry with a mutating or nonmutating encoder."""
+    tracker = BoTSORTTracker(reid_model=_InPlaceReIDEncoder(), minimum_consecutive_frames=1, enable_cmc=with_cmc)
+    control = BoTSORTTracker(reid_model=_KeyedReIDEncoder(), minimum_consecutive_frames=1, enable_cmc=with_cmc)
+    if with_cmc:
+        tracker.cmc = _CountingMotion()  # type: ignore[assignment]
+        control.cmc = _CountingMotion()  # type: ignore[assignment]
+    box = (10.0, 10.0, 50.0, 50.0)
+    first = tracker.update(_detection(box), frame=_frame())
+    control.update(_detection(box), frame=_frame())
+
+    tracked = tracker.update(_detection(box), frame=_frame())
+    expected = control.update(_detection(box), frame=_frame())
+
+    np.testing.assert_array_equal(tracked.tracker_id, first.tracker_id)
+    np.testing.assert_array_equal(tracked.tracker_id, expected.tracker_id)
+    np.testing.assert_array_equal(tracker.tracked_objects.xyxy, control.tracked_objects.xyxy)
+
+
 class TestFuseAdaptiveReidAssociation:
     """Unit tests for Deep OC-SORT adaptive appearance weighting."""
 

@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import inspect
 import warnings
-from functools import partial, update_wrapper
+from functools import partial, partialmethod, update_wrapper
 from typing import Any
 
 import numpy as np
@@ -1654,6 +1654,7 @@ class TestConstructorSettings:
         [
             pytest.param(staticmethod(lambda bbox: XYXYStateEstimator(bbox)), id="static"),
             pytest.param(classmethod(lambda cls, bbox: XYXYStateEstimator(bbox)), id="class"),
+            pytest.param(partialmethod(lambda self, offset, bbox: XYXYStateEstimator(bbox + offset), 0), id="partial"),
         ],
     )
     def test_factory_with_unusual_call_method_tracks(self, call: object) -> None:
@@ -1664,6 +1665,21 @@ class TestConstructorSettings:
 
         tracker.update(_detection(_TRACKED_BOX))
         assert [type(track.state_estimator) for track in tracker.tracks] == [XYXYStateEstimator]
+
+    @pytest.mark.parametrize(
+        "call",
+        [
+            pytest.param(staticmethod(lambda: None), id="static"),
+            pytest.param(classmethod(lambda cls: None), id="class"),
+            pytest.param(partialmethod(lambda self, bbox: None, None), id="partial"),
+        ],
+    )
+    def test_factory_descriptor_without_box_parameter_is_rejected(self, call: object) -> None:
+        """A descriptor factory whose signature cannot accept a box fails at construction."""
+        factory = type("Factory", (), {"__call__": call})()
+
+        with pytest.raises(TypeError, match="cannot be called with a box"):
+            _instantiate("sort", state_estimator_class=factory)
 
     def test_factory_with_unreadable_signature_tracks(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Python 3.14 raises NameError for an annotation that names a type imported only for type checking."""

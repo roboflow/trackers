@@ -402,12 +402,17 @@ def _accepts_box(value: Callable[..., Any]) -> bool:
     """Return whether ``value`` can be called with one box, whatever it then does with it."""
     if inspect.isabstract(value):
         return False
-    # Some Python versions drop the argument of a `__call__` that is not a plain method, such as a static one.
-    if isinstance(inspect.getattr_static(type(value), "__call__", None), (staticmethod, classmethod, partialmethod)):
-        return True
+    descriptor = inspect.getattr_static(type(value), "__call__", None)
     try:
+        # Some Python versions drop an argument when inspecting a callable instance with a special descriptor.
+        # Bind the descriptor on the class directly, as the special call bypasses instance attribute lookup.
+        target = (
+            descriptor.__get__(value, type(value))
+            if isinstance(descriptor, (staticmethod, classmethod, partialmethod))
+            else value
+        )
         # A wrapper is called with its own signature, not with that of the function it wraps.
-        signature = inspect.signature(value, follow_wrapped=False)
+        signature = inspect.signature(target, follow_wrapped=False)
     except Exception:  # For example an annotation that cannot be resolved. Leave the call to the first detection.
         return True
     try:
@@ -607,11 +612,11 @@ class BaseTracker(ABC):
                 with their thresholds. Above 1 when appearance is added to the IoU.
 
         Raises:
-            TypeError: If ``state_estimator_class`` cannot be called with a box or is a class that does not build a
-                state estimator from a sample box, or if ``iou`` is not an IoU metric instance. The estimator of a class
-                and the metric must have all that this tracker uses.
+            TypeError: If ``state_estimator_class`` cannot be called with a box, an estimator class returns an invalid
+                sample estimator, or ``iou`` is not a suitable IoU metric instance.
 
         Warns:
+            FutureWarning: If an estimator class accepts a box but raises when given the constructor sample.
             UserWarning: If a confidence threshold is outside 0 to 1, an IoU threshold is above 1, or
                 ``minimum_consecutive_frames`` is below 1.
         """

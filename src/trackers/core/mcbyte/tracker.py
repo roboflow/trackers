@@ -252,6 +252,7 @@ class McByteTracker(BaseTracker):
             frame receive confirmed tracker IDs immediately.
         state_estimator_class: State estimator class used by newly created
             ``McByteTracklet`` instances.
+            A non-class factory is first called when a track is created.
         iou: IoU implementation used to compute association similarities. When
             omitted, the default ``IoU`` implementation is used.
         enable_mask_manager: Whether to construct McByte's default SAM and
@@ -289,12 +290,13 @@ class McByteTracker(BaseTracker):
             produced only once at least one tracklet reaches the threshold.
 
     Raises:
-        TypeError: If ``state_estimator_class`` cannot build a state estimator, or
-            ``iou`` is not an IoU metric instance.
+        TypeError: If ``state_estimator_class`` cannot be called with a box or
+            an estimator class returns an invalid sample estimator, or if ``iou`` is not an IoU metric instance.
         ValueError: If ``high_conf_det_threshold`` is not above 0.1, the confidence at or
             below which detections are discarded.
 
     Warns:
+        FutureWarning: If an estimator class accepts a box but raises when given the constructor sample.
         UserWarning: If a confidence threshold is outside 0 to 1, an IoU threshold is
             above 1, or ``minimum_consecutive_frames`` is below 1. The value is still used,
             but ``update()`` raises ``ValueError`` when an association step runs with a

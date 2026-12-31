@@ -419,8 +419,9 @@ def track_command(
     Returns:
         Exit code: ``0`` on success, ``1`` on validation error, when a live
         source (webcam or network stream) is lost, or when reading a frame fails
-        or gives no frame at all. An HTTP source that ends without having reported
-        a length may be a finished recording, so it only gives a warning.
+        or gives no frame at all. If an HTTP(S) source reports no length and ends
+        without a read exception after yielding at least one frame, return ``0`` with a warning.
+        A finished recording and a disconnected stream can both end this way.
     """
     if detection is None:
         detection = DetectionOptions()

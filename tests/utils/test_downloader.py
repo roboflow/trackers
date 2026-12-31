@@ -11,7 +11,6 @@ import stat
 import sys
 import zipfile
 from collections.abc import Callable
-from contextlib import nullcontext
 from pathlib import Path
 from typing import IO
 
@@ -322,17 +321,29 @@ class TestExtractZipReplacesFiles:
             (output_dir / "file.txt").write_text("old payload")
             (output_dir / "file.txt").chmod(existing_mode)
         original_open = downloader.os.open
+        original_chmod = downloader.os.chmod
         created_modes: list[int] = []
+        staged_path: Path | None = None
+        restored: list[tuple[int, bytes]] = []
 
         def recording_open(
             path: os.PathLike[str] | str, flags: int, mode: int = 0o777, *, dir_fd: int | None = None
         ) -> int:
+            nonlocal staged_path
             fd = original_open(path, flags, mode, dir_fd=dir_fd)
             if flags & os.O_CREAT:
+                staged_path = output_dir / Path(path).name
                 created_modes.append(stat.S_IMODE(os.fstat(fd).st_mode))
             return fd
 
+        def recording_chmod(path: int, mode: int) -> None:
+            if staged_path is None:
+                raise RuntimeError("The replacement must be staged before its mode is restored")
+            restored.append((stat.S_IMODE(os.fstat(path).st_mode), staged_path.read_bytes()))
+            original_chmod(path, mode)
+
         monkeypatch.setattr(downloader.os, "open", recording_open)
+        monkeypatch.setattr(downloader.os, "chmod", recording_chmod)
         previous_mask = os.umask(0o022)
         try:
             extract(zip_path, output_dir)
@@ -340,17 +351,20 @@ class TestExtractZipReplacesFiles:
             os.umask(previous_mask)
 
         assert created_modes == [created_mode]
+        assert restored == ([] if existing_mode is None else [(0o600, b"new payload")])
+        assert stat.S_IMODE((output_dir / "file.txt").stat().st_mode) == (
+            created_mode if existing_mode is None else existing_mode
+        )
 
     @pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="Only checked for Unix users without root access")
     @pytest.mark.parametrize("extract", _EXTRACTORS)
     @pytest.mark.parametrize(
-        ("member", "written"),
-        [pytest.param("file.txt", True, id="existing-file"), pytest.param("new.txt", False, id="new-file")],
+        "member", [pytest.param("file.txt", id="existing-file"), pytest.param("new.txt", id="new-file")]
     )
-    def test_folder_without_write_permission_takes_only_existing_files(
-        self, tmp_path: Path, extract: Callable[[Path, Path], None], member: str, written: bool
+    def test_folder_without_write_permission_preserves_existing_file(
+        self, tmp_path: Path, extract: Callable[[Path, Path], None], member: str
     ) -> None:
-        """A writable file there is overwritten in place, because the folder takes no temporary file."""
+        """A failed staging write leaves the existing file intact and creates no new file."""
         zip_path = tmp_path / "archive.zip"
         output_dir = tmp_path / "output"
         output_dir.mkdir()
@@ -361,14 +375,12 @@ class TestExtractZipReplacesFiles:
 
         output_dir.chmod(0o500)
         try:
-            with nullcontext() if written else pytest.raises(PermissionError):
+            with pytest.raises(PermissionError):
                 extract(zip_path, output_dir)
         finally:
             output_dir.chmod(0o700)
 
-        assert {path.name: path.read_text() for path in output_dir.iterdir()} == {
-            "file.txt": "new payload" if written else "old and longer payload"
-        }
+        assert {path.name: path.read_text() for path in output_dir.iterdir()} == {"file.txt": "old and longer payload"}
         assert stat.S_IMODE(existing.stat().st_mode) == 0o640
 
     @pytest.mark.skipif(os.name == "nt", reason="O_NOFOLLOW is Unix-only")

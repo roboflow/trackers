@@ -89,6 +89,7 @@ class BoTSORTTracker(BaseTracker):
             behaviour on every other frame.
         state_estimator_class: State estimator class for tracklets. Defaults
             to ``XCYCWHStateEstimator``.
+            A non-class factory is first called when a track is created.
         iou: IoU similarity metric instance to use for data association.
             Defaults to standard `IoU`. Can be replaced with any `BaseIoU`
             subclass (e.g. GIoU, DIoU, CIoU) to change how bounding-box
@@ -106,10 +107,11 @@ class BoTSORTTracker(BaseTracker):
             ``ValueError``; the encoder is supplied separately.
 
     Raises:
-        TypeError: If ``state_estimator_class`` cannot build a state estimator, or
-            ``iou`` is not an IoU metric instance.
+        TypeError: If ``state_estimator_class`` cannot be called with a box or
+            an estimator class returns an invalid sample estimator, or if ``iou`` is not an IoU metric instance.
 
     Warns:
+        FutureWarning: If an estimator class accepts a box but raises when given the constructor sample.
         UserWarning: If a confidence threshold is outside 0 to 1, an IoU threshold is
             above 1, or ``minimum_consecutive_frames`` is below 1. The value is still used.
             With adaptive ReID fusion, the first and unconfirmed association thresholds may
@@ -358,14 +360,11 @@ class BoTSORTTracker(BaseTracker):
         # count, the tracks or the camera-motion estimator change, and give the timestamp
         # back on an error, so that the same call can be retried.
         det_embeddings: np.ndarray | None = None
-        mask_boxes = high_boxes
         if self.reid_model is not None and frame is not None and len(high_boxes) > 0:
             try:
-                # An encoder that edits its boxes in place must not move the mask of the camera-motion estimate.
-                mask_boxes = high_boxes.copy()
-                # Camera motion is estimated from the same frame later, so an encoder that works in place gets a copy.
+                # Encoder preprocessing must not change the boxes used for association or camera motion.
                 encoder_frame = frame if self.cmc is None else frame.copy()
-                det_embeddings = extract_detection_embeddings(self.reid_model, encoder_frame, high_boxes)
+                det_embeddings = extract_detection_embeddings(self.reid_model, encoder_frame, high_boxes.copy())
             except BaseException:
                 self._last_timestamp = previous_timestamp
                 raise
@@ -414,7 +413,7 @@ class BoTSORTTracker(BaseTracker):
                 # re-initializes instead of re-applying motion already compensated.
                 self.cmc.reset()
         elif self.cmc is not None and frame is not None:
-            H = self.cmc.estimate(frame, mask_boxes if len(mask_boxes) > 0 else None)
+            H = self.cmc.estimate(frame, high_boxes if len(high_boxes) > 0 else None)
         CMC.apply_batch(H, self.tracks)  # None (no CMC this step) is a no-op
 
         # Cache each tracklet's predicted state bbox once per update. Track state
