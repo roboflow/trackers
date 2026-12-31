@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+import tracemalloc
+
 import numpy as np
 import pytest
 
@@ -47,6 +49,56 @@ class TestRocAuc:
     def test_ties_count_as_half(self) -> None:
         # One same-ID value below both, one exactly equal to one of them.
         assert roc_auc(np.array([0.0, 0.5]), np.array([0.5, 0.9])) == pytest.approx(0.875)
+
+    @pytest.mark.parametrize(
+        "same, different",
+        [
+            ([0.5, 0.1, 0.5], [0.5, 0.9, 0.2, 0.5]),
+            ([0.5, np.nan, 0.1], [np.nan, 0.5]),
+        ],
+    )
+    def test_matches_pairwise_score(self, same: list[float], different: list[float]) -> None:
+        expected = np.mean([(x < y) + 0.5 * (x == y) for x in same for y in different])
+        left, right = np.array(same), np.array(different)
+        assert roc_auc(left, right) == pytest.approx(expected)
+        np.testing.assert_array_equal(left, same)
+        np.testing.assert_array_equal(right, different)
+
+    @pytest.mark.parametrize(
+        "narrow, wide",
+        [
+            (np.array([0.25, 0.5], dtype=np.float32), np.array([0.5, 0.5 + 2**-30], dtype=np.float64)),
+            (np.array([0, 1], dtype=np.int32), np.array([1, 2**31], dtype=np.int64)),
+        ],
+    )
+    def test_mixed_widths_match_pairwise_comparisons(self, narrow: np.ndarray, wide: np.ndarray) -> None:
+        for same, different in ((narrow, wide), (wide, narrow)):
+            left, right = same[:, None], different[None, :]
+            expected = np.mean(left < right) + 0.5 * np.mean(left == right)
+            assert roc_auc(same, different) == pytest.approx(expected)
+
+    def test_mixed_integers_are_not_rounded_to_a_tie(self) -> None:
+        same = np.array([2**63], dtype=np.uint64)
+        different = np.array([2**63 - 1], dtype=np.int64)
+        assert roc_auc(same, different) == 0.0
+
+    def test_multidimensional_inputs_keep_channel_alignment(self) -> None:
+        same = np.array([[0.1, 0.6], [0.2, 0.7]])
+        different = np.array([[0.3, 0.8]])
+        assert roc_auc(same, different) == pytest.approx(1.0)
+
+    @pytest.mark.skipif(tracemalloc.is_tracing(), reason="Requires an isolated peak allocation measurement")
+    def test_does_not_allocate_a_pairwise_matrix(self) -> None:
+        values = np.linspace(0.0, 1.0, 4096)
+        tracemalloc.start()
+        try:
+            score = roc_auc(values, values[::-1])
+            _, peak = tracemalloc.get_traced_memory()
+        finally:
+            tracemalloc.stop()
+        assert score == pytest.approx(0.5)
+        # Even a single boolean matrix for these inputs would take 16 MiB.
+        assert peak < 4 * 1024**2
 
 
 class TestSampleAppearanceDistances:

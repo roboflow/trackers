@@ -108,10 +108,26 @@ def roc_auc(same_id: np.ndarray, different_id: np.ndarray) -> float:
     """
     if len(same_id) == 0 or len(different_id) == 0:
         raise ValueError("both distance arrays must be non-empty")
-    # Compares every pair, so O(n*m); a rank-based form would scale better if pair counts ever grow.
-    same = same_id[:, None]
-    different = different_id[None, :]
-    return float(np.mean(same < different) + 0.5 * np.mean(same == different))
+    # Keep NumPy's broadcasting and comparison rules outside real distance vectors.
+    # In particular, searchsorted can convert mixed signed/unsigned integers to float.
+    if not (
+        same_id.ndim == different_id.ndim == 1
+        and same_id.dtype.kind == different_id.dtype.kind
+        and same_id.dtype.kind in "fiu"
+    ):
+        same = same_id[:, None]
+        different = different_id[None, :]
+        return float(np.mean(same < different) + 0.5 * np.mean(same == different))
+
+    # NaNs never win or tie, but still count towards the number of pairs.
+    pairs = len(same_id) * len(different_id)
+    scores = same_id[~np.isnan(same_id)]
+    ordered = np.sort(different_id[~np.isnan(different_id)])
+    left = np.searchsorted(ordered, scores, side="left")
+    right = np.searchsorted(ordered, scores, side="right")
+    wins = np.sum(len(ordered) - right, dtype=np.int64)
+    ties = np.sum(right - left, dtype=np.int64)
+    return float(wins / pairs + 0.5 * (ties / pairs))
 
 
 def _window(frames: np.ndarray, anchor_frame: int, minimum_frame_gap: int, maximum_frame_gap: int) -> np.ndarray:
