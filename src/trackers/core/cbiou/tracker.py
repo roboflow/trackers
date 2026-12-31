@@ -61,6 +61,7 @@ class CBIoUTracker(BoTSORTTracker):
         instant_first_frame_activation: If ``True``, first-frame tracks receive
             a real ID immediately.
         state_estimator_class: Kalman state representation for tracklets.
+            A non-class factory is first called when a track is created.
         buffer_ratio_first: Buffer scale ``b1`` for the first BIoU pass. It is suggested to
             be **less than** ``buffer_ratio_second`` (``b1 < b2``) per the paper.
         buffer_ratio_second: Buffer scale ``b2`` for the second BIoU pass. It is suggested to
@@ -70,9 +71,11 @@ class CBIoUTracker(BoTSORTTracker):
         ValueError: If ``lost_track_buffer`` is negative or ``frame_rate`` is not a
             finite positive value (inherited from ``BoTSORTTracker``).
         ValueError: If ``buffer_ratio_first`` or ``buffer_ratio_second`` is negative.
-        TypeError: If ``state_estimator_class`` cannot build a state estimator.
+        TypeError: If ``state_estimator_class`` cannot be called with a box or
+            an estimator class returns an invalid sample estimator.
 
     Warns:
+        FutureWarning: If an estimator class accepts a box but raises when given the constructor sample.
         UserWarning: If a confidence threshold is outside 0 to 1, an IoU threshold is
             above 1, or ``minimum_consecutive_frames`` is below 1. The value is still used.
 

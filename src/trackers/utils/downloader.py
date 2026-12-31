@@ -175,6 +175,8 @@ def _write_zip_member(
     An existing file is replaced by a new one, not written in place. Only its mode bits are kept. Owner, group, ACL and
     extended attributes are those that a file newly created there gets.
 
+    If staging is unavailable, the existing target is left intact.
+
     Args:
         zip_file: Open archive.
         zip_info: File member to write.
@@ -191,13 +193,16 @@ def _write_zip_member(
 
     # The name does not contain the member's own, which may already be as long as the filesystem allows.
     temp_path = target.with_name(f".trackers-{secrets.token_hex(8)}")
-    temp_fd = os.open(temp_path, flags | os.O_CREAT | os.O_EXCL, 0o666, dir_fd=dir_fd)
+    temp_mode = 0o666 if existing_mode is None else 0o600
+    temp_fd = os.open(temp_path, flags | os.O_CREAT | os.O_EXCL, temp_mode, dir_fd=dir_fd)
     try:
         with os.fdopen(temp_fd, "wb") as staged, zip_file.open(zip_info, "r") as source:
+            shutil.copyfileobj(source, staged, length=_CHUNK_SIZE_BYTES)
+            # Finish writing buffered bytes before the restored mode can let other users read the staging file.
             # Windows has only the read-only flag, and a read-only target was refused above.
             if existing_mode is not None and os.name != "nt":
+                staged.flush()
                 os.chmod(temp_fd, existing_mode)
-            shutil.copyfileobj(source, staged, length=_CHUNK_SIZE_BYTES)
         os.replace(temp_path, target, src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
     except BaseException:
         with suppress(OSError):
@@ -260,7 +265,7 @@ def _extract_zip(zip_path: Path, output_dir: Path) -> None:
     The guarantee is per file, not for the whole archive. Each file is replaced
     only after its new content is complete, so after an interruption the files
     already reached are new and the others are as they were. Extracting again
-    completes the directory.
+    completes the directory. If staging is unavailable, extraction raises an error and leaves the existing file intact.
 
     A replaced file keeps its mode bits, but not its owner, group, ACL or extended
     attributes. It gets the ones of a new file, as described in `_write_zip_member`.

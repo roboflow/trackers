@@ -67,6 +67,7 @@ class ByteTrackTracker(BaseTracker):
         state_estimator_class: State estimator class to use for Kalman filter.
             Defaults to `XYXYStateEstimator`. Can also use
             `XCYCSRStateEstimator` for center-based representation.
+            A non-class factory is first called when a track is created.
         iou: IoU similarity metric instance to use for data association.
             Defaults to standard `IoU`. Can be replaced with any `BaseIoU`
             subclass (e.g. GIoU, DIoU, CIoU) to change how bounding-box
@@ -76,10 +77,11 @@ class ByteTrackTracker(BaseTracker):
             supply an ``iou`` argument.
 
     Raises:
-        TypeError: If ``state_estimator_class`` cannot build a state estimator, or
-            ``iou`` is not an IoU metric instance.
+        TypeError: If ``state_estimator_class`` cannot be called with a box or
+            an estimator class returns an invalid sample estimator, or if ``iou`` is not an IoU metric instance.
 
     Warns:
+        FutureWarning: If an estimator class accepts a box but raises when given the constructor sample.
         UserWarning: If a confidence threshold is outside 0 to 1, an IoU threshold is
             above 1, or ``minimum_consecutive_frames`` is below 1. The value is still used.
     """

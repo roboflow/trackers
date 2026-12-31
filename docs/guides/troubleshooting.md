@@ -72,7 +72,7 @@ With a larger buffer, confirmed tracks survive longer occlusions, but it can giv
 
 ## Lost camera streams
 
-`trackers track` does not reconnect. When a webcam or network stream stops sending frames, it keeps the output written so far, prints an error and exits with code 1. Other errors also use code 1. The exception is a network source that reports its number of frames, such as a video file served over HTTP: if it ends early, the command prints a warning with the received and reported number of frames and exits with code 0. `frames_from_source` ends its loop without an error. To reconnect, write the loop in Python and keep the same tracker.
+`trackers track` does not reconnect. When a webcam or network stream stops sending frames, it keeps the output written so far. It normally prints an error and exits with code 1. If a network source reports a frame count and ends early after yielding at least one frame, the command warns with both counts and exits with code 0. An HTTP(S) source with no reported length also exits with code 0 and a warning if it ends after yielding at least one frame. A completed recording and a disconnected camera can both end this way. Zero frames or a read exception still produce exit code 1. `frames_from_source` ends its loop without an error. To reconnect, write the loop in Python and keep the same tracker.
 
 This example uses the `inference` package for detection (`pip install inference`).
 
