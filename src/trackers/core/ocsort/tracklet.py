@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import math
+import warnings
 from collections.abc import Callable, Sequence
 
 import numpy as np
@@ -279,6 +280,18 @@ class OCSORTTracklet(BaseTracklet):
         """
         # Initialize state estimator (wraps KalmanFilter + state repr)
         super().__init__(initial_bbox, state_estimator_class)
+        missing = [
+            name
+            for name in ("bbox_to_measurement", "get_state", "set_state")
+            if not hasattr(self.state_estimator, name)
+        ]
+        if missing:
+            warnings.warn(
+                f"A state estimator without {', '.join(missing)} is deprecated for OCSORTTracker since 2.7.3 and "
+                "raises an error from 2.10.0.",
+                FutureWarning,
+                stacklevel=3,
+            )
         self._configure_noise()
         # Observation history for ORU and delta_t
         self.delta_t = delta_t
@@ -492,7 +505,9 @@ class OCSORTTracklet(BaseTracklet):
             Predicted bounding box `[x1, y1, x2, y2]`.
         """
         if self.time_since_update == 0:
-            self._matched_state = self.state_estimator.get_state()
+            # Without `get_state` (deprecated) a lost track has no saved state, so nothing is replayed.
+            get_state = getattr(self.state_estimator, "get_state", None)
+            self._matched_state = None if get_state is None else get_state()
         elif self._observed:  # went unmatched last frame
             self._freeze()
             self._observed = False

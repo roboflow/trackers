@@ -608,7 +608,7 @@ def _parents_stay_inside(name: str) -> bool:
     return True
 
 
-def _reject_escaping_sequence_names(names: list[str], seqmap_path: str | Path) -> None:
+def _reject_escaping_sequence_names(names: list[str], seqmap_path: str | Path, *, deprecate: bool = False) -> None:
     """Reject sequence map names that can lead out of the data folders.
 
     The names become parts of the paths that are read and, by the tuner, also written.
@@ -619,6 +619,8 @@ def _reject_escaping_sequence_names(names: list[str], seqmap_path: str | Path) -
     Args:
         names: Sequence names read from the map.
         seqmap_path: Sequence map file, named in the error.
+        deprecate: Accept a name that leads out of the folders, with a `FutureWarning`. Only for callers that just
+            read the files, never for the tuner.
 
     Raises:
         ValueError: If a name is absolute, has a drive or a part of only dots and spaces, or names no file, as `.` does.
@@ -631,6 +633,14 @@ def _reject_escaping_sequence_names(names: list[str], seqmap_path: str | Path) -
         inner = ".." in path.parts and _parents_stay_inside(name)
         parts = [part for part in path.parts if not (inner and part == "..")]
         if not parts or path.root or any(not part.rstrip(" .") or PureWindowsPath(part).drive for part in parts):
+            if deprecate and parts and parts[-1].rstrip(" ."):
+                warnings.warn(
+                    f"Sequence map {seqmap_path} lists {name!r}, which leads out of the data folders. This is "
+                    "deprecated since 2.7.3 and raises ValueError from 2.10.0.",
+                    FutureWarning,
+                    stacklevel=4,
+                )
+                continue
             raise ValueError(
                 f"Sequence map {seqmap_path} lists {name!r}, which can lead out of the data folders. Use sequence "
                 "names relative to them, without a leading slash, drive letters or '..'."
@@ -659,7 +669,7 @@ def _parse_seqmap(seqmap_path: str | Path) -> list[str]:
                 continue
             sequences.append(line)
 
-    _reject_escaping_sequence_names(sequences, seqmap_path)
+    _reject_escaping_sequence_names(sequences, seqmap_path, deprecate=True)
     return sequences
 
 

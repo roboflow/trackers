@@ -1563,6 +1563,12 @@ class _PropertySORT(SORTTracker):
         self.minimum_iou_threshold_note = "tuned by hand"
 
 
+def _update_at(tracker: BaseTracker, step: int) -> sv.Detections:
+    """Update with one box that moves one pixel per step."""
+    box = np.array([[10.0 + step, 10.0, 60.0 + step, 80.0]])
+    return tracker.update(sv.Detections(xyxy=box, confidence=np.array([0.9])))
+
+
 class TestConstructorSettings:
     """All six trackers share one check of their constructor settings."""
 
@@ -1729,10 +1735,25 @@ class TestConstructorSettings:
         with pytest.raises(TypeError, match=message):
             _instantiate(tracker_id, iou=value)
 
-    def test_estimator_without_frozen_state_is_rejected_by_ocsort(self) -> None:
-        """The error names the members that only OC-SORT needs."""
-        with pytest.raises(TypeError, match="without bbox_to_measurement, get_state, set_state"):
-            _instantiate("ocsort", state_estimator_class=_EstimatorWithoutFrozenState)
+    @pytest.mark.parametrize(
+        "estimator",
+        [
+            pytest.param(_EstimatorWithoutFrozenState, id="class"),
+            pytest.param(lambda bbox: _EstimatorWithoutFrozenState(bbox), id="factory"),
+        ],
+    )
+    def test_ocsort_estimator_without_frozen_state_tracks_as_deprecated(self, estimator: object) -> None:
+        """2.7.2 tracked with such an estimator until a track was lost, so it still tracks and warns."""
+        tracker = _instantiate("ocsort", state_estimator_class=estimator, minimum_consecutive_frames=1)
+
+        with pytest.warns(FutureWarning, match="without bbox_to_measurement, get_state, set_state"):
+            ids = [_update_at(tracker, step).tracker_id.tolist() for step in range(4)]
+        missed = tracker.update(sv.Detections.empty())
+        returned = _update_at(tracker, 5)
+
+        assert ids[-1] == [0]
+        assert len(missed) == 0
+        assert len(returned) == 1
 
     @pytest.mark.parametrize("tracker_id", ["botsort", "mcbyte"])
     @pytest.mark.parametrize(
