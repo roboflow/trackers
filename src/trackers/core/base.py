@@ -16,6 +16,7 @@ import warnings
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, fields, is_dataclass
+from functools import partialmethod
 from numbers import Real
 from typing import Any, ClassVar, Protocol, Union, cast, get_args, get_origin, get_type_hints
 
@@ -359,25 +360,33 @@ def _missing_members(value: Any, names: Sequence[str]) -> str:
 
 
 def _check_state_estimator_class(value: Any, members: Sequence[str]) -> None:
-    """Check that calling ``value`` with a box gives a state estimator, by doing it once with a sample box.
+    """Check that ``value`` can build a state estimator from a box.
+
+    A class is called once with a sample box to check what it builds. Any other callable is only checked for taking a
+    box: it may hand out prepared estimators, so a call here would change what the first detection gets.
 
     Args:
         value: The ``state_estimator_class`` setting: a class or any other callable that takes a box.
         members: Attributes and methods that the tracker uses on an estimator.
 
     Raises:
-        TypeError: If ``value`` is not callable, cannot be called with a box, or the result lacks one of ``members``.
+        TypeError: If ``value`` is not callable, cannot be called with a box, or is a class whose result lacks one of
+            ``members``.
     """
     expected = "state_estimator_class must be a state estimator class such as XYXYStateEstimator"
     if not callable(value):
         raise TypeError(f"{expected}, got {value!r}")
+    if not isinstance(value, type):
+        if not _accepts_box(value):
+            raise TypeError(f"{expected}, got {value!r}, which cannot be called with a box")
+        return
     try:
         estimator = value(np.array([0.0, 0.0, 10.0, 10.0]))
     except Exception as e:
         message = f"{expected}, got {value!r}, which fails for a box: {e}"
         if not _accepts_box(value):
             raise TypeError(message) from e
-        # A factory may refuse the sample box and still work for the boxes of a video.
+        # A class may refuse the sample box and still work for the boxes of a video.
         warnings.warn(
             f"{message}. Deprecated since 2.7.3: from 2.10.0 this raises TypeError. Make it accept the box "
             "[0, 0, 10, 10].",
@@ -393,11 +402,19 @@ def _accepts_box(value: Callable[..., Any]) -> bool:
     """Return whether ``value`` can be called with one box, whatever it then does with it."""
     if inspect.isabstract(value):
         return False
+    descriptor = inspect.getattr_static(type(value), "__call__", None)
     try:
+        # Some Python versions drop an argument when inspecting a callable instance with a special descriptor.
+        # Bind the descriptor on the class directly, as the special call bypasses instance attribute lookup.
+        target = (
+            descriptor.__get__(value, type(value))
+            if isinstance(descriptor, (staticmethod, classmethod, partialmethod))
+            else value
+        )
         # A wrapper is called with its own signature, not with that of the function it wraps.
-        signature = inspect.signature(value, follow_wrapped=False)
-    except ValueError:
-        return True  # Python cannot read the signature, so leave the call to the first detection.
+        signature = inspect.signature(target, follow_wrapped=False)
+    except Exception:  # For example an annotation that cannot be resolved. Leave the call to the first detection.
+        return True
     try:
         signature.bind(None)
     except TypeError:
@@ -595,10 +612,11 @@ class BaseTracker(ABC):
                 with their thresholds. Above 1 when appearance is added to the IoU.
 
         Raises:
-            TypeError: If ``state_estimator_class`` does not build a state estimator from a sample box, or ``iou`` is
-                not an IoU metric instance. Both must have all that this tracker uses.
+            TypeError: If ``state_estimator_class`` cannot be called with a box, an estimator class returns an invalid
+                sample estimator, or ``iou`` is not a suitable IoU metric instance.
 
         Warns:
+            FutureWarning: If an estimator class accepts a box but raises when given the constructor sample.
             UserWarning: If a confidence threshold is outside 0 to 1, an IoU threshold is above 1, or
                 ``minimum_consecutive_frames`` is below 1.
         """

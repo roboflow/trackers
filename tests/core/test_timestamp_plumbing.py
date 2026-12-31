@@ -1098,16 +1098,23 @@ def test_ocsort_lost_track_survives_a_degenerate_rematch(
         assert np.isfinite(track.state_estimator.kf.state_covariance).all()
 
 
-def test_ocsort_replay_of_a_very_wide_float32_box_stays_finite() -> None:
-    """The squared width of such a box does not fit float32."""
+@pytest.mark.parametrize(
+    "box", [pytest.param([0.0, 0.0, 2e19, 10.0], id="wide"), pytest.param([0.0, 0.0, 10.0, 2e19], id="tall")]
+)
+@pytest.mark.parametrize("rematch_frame", [pytest.param(1, id="repeated"), pytest.param(2, id="later")])
+def test_ocsort_replay_of_a_very_large_float32_box_stays_finite(box: list[float], rematch_frame: int) -> None:
+    """The squared width or height of such a box does not fit float32."""
     tracker = OCSORTTracker(minimum_consecutive_frames=1)
-    huge = np.array([[0.0, 0.0, 2e19, 10.0]], dtype=np.float32)
-    detections = sv.Detections(xyxy=huge, confidence=np.array([0.9]), class_id=np.array([0]))
+    detections = sv.Detections(
+        xyxy=np.array([box], dtype=np.float32), confidence=np.array([0.9]), class_id=np.array([0])
+    )
 
-    tracker.update(detections, timestamp=0.0)
-    tracker.update(sv.Detections.empty(), timestamp=1 / 30)
-    tracker.update(detections, timestamp=2 / 30)
-    result = tracker.update(detections, timestamp=3 / 30)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        tracker.update(detections, timestamp=0.0)
+        tracker.update(sv.Detections.empty(), timestamp=1 / 30)
+        tracker.update(detections, timestamp=rematch_frame / 30)
+        result = tracker.update(detections, timestamp=3 / 30)
 
     assert result.tracker_id is not None
     assert result.tracker_id.tolist() == [0]

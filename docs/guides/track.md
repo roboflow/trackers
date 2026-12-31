@@ -508,8 +508,9 @@ The **Values** columns show the type and the useful range or the options. Most r
 
 - `--source` accepts video files (`.mp4`, `.avi`), webcam indices, stream URLs (such as `rtsp://`, `rtmp://`, `udp://` or `http://`) and image folders.
 - A source that cannot be opened, or a missing or invalid `--detection.mot_file`, prints `Error: ...` and exits with code 1.
-- A webcam or network stream that stops sending frames is reported as lost. Output written so far is kept, and the command exits with code 1. It does not reconnect.
-- A network source that reports its number of frames, such as a video file at an `https://` URL, is not reported as lost. If it ends early, the command prints a warning with the received and reported number of frames and exits with code 0.
+- A webcam or network stream that stops sending frames is reported as lost unless one of the exceptions below applies. Output written so far is kept, and the command exits with code 1. It does not reconnect.
+- A network source that reports its number of frames, such as a video file at an `https://` URL, is not reported as lost. If it delivers at least one frame and ends early, the command prints a warning with the received and reported number of frames and exits with code 0.
+- An HTTP(S) source that reports no length and ends after delivering at least one frame exits with code 0 and a warning. A completed recording and a disconnected camera can both end this way. An exception while reading frames or a source that yields no frames still exits with code 1.
 
 #### Filters
 
@@ -600,5 +601,6 @@ Setting `--reid.model`, `--reid.architecture` or `--reid.device` to a value othe
 | `--show.trajectories`  | Draw the recent path of each track.                                                                                 | flag   |
 
 - An output path equal to `--source`, `--detection.mot_file` or the other output path is an error, and so is an image in the `--source` folder. Other input files, such as `--config`, are not checked: with `--output.overwrite`, an output at the same path replaces them.
+- A missing `--output.video` path such as `run.v1` is treated as a folder when `--output.mot_results` is inside it, the path has no recognized video suffix, and the results path differs from `<folder>/output.mp4`.
 - A run without `--output.video`, `--output.mot_results` or `--display` prints a warning, because its results are neither saved nor shown.
 - Trajectories do not follow camera motion. For a moving camera, use [`MotionAwareTraceAnnotator`](../api/motion.md#motionawaretraceannotator) in Python.

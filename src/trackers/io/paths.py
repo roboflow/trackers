@@ -25,7 +25,8 @@ def _is_same_file(first: Path, second: Path) -> bool:
         OSError: If the paths differ only in case or Unicode form and their folder cannot be written to.
     """
     first_target, second_target = os.path.realpath(first), os.path.realpath(second)
-    if os.path.normcase(first_target) == os.path.normcase(second_target):
+    # Paths that differ in case are left to the file system, because a folder on Windows can be case-sensitive too.
+    if first_target == second_target:
         return True
     try:
         return os.path.samefile(first, second)

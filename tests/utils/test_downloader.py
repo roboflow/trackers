@@ -299,6 +299,90 @@ class TestExtractZipReplacesFiles:
         assert extracted.read_text() == "new payload"
         assert stat.S_IMODE(extracted.stat().st_mode) == expected_mode
 
+    @pytest.mark.skipif(os.name == "nt", reason="Windows has no Unix permission bits")
+    @pytest.mark.parametrize("extract", _EXTRACTORS)
+    @pytest.mark.parametrize(
+        ("existing_mode", "created_mode"), [pytest.param(None, 0o644, id="new"), pytest.param(0o640, 0o600, id="0640")]
+    )
+    def test_temporary_file_is_private_until_it_gets_the_old_mode(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        extract: Callable[[Path, Path], None],
+        existing_mode: int | None,
+        created_mode: int,
+    ) -> None:
+        """Other users cannot open the copy of a file they may not read, while a new file has the usual mode at once."""
+        zip_path = tmp_path / "archive.zip"
+        output_dir = tmp_path / "output"
+        output_dir.mkdir()
+        _write_zip(zip_path, [("file.txt", "new payload")])
+        if existing_mode is not None:
+            (output_dir / "file.txt").write_text("old payload")
+            (output_dir / "file.txt").chmod(existing_mode)
+        original_open = downloader.os.open
+        original_chmod = downloader.os.chmod
+        created_modes: list[int] = []
+        staged_path: Path | None = None
+        restored: list[tuple[int, bytes]] = []
+
+        def recording_open(
+            path: os.PathLike[str] | str, flags: int, mode: int = 0o777, *, dir_fd: int | None = None
+        ) -> int:
+            nonlocal staged_path
+            fd = original_open(path, flags, mode, dir_fd=dir_fd)
+            if flags & os.O_CREAT:
+                staged_path = output_dir / Path(path).name
+                created_modes.append(stat.S_IMODE(os.fstat(fd).st_mode))
+            return fd
+
+        def recording_chmod(path: int, mode: int) -> None:
+            if staged_path is None:
+                raise RuntimeError("The replacement must be staged before its mode is restored")
+            restored.append((stat.S_IMODE(os.fstat(path).st_mode), staged_path.read_bytes()))
+            original_chmod(path, mode)
+
+        monkeypatch.setattr(downloader.os, "open", recording_open)
+        monkeypatch.setattr(downloader.os, "chmod", recording_chmod)
+        previous_mask = os.umask(0o022)
+        try:
+            extract(zip_path, output_dir)
+        finally:
+            os.umask(previous_mask)
+
+        assert created_modes == [created_mode]
+        assert restored == ([] if existing_mode is None else [(0o600, b"new payload")])
+        assert stat.S_IMODE((output_dir / "file.txt").stat().st_mode) == (
+            created_mode if existing_mode is None else existing_mode
+        )
+
+    @pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="Only checked for Unix users without root access")
+    @pytest.mark.parametrize("extract", _EXTRACTORS)
+    @pytest.mark.parametrize(
+        "member", [pytest.param("file.txt", id="existing-file"), pytest.param("new.txt", id="new-file")]
+    )
+    def test_folder_without_write_permission_preserves_existing_file(
+        self, tmp_path: Path, extract: Callable[[Path, Path], None], member: str
+    ) -> None:
+        """A failed staging write leaves the existing file intact and creates no new file."""
+        zip_path = tmp_path / "archive.zip"
+        output_dir = tmp_path / "output"
+        output_dir.mkdir()
+        existing = output_dir / "file.txt"
+        existing.write_text("old and longer payload")
+        existing.chmod(0o640)
+        _write_zip(zip_path, [(member, "new payload")])
+
+        output_dir.chmod(0o500)
+        try:
+            with pytest.raises(PermissionError):
+                extract(zip_path, output_dir)
+        finally:
+            output_dir.chmod(0o700)
+
+        assert {path.name: path.read_text() for path in output_dir.iterdir()} == {"file.txt": "old and longer payload"}
+        assert stat.S_IMODE(existing.stat().st_mode) == 0o640
+
     @pytest.mark.skipif(os.name == "nt", reason="O_NOFOLLOW is Unix-only")
     @pytest.mark.parametrize("extract", _EXTRACTORS)
     def test_symlinked_target_is_refused(self, tmp_path: Path, extract: Callable[[Path, Path], None]) -> None:

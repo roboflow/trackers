@@ -443,30 +443,54 @@ class TestEncoderFailure:
 
 
 class _InPlaceReIDEncoder(_KeyedReIDEncoder):
-    """Encoder that preprocesses the frame it receives in place."""
+    """Encoder that preprocesses the frame and the boxes it receives in place."""
 
     def extract_embeddings(self, detections: sv.Detections, frame: np.ndarray) -> np.ndarray:
         embeddings = super().extract_embeddings(detections, frame)
         frame[:] = 0
+        detections.xyxy[:, :2] += 5
         return embeddings
 
 
-def test_encoder_cannot_change_the_frame_for_motion_compensation() -> None:
-    """The encoder runs first, but camera motion is still estimated from the frame that the caller passed."""
+def test_encoder_cannot_change_the_input_of_motion_compensation() -> None:
+    """The encoder runs first, but camera motion is still estimated from the frame and boxes that the caller passed."""
     tracker = BoTSORTTracker(reid_model=_InPlaceReIDEncoder())
     frame = np.random.default_rng(0).integers(1, 255, (80, 120, 3), dtype=np.uint8)
     original = frame.copy()
     seen: list[np.ndarray] = []
+    seen_boxes: list[np.ndarray | None] = []
 
     class RecordingMotion(_CountingMotion):
         def estimate(self, frame: np.ndarray, dets_xyxy: np.ndarray | None = None) -> np.ndarray:
             seen.append(frame.copy())
+            seen_boxes.append(dets_xyxy)
             return super().estimate(frame, dets_xyxy)
 
     tracker.cmc = RecordingMotion()  # type: ignore[assignment]
     tracker.update(_detection((10.0, 10.0, 50.0, 50.0)), frame=frame)
 
     np.testing.assert_array_equal(seen, [original])
+    np.testing.assert_array_equal(seen_boxes, [[[10.0, 10.0, 50.0, 50.0]]])
+
+
+@pytest.mark.parametrize("with_cmc", [True, False])
+def test_mutating_encoder_preserves_matched_track_state(with_cmc: bool) -> None:
+    """An established track uses the same geometry with a mutating or nonmutating encoder."""
+    tracker = BoTSORTTracker(reid_model=_InPlaceReIDEncoder(), minimum_consecutive_frames=1, enable_cmc=with_cmc)
+    control = BoTSORTTracker(reid_model=_KeyedReIDEncoder(), minimum_consecutive_frames=1, enable_cmc=with_cmc)
+    if with_cmc:
+        tracker.cmc = _CountingMotion()  # type: ignore[assignment]
+        control.cmc = _CountingMotion()  # type: ignore[assignment]
+    box = (10.0, 10.0, 50.0, 50.0)
+    first = tracker.update(_detection(box), frame=_frame())
+    control.update(_detection(box), frame=_frame())
+
+    tracked = tracker.update(_detection(box), frame=_frame())
+    expected = control.update(_detection(box), frame=_frame())
+
+    np.testing.assert_array_equal(tracked.tracker_id, first.tracker_id)
+    np.testing.assert_array_equal(tracked.tracker_id, expected.tracker_id)
+    np.testing.assert_array_equal(tracker.tracked_objects.xyxy, control.tracked_objects.xyxy)
 
 
 class TestFuseAdaptiveReidAssociation:
