@@ -149,6 +149,20 @@ def test_build_Q_scales_only_velocity_for_short_frame_step(frame_step: float, fr
     np.testing.assert_allclose(built, np.diag(expected))
 
 
+def test_build_Q_preserves_fractional_velocity_noise_for_integer_covariance() -> None:
+    """Integer process noise remains valid when a short step needs fractional variance."""
+    baseline = np.eye(8, dtype=np.int64)
+    noise = _noise_8d(baseline)
+    expected = np.diag([1.0, 1.0, 1.0, 1.0, 25 / 9, 25 / 9, 25 / 9, 25 / 9])
+
+    built = noise.build_Q(0.6, frame_rate=30.0)
+
+    np.testing.assert_allclose(built, expected)
+    nominal = noise.build_Q(1.0, frame_rate=30.0)
+    np.testing.assert_array_equal(nominal, baseline)
+    assert nominal.dtype == baseline.dtype
+
+
 FRAME_RATE_FOR_BOUNDARY_TEST = 60.0
 
 

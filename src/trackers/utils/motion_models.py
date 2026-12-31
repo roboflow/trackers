@@ -200,10 +200,11 @@ class ScalableProcessNoise:
         else:
             tolerance = _NOMINAL_FRAME_STEP_TOLERANCE
         if 0.0 < frame_step and frame_step - 1.0 <= tolerance:
-            Q = self.baseline_Q.copy()
-            if 1.0 - frame_step > tolerance:
-                # Velocity is per frame, not per step.
-                Q[self.vel_idx, self.vel_idx] /= max(frame_step, _MINIMUM_NOISE_FRAME_STEP) ** 2
+            if 1.0 - frame_step <= tolerance:
+                return self.baseline_Q.copy()
+            # Velocity is per nominal frame, and its scaled variance may be fractional.
+            Q = self.baseline_Q.astype(np.result_type(self.baseline_Q.dtype, np.float64))
+            Q[self.vel_idx, self.vel_idx] /= max(frame_step, _MINIMUM_NOISE_FRAME_STEP) ** 2
             return Q
         self._ensure_calibrated()
         return self._dwna(frame_step)
