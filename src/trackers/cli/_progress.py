@@ -20,7 +20,7 @@ from rich.console import Console
 from rich.live import Live
 from rich.text import Text
 
-from trackers.io._image import IMAGE_EXTENSIONS
+from trackers.io._image import IMAGE_EXTENSIONS, _frame_images
 from trackers.io.video import _open_capture
 
 _SPINNER_FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
@@ -99,7 +99,8 @@ def _classify_source(source: str | Path | int) -> _SourceInfo:
     path = Path(source_str)
     try:
         if path.is_dir():
-            count = sum(1 for p in path.iterdir() if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS)
+            images = [p for p in path.iterdir() if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS]
+            count = len(_frame_images(images))
             return _SourceInfo(
                 source_type="image_dir",
                 total_frames=count if count > 0 else None,

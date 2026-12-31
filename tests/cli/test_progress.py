@@ -87,6 +87,17 @@ class TestClassifySource:
         assert info.total_frames == 7
         assert info.fps is None
 
+    def test_image_directory_total_leaves_out_webp_beside_other_images(
+        self, image_directory_factory: Callable[[int], Path]
+    ) -> None:
+        """The progress total counts the frames that will be read, not the extra `.webp` file."""
+        directory = image_directory_factory(3)
+        (directory / "1.webp").write_bytes(b"")
+
+        info = _classify_source(directory)
+
+        assert info.total_frames == 3
+
     def test_image_directory_path_object(self, image_directory_factory: Callable[[int], Path]) -> None:
         directory = image_directory_factory(3)
         info = _classify_source(directory)

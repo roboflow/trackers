@@ -18,6 +18,15 @@ import numpy as np
 IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff")
 
 
+def _frame_images(images: list[Path]) -> list[Path]:
+    """Return the frames among a folder's images: `.webp` files only when it has no image of another type.
+
+    A `.webp` file beside other images would shift the numbers of the frames after it.
+    """
+    others = [image for image in images if image.suffix.lower() != ".webp"]
+    return others or images
+
+
 def _is_non_ascii_windows_path(path: str | Path) -> bool:
     """Return whether OpenCV would read the path in the ANSI code page instead of Unicode."""
     return os.name == "nt" and not str(path).isascii()

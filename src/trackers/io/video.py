@@ -14,7 +14,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from trackers.io._image import IMAGE_EXTENSIONS, _read_image
+from trackers.io._image import IMAGE_EXTENSIONS, _frame_images, _read_image
 from trackers.io.paths import _resolve_video_output_path
 
 logger = logging.getLogger("trackers.io.video")
@@ -38,8 +38,9 @@ def frames_from_source(
     Args:
         source: Video file path, RTSP/HTTP stream URL, webcam index, or path to a
             directory containing images (`.jpg`, `.jpeg`, `.png`, `.bmp`, `.webp`,
-            `.tif`, `.tiff`). Directory entries are ordered naturally, so unpadded numeric
-            names such as `2.jpg` and `10.jpg` are read in numeric order.
+            `.tif`, `.tiff`). `.webp` files are read only when the directory has no image of
+            another type. Directory entries are ordered naturally, so unpadded numeric names
+            such as `2.jpg` and `10.jpg` are read in numeric order.
 
     Returns:
         Iterator of `(frame_id, frame)` tuples where `frame_id` is 1-based and `frame`
@@ -142,10 +143,8 @@ def _iter_image_folder_frames(
     *,
     extensions: tuple[str, ...] = IMAGE_EXTENSIONS,
 ) -> Iterator[tuple[int, np.ndarray]]:
-    images = sorted(
-        (p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in extensions),
-        key=_natural_sort_key,
-    )
+    images = [p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in extensions]
+    images = sorted(_frame_images(images), key=_natural_sort_key)
 
     if not images:
         raise ValueError(f"No supported image files found in directory: {folder}")

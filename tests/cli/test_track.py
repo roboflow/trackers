@@ -1611,7 +1611,7 @@ class TestTrackCommandSourceAndOutputMistakes:
                 "out", "out.mp4/output.mp4", "--output.mot_results is inside --output.video", id="suffix-added-to-video"
             ),
             pytest.param(
-                "OUT.MP4", "OUT.MP4/tracks.txt", "--output.mot_results is inside --output.video", id="upper-case-suffix"
+                "clip.mp4", "clip.mp4/tracks.txt", "--output.mot_results is inside --output.video", id="video-is-file"
             ),
             pytest.param(
                 "run.v1",
@@ -1642,6 +1642,7 @@ class TestTrackCommandSourceAndOutputMistakes:
         monkeypatch.chdir(tmp_path)
         _write_image_folder(tmp_path / "frames", frame_count=1)
         (tmp_path / "folder" / "output.mp4").mkdir(parents=True)
+        (tmp_path / "clip.mp4").write_bytes(b"earlier video")
         mot_file = _write_mot_file(tmp_path / "det.txt")
         before = set(tmp_path.rglob("*"))
 
@@ -1677,7 +1678,7 @@ class TestTrackCommandSourceAndOutputMistakes:
         assert _written_confidences(results) == {0.9}
         assert len(list(frames_from_source(tmp_path / "out.mp4"))) == 5
 
-    @pytest.mark.parametrize("folder", ["runs", "run.v1"])
+    @pytest.mark.parametrize("folder", ["runs", "run.v1", "run.mp4", "RUN.MP4"])
     def test_video_goes_into_missing_folder_that_holds_the_results(self, tmp_path: Path, folder: str) -> None:
         """`--output.video runs` writes `runs/output.mp4` when the results create the folder `runs`."""
         results = tmp_path / folder / "tracks.txt"

@@ -553,8 +553,9 @@ def _is_in_search_range(value: Any, spec: dict[str, Any]) -> bool:
     """Check whether a trial could sample ``value`` from a validated ``search_space`` entry."""
     if spec["type"] == "choice":
         return value in spec["options"]
-    low, high = spec["range"]
-    if not isinstance(value, Real) or not low <= value <= high:
+    # The bounds can be text, which Optuna converts in the same way.
+    low, high = (float(bound) for bound in spec["range"])
+    if not isinstance(value, Real) or not low <= float(value) <= high:
         return False
     return spec["type"] != "randint" or float(value).is_integer()
 

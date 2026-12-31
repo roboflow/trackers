@@ -362,8 +362,9 @@ def _missing_members(value: Any, names: Sequence[str]) -> str:
 def _check_state_estimator_class(value: Any, members: Sequence[str]) -> None:
     """Check that ``value`` can build a state estimator from a box.
 
-    A class is called once with a sample box to check what it builds. Any other callable is only checked for taking a
-    box: it may hand out prepared estimators, so a call here would change what the first detection gets.
+    A class is called once with a sample box to check what it builds. A class with its own `__new__` or a metaclass
+    `__call__`, and any other callable, is only checked for taking a box: it may hand out prepared estimators, so a call
+    here would change what the first detection gets.
 
     Args:
         value: The ``state_estimator_class`` setting: a class or any other callable that takes a box.
@@ -376,7 +377,8 @@ def _check_state_estimator_class(value: Any, members: Sequence[str]) -> None:
     expected = "state_estimator_class must be a state estimator class such as XYXYStateEstimator"
     if not callable(value):
         raise TypeError(f"{expected}, got {value!r}")
-    if not isinstance(value, type):
+    # Classes written in C, such as `list`, have a built-in `__new__`.
+    if not isinstance(value, type) or not inspect.isbuiltin(value.__new__) or type(value).__call__ is not type.__call__:
         if not _accepts_box(value):
             raise TypeError(f"{expected}, got {value!r}, which cannot be called with a box")
         return
