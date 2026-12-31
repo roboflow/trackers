@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import itertools
+import math
 import re
 import time
 from dataclasses import dataclass
@@ -69,7 +70,7 @@ def _probe_fps(url: str) -> float | None:
         return None
     try:
         fps = cap.get(cv2.CAP_PROP_FPS)
-        return fps if fps and fps > 0 else None
+        return fps if fps and math.isfinite(fps) and fps > 0 else None
     finally:
         cap.release()
 

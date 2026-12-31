@@ -139,6 +139,7 @@ class TestClassifySource:
         [
             pytest.param(True, 25.0, 25.0, id="reported"),
             pytest.param(True, 0.0, None, id="not-reported"),
+            pytest.param(True, float("inf"), None, id="not-finite"),
             pytest.param(False, 25.0, None, id="cannot-open"),
         ],
     )
