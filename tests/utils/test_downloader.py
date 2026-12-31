@@ -358,19 +358,41 @@ class TestExtractZipReplacesFiles:
 
     @pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="Only checked for Unix users without root access")
     @pytest.mark.parametrize("extract", _EXTRACTORS)
-    @pytest.mark.parametrize(
-        "member", [pytest.param("file.txt", id="existing-file"), pytest.param("new.txt", id="new-file")]
-    )
-    def test_folder_without_write_permission_preserves_existing_file(
-        self, tmp_path: Path, extract: Callable[[Path, Path], None], member: str
+    def test_folder_without_write_permission_overwrites_file_as_deprecated(
+        self, tmp_path: Path, extract: Callable[[Path, Path], None]
     ) -> None:
-        """A failed staging write leaves the existing file intact and creates no new file."""
+        """2.7.2 wrote into the existing file, so this still works and warns."""
         zip_path = tmp_path / "archive.zip"
         output_dir = tmp_path / "output"
         output_dir.mkdir()
         existing = output_dir / "file.txt"
         existing.write_text("old and longer payload")
         existing.chmod(0o640)
+        _write_zip(zip_path, [("file.txt", "new payload")])
+
+        output_dir.chmod(0o500)
+        try:
+            with pytest.warns(FutureWarning, match="folder without write permission"):
+                extract(zip_path, output_dir)
+        finally:
+            output_dir.chmod(0o700)
+
+        assert {path.name: path.read_text() for path in output_dir.iterdir()} == {"file.txt": "new payload"}
+        assert stat.S_IMODE(existing.stat().st_mode) == 0o640
+
+    @pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="Only checked for Unix users without root access")
+    @pytest.mark.parametrize("extract", _EXTRACTORS)
+    @pytest.mark.parametrize("member", ["new.txt", "shared.txt"], ids=["new-file", "file-with-second-name"])
+    def test_folder_without_write_permission_refuses_other_targets(
+        self, tmp_path: Path, extract: Callable[[Path, Path], None], member: str
+    ) -> None:
+        """A new file cannot be created, and a file that has a second name is not written through."""
+        zip_path = tmp_path / "archive.zip"
+        output_dir = tmp_path / "output"
+        output_dir.mkdir()
+        outside = tmp_path / "outside.txt"
+        outside.write_text("sentinel")
+        (output_dir / "shared.txt").hardlink_to(outside)
         _write_zip(zip_path, [(member, "new payload")])
 
         output_dir.chmod(0o500)
@@ -380,8 +402,8 @@ class TestExtractZipReplacesFiles:
         finally:
             output_dir.chmod(0o700)
 
-        assert {path.name: path.read_text() for path in output_dir.iterdir()} == {"file.txt": "old and longer payload"}
-        assert stat.S_IMODE(existing.stat().st_mode) == 0o640
+        assert outside.read_text() == "sentinel"
+        assert [path.name for path in output_dir.iterdir()] == ["shared.txt"]
 
     @pytest.mark.skipif(os.name == "nt", reason="O_NOFOLLOW is Unix-only")
     @pytest.mark.parametrize("extract", _EXTRACTORS)

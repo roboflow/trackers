@@ -12,6 +12,7 @@ import secrets
 import shutil
 import stat
 import tempfile
+import warnings
 import zipfile
 from contextlib import closing, suppress
 from pathlib import Path, PurePosixPath, PureWindowsPath
@@ -164,6 +165,32 @@ def _open_directory_path(root_fd: int, directory_parts: tuple[str, ...]) -> int:
         raise
 
 
+def _overwrite_in_place(zip_file: zipfile.ZipFile, zip_info: zipfile.ZipInfo, target_fd: int) -> None:
+    """Write a member into an open existing file, which is deprecated.
+
+    Args:
+        zip_file: Open archive.
+        zip_info: File member to write.
+        target_fd: Descriptor of the existing file, open for writing. It is closed.
+
+    Raises:
+        PermissionError: If the file is not a regular file or has more than one link.
+    """
+    with os.fdopen(target_fd, "wb") as existing:
+        status = os.fstat(existing.fileno())
+        if not stat.S_ISREG(status.st_mode) or status.st_nlink != 1:
+            raise PermissionError(f"Cannot replace {zip_info.filename!r}: its folder has no write permission.")
+        warnings.warn(
+            f"Overwriting {zip_info.filename!r} in a folder without write permission is deprecated since 2.7.3 and "
+            "raises PermissionError from 2.10.0. Give the folder write permission.",
+            FutureWarning,
+            stacklevel=2,
+        )
+        with zip_file.open(zip_info, "r") as source:
+            os.ftruncate(existing.fileno(), 0)
+            shutil.copyfileobj(source, existing, length=_CHUNK_SIZE_BYTES)
+
+
 def _write_zip_member(
     zip_file: zipfile.ZipFile, zip_info: zipfile.ZipInfo, target: Path, dir_fd: int | None = None
 ) -> None:
@@ -175,7 +202,9 @@ def _write_zip_member(
     An existing file is replaced by a new one, not written in place. Only its mode bits are kept. Owner, group, ACL and
     extended attributes are those that a file newly created there gets.
 
-    If staging is unavailable, the existing target is left intact.
+    A folder without write permission takes no temporary file. Where the platform has `O_NOFOLLOW`, an existing
+    regular file with one link is then written in place, with a `FutureWarning`: this is deprecated, and an
+    interrupted copy leaves it incomplete. Any other target is left as it was.
 
     Args:
         zip_file: Open archive.
@@ -194,7 +223,14 @@ def _write_zip_member(
     # The name does not contain the member's own, which may already be as long as the filesystem allows.
     temp_path = target.with_name(f".trackers-{secrets.token_hex(8)}")
     temp_mode = 0o666 if existing_mode is None else 0o600
-    temp_fd = os.open(temp_path, flags | os.O_CREAT | os.O_EXCL, temp_mode, dir_fd=dir_fd)
+    try:
+        temp_fd = os.open(temp_path, flags | os.O_CREAT | os.O_EXCL, temp_mode, dir_fd=dir_fd)
+    except PermissionError:
+        # Writing through a link could change a file outside the output folder.
+        if existing_mode is None or not hasattr(os, "O_NOFOLLOW"):
+            raise
+        _overwrite_in_place(zip_file, zip_info, os.open(target, flags, dir_fd=dir_fd))
+        return
     try:
         with os.fdopen(temp_fd, "wb") as staged, zip_file.open(zip_info, "r") as source:
             shutil.copyfileobj(source, staged, length=_CHUNK_SIZE_BYTES)
@@ -265,7 +301,8 @@ def _extract_zip(zip_path: Path, output_dir: Path) -> None:
     The guarantee is per file, not for the whole archive. Each file is replaced
     only after its new content is complete, so after an interruption the files
     already reached are new and the others are as they were. Extracting again
-    completes the directory. If staging is unavailable, extraction raises an error and leaves the existing file intact.
+    completes the directory. In a folder without write permission an existing file is written in place instead,
+    which is deprecated and has no such guarantee.
 
     A replaced file keeps its mode bits, but not its owner, group, ACL or extended
     attributes. It gets the ones of a new file, as described in `_write_zip_member`.

@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import math
+import warnings
 from collections.abc import Callable, Sequence
 
 import numpy as np
@@ -279,6 +280,22 @@ class OCSORTTracklet(BaseTracklet):
         """
         # Initialize state estimator (wraps KalmanFilter + state repr)
         super().__init__(initial_bbox, state_estimator_class)
+        missing = [
+            name
+            for name in ("bbox_to_measurement", "get_state", "set_state")
+            if not callable(getattr(self.state_estimator, name, None))
+        ]
+        # An estimator that lacks a member replay calls (deprecated) gets no replay. XCYCSR replay has its own
+        # measurement code, so it does not call `bbox_to_measurement`.
+        unused = {"bbox_to_measurement"} if isinstance(self.state_estimator, XCYCSRStateEstimator) else set()
+        self._replays = not set(missing) - unused
+        if missing:
+            warnings.warn(
+                f"A state estimator without {', '.join(missing)} is deprecated for OCSORTTracker since 2.7.3 and "
+                "raises an error from 2.10.0.",
+                FutureWarning,
+                stacklevel=4,
+            )
         self._configure_noise()
         # Observation history for ORU and delta_t
         self.delta_t = delta_t
@@ -492,7 +509,7 @@ class OCSORTTracklet(BaseTracklet):
             Predicted bounding box `[x1, y1, x2, y2]`.
         """
         if self.time_since_update == 0:
-            self._matched_state = self.state_estimator.get_state()
+            self._matched_state = self.state_estimator.get_state() if self._replays else None
         elif self._observed:  # went unmatched last frame
             self._freeze()
             self._observed = False
