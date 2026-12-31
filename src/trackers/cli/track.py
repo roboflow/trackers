@@ -56,27 +56,6 @@ DEFAULT_CONFIDENCE = 0.5
 DEFAULT_DEVICE = "auto"
 DEFAULT_REID_MODEL = "fastreid_mot17_sbs50"
 
-# A missing `--output.video` with one of these suffixes is a file. Any other one, as in `run.v1`, can end a folder name.
-_VIDEO_SUFFIXES = frozenset(
-    {
-        ".3gp",
-        ".avi",
-        ".flv",
-        ".m2ts",
-        ".m4v",
-        ".mkv",
-        ".mov",
-        ".mp4",
-        ".mpeg",
-        ".mpg",
-        ".mts",
-        ".ogv",
-        ".ts",
-        ".webm",
-        ".wmv",
-    }
-)
-
 # Re-exported: the palette moved to _annotate so that inspect draws tracklets in
 # the same colours, and track's own callers keep importing it from here.
 COLOR_PALETTE = _COLOR_PALETTE
@@ -578,9 +557,7 @@ def _video_output_path(video: Path, mot_results: Path | None) -> Path:
         OSError: If the paths cannot be inspected.
     """
     default = video / "output.mp4"
-    is_folder = (
-        video.suffix.lower() not in _VIDEO_SUFFIXES and mot_results is not None and _is_inside(mot_results, video)
-    )
+    is_folder = mot_results is not None and not video.exists() and _is_inside(mot_results, video)
     # Results that take the default name leave the video its file name, `video.mp4`.
     if is_folder and not _is_same_file(cast(Path, mot_results), default):
         return default

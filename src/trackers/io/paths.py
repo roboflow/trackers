@@ -14,6 +14,7 @@ import unicodedata
 from pathlib import Path
 
 from trackers.io._image import IMAGE_EXTENSIONS
+from trackers.io.frames import resolve_mot_frame_path
 
 
 def _is_same_file(first: Path, second: Path) -> bool:
@@ -74,6 +75,17 @@ def _is_inside(path: Path, folder: Path) -> bool:
     return any(_is_same_file(parent, folder) for parent in Path(os.path.realpath(path)).parents)
 
 
+def _images_in_folder(folder: Path) -> list[Path]:
+    """Return the images of a folder, or its numbered MOT frames when it can be entered but not listed."""
+    try:
+        return [image for image in folder.iterdir() if image.suffix.lower() in IMAGE_EXTENSIONS]
+    except PermissionError:
+        frames: list[Path] = []
+        while (frame := resolve_mot_frame_path(folder, len(frames) + 1)) is not None:
+            frames.append(frame)
+        return frames
+
+
 def _is_image_in_folder(path: Path, folder: Path) -> bool:
     """Return whether a path is an image of a folder that is read as frames, also through symbolic or hard links.
 
@@ -83,7 +95,7 @@ def _is_image_in_folder(path: Path, folder: Path) -> bool:
     target = Path(os.path.realpath(path))
     if target.suffix.lower() in IMAGE_EXTENSIONS and _is_same_file(target.parent, folder):
         return True
-    images = (image for image in folder.iterdir() if image.suffix.lower() in IMAGE_EXTENSIONS)
+    images = _images_in_folder(folder)
     # `target`, because a `..` after a folder that does not exist yet hides an existing file from `path.exists()`.
     if target.exists():
         return any(image.is_file() and os.path.samefile(target, image) for image in images)

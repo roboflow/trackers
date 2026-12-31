@@ -783,6 +783,36 @@ class TestTunerRun:
         assert cut[0] <= best["lost_track_buffer"] <= cut[1]
 
     @pytest.mark.parametrize(
+        ("tracker_id", "name", "bounds"),
+        [
+            pytest.param("bytetrack", "track_activation_threshold", (0.1, 0.9), id="default-inside"),
+            pytest.param("bytetrack", "track_activation_threshold", (0.8, 0.9), id="default-outside"),
+            pytest.param("botsort", "reid_config.appearance_threshold", (0.1, 0.3), id="nested"),
+        ],
+    )
+    def test_uniform_bounds_written_as_text_tune_like_numbers(
+        self, tmp_path: Path, tracker_id: str, name: str, bounds: tuple[float, float]
+    ) -> None:
+        """Optuna converts such bounds, so they give the same trials as the numbers."""
+        gt_dir, det_dir = _setup_dirs(tmp_path)
+        options: dict[str, Any] = {}
+        if tracker_id == "botsort":
+            options = {"images_dir": tmp_path, "fixed_params": _reid_fixed_params(_CountingEncoder())}
+
+        def sampled(values: list[Any]) -> list[float]:
+            space = {name: {"type": "uniform", "range": values}}
+            with (
+                patch("trackers.tune.tuner._evaluate_sequences", return_value=_make_benchmark_result()),
+                patch("trackers.tune.tuner._run_tracker_on_detections"),
+            ):
+                tuner = Tuner(tracker_id, gt_dir, det_dir, n_trials=3, seed=0, search_space=space, **options)
+                tuner.run()
+            assert tuner.study is not None
+            return [trial.params[name] for trial in tuner.study.trials]
+
+        assert sampled([str(bound) for bound in bounds]) == sampled(list(bounds))
+
+    @pytest.mark.parametrize(
         ("low", "fixed_params"),
         [pytest.param(30, None, id="default-on-the-edge"), pytest.param(100, {"lost_track_buffer": 30}, id="fixed")],
     )
