@@ -3802,6 +3802,9 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 <h2 id="unreleased">[Unreleased]</h2>
 <ul>
 <li>
+<p><em>Fixed:</em> <strong>OC-SORT keeps tracking when a lost track returns as a box without width or height</strong> — the next <code>update()</code> raised <code>ValueError</code> about non-finite values. When a lost track returns, a box about <code>2e19</code> pixels wide and 10 tall no longer leaves the filter state non-finite either (<a href="https://github.com/roboflow/trackers/commit/b392b2ca">b392b2ca</a>).</p>
+</li>
+<li>
 <p><em>Fixed:</em> <strong>OC-SORT recovers lost tracks correctly after uneven time gaps</strong> — when a lost track returned, its missed steps were all replayed with the last time gap. An object moving at 150 px/s could come back at about 64 px/s after gaps of 1, 1 and 8 frames. Replay uses the elapsed gap, including recovery on a repeated timestamp. Sparse gaps use larger replay steps to bound work. With camera motion compensation enabled, fixed-rate recovery can also change (<a href="https://github.com/roboflow/trackers/pull/741">#741</a>).</p>
 </li>
 <li>
