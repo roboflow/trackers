@@ -1678,6 +1678,35 @@ class TestTrackCommandSourceAndOutputMistakes:
         assert _written_confidences(results) == {0.9}
         assert len(list(frames_from_source(tmp_path / "out.mp4"))) == 5
 
+    def test_numbered_source_in_folder_without_list_permission_stays_refused(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The names such a source reads are unknown, so no output is written that could be one of its frames."""
+        folder = _write_image_folder(tmp_path / "frames", frame_count=2)
+        for index in (1, 2):  # names that are not numbered MOT frames
+            (folder / f"{index}.png").rename(folder / f"frame_{index:04d}.png")
+        victim = folder / "frame_0002.png"
+        try:
+            (tmp_path / "alias.txt").hardlink_to(victim)
+        except OSError as exc:
+            pytest.skip(f"Links are unavailable: {exc}")
+        before = victim.read_bytes()
+        folder.chmod(0o111)
+        try:
+            if os.access(folder, os.R_OK):
+                pytest.skip("Folder permissions cannot be restricted")
+            exit_code = track_command(
+                source=str(folder / "frame_%04d.png"),
+                detection=DetectionOptions(mot_file=_write_mot_file(tmp_path / "det.txt")),
+                output=OutputOptions(mot_results=tmp_path / "alias.txt", overwrite=True),
+            )
+        finally:
+            folder.chmod(0o755)
+
+        assert exit_code == 1
+        assert capsys.readouterr().err.startswith("Error: ")
+        assert victim.read_bytes() == before
+
     @pytest.mark.parametrize("folder", ["runs", "run.v1", "run.mp4", "RUN.MP4"])
     def test_video_goes_into_missing_folder_that_holds_the_results(self, tmp_path: Path, folder: str) -> None:
         """`--output.video runs` writes `runs/output.mp4` when the results create the folder `runs`."""
