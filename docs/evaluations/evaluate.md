@@ -118,7 +118,7 @@ A tracker results file with no rows is read as a tracker that output nothing: ev
 
 ## Multi-Sequence Evaluation
 
-Evaluate all sequences at once and get per-sequence results plus a combined aggregate. This needs a `results/<sequence>.txt` prediction file for every sequence under `--gt_dir`, so run the tracking command above once per sequence first. To score only some sequences, list their names in a file and pass it with `--seqmap`. Each name is relative to `--gt_dir` and `--predictions_dir` and can include a folder. An absolute path, a drive letter or `..` is an error. Existing symbolic links inside these folders are followed, also when they lead to files outside them.
+Evaluate all sequences at once and get per-sequence results plus a combined aggregate. This needs a `results/<sequence>.txt` prediction file for every sequence under `--gt_dir`, so run the tracking command above once per sequence first. To score only some sequences, list their names in a file and pass it with `--seqmap`. Each name is relative to `--gt_dir` and `--predictions_dir` and can include a folder. An absolute path, a drive letter or a `..` that leads out of the folder is an error. A `..` that stays inside is deprecated: it warns, and raises from 2.10.0. Existing symbolic links inside these folders are followed, also when they lead to files outside them.
 
 ```text
 trackers eval \

@@ -32,7 +32,12 @@ from trackers.core.sort.tracker import SORTTracker
 from trackers.core.sort.tracklet import SORTTracklet
 from trackers.utils.base_tracklet import BaseTracklet
 from trackers.utils.predict_timing import PredictTiming
-from trackers.utils.state_representations import XCYCSRStateEstimator
+from trackers.utils.state_representations import (
+    BaseStateEstimator,
+    XCYCSRStateEstimator,
+    XCYCWHStateEstimator,
+    XYXYStateEstimator,
+)
 
 TIMESTAMP_AWARE_TRACKERS: list[Any] = [
     pytest.param(SORTTracker, SORTTracklet, {}, id="sort"),
@@ -832,6 +837,8 @@ def _process_noise_after_a_few_frames(
         elif clock == "milliseconds":
             # cv2.CAP_PROP_POS_MSEC reports whole milliseconds.
             timestamp = round(i / frame_rate * 1000.0) / 1000.0
+        elif clock == "double-rate":
+            timestamp = i / (2.0 * frame_rate)
         else:
             raise ValueError(clock)
         x = 100.0 + 6.0 * i
@@ -867,6 +874,24 @@ def test_same_process_noise_at_reference_fps(
     dynamic = _process_noise_after_a_few_frames(tracker_cls, tracklet_cls, extra_kwargs, clock=clock)
 
     np.testing.assert_array_equal(dynamic, fixed)
+
+
+@pytest.mark.parametrize(
+    "tracker_cls, tracklet_cls, extra_kwargs",
+    TIMESTAMP_AWARE_TRACKERS,
+)
+def test_position_noise_is_kept_when_source_is_faster_than_frame_rate(
+    tracker_cls: type[BaseTracker],
+    tracklet_cls: type[BaseTracklet],
+    extra_kwargs: dict[str, Any],
+) -> None:
+    """A 60 FPS source with ``frame_rate=30`` keeps position noise and scales velocity noise."""
+    fixed = _process_noise_after_a_few_frames(tracker_cls, tracklet_cls, extra_kwargs, clock="fixed")
+    fast = _process_noise_after_a_few_frames(tracker_cls, tracklet_cls, extra_kwargs, clock="double-rate")
+
+    ratio = np.diag(fast) / np.diag(fixed)
+    velocity = np.arange(len(ratio)) >= 4
+    np.testing.assert_allclose(ratio, np.where(velocity, 4.0, 1.0))
 
 
 def test_mcbyte_predict_forwards_frame_rate_for_mid_band_gap() -> None:
@@ -1035,3 +1060,102 @@ def test_ocsort_duplicate_only_miss_adds_no_replay(rematch_frame: int, duplicate
     expected = direct.tracks[0].state_estimator.get_state()
     np.testing.assert_array_equal(actual["state"], expected["state"])
     np.testing.assert_array_equal(actual["state_covariance"], expected["state_covariance"])
+
+
+@pytest.mark.parametrize(
+    "estimator_class",
+    [XCYCSRStateEstimator, XCYCWHStateEstimator, XYXYStateEstimator],
+)
+@pytest.mark.parametrize(
+    "degenerate",
+    [
+        pytest.param([130.0, 100.0, 130.0, 280.0], id="zero-width"),
+        pytest.param([100.0, 100.0, 160.0, 100.0], id="zero-height"),
+        pytest.param([100.0, 0.0, 160.0, 0.000001], id="tiny-height"),
+    ],
+)
+@pytest.mark.parametrize("rematch_frame", [pytest.param(1, id="repeated"), pytest.param(2, id="later")])
+def test_ocsort_lost_track_survives_a_degenerate_rematch(
+    estimator_class: type[BaseStateEstimator], degenerate: list[float], rematch_frame: int
+) -> None:
+    """Replaying towards a box without area keeps the filter finite, so the next frame still tracks."""
+    tracker = OCSORTTracker(
+        minimum_iou_threshold=0.0, minimum_consecutive_frames=1, state_estimator_class=estimator_class
+    )
+    box = [100.0, 100.0, 160.0, 280.0]
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        tracker.update(_make_detections([box]), timestamp=0.0)
+        tracker.update(_make_detections([]), timestamp=1 / 30)
+        tracker.update(_make_detections([degenerate]), timestamp=rematch_frame / 30)
+        result = tracker.update(_make_detections([box]), timestamp=3 / 30)
+
+    assert result.tracker_id is not None
+    assert result.tracker_id.tolist() == [0]
+    for track in tracker.tracks:
+        assert np.isfinite(track.get_state_bbox()).all()
+        assert np.isfinite(track.state_estimator.kf.state_covariance).all()
+
+
+def test_ocsort_replay_of_a_very_wide_float32_box_stays_finite() -> None:
+    """The squared width of such a box does not fit float32."""
+    tracker = OCSORTTracker(minimum_consecutive_frames=1)
+    huge = np.array([[0.0, 0.0, 2e19, 10.0]], dtype=np.float32)
+    detections = sv.Detections(xyxy=huge, confidence=np.array([0.9]), class_id=np.array([0]))
+
+    tracker.update(detections, timestamp=0.0)
+    tracker.update(sv.Detections.empty(), timestamp=1 / 30)
+    tracker.update(detections, timestamp=2 / 30)
+    result = tracker.update(detections, timestamp=3 / 30)
+
+    assert result.tracker_id is not None
+    assert result.tracker_id.tolist() == [0]
+    for track in tracker.tracks:
+        assert np.isfinite(track.state_estimator.kf.state).all()
+        assert np.isfinite(track.state_estimator.kf.state_covariance).all()
+
+
+def _ocsort_filter_after_half_frame_replay(clock: float) -> tuple[np.ndarray, np.ndarray]:
+    """Lose a track for one and a half frames, match it again and return its filter state and covariance."""
+    tracker = OCSORTTracker(frame_rate=30.0, minimum_consecutive_frames=1)
+    box = [100.0, 100.0, 160.0, 280.0]
+    for frame in range(-29, 1):
+        tracker.update(_make_detections([box]), timestamp=clock + frame / 30)
+
+    tracker.update(_make_detections([]), timestamp=clock + 0.025)
+    result = tracker.update(_make_detections([[130.0, 100.0, 190.0, 280.0]]), timestamp=clock + 0.05)
+
+    assert result.tracker_id is not None
+    assert result.tracker_id.tolist() == [0]
+    kalman_filter = tracker.tracks[0].state_estimator.kf
+    return kalman_filter.state.copy(), kalman_filter.state_covariance.copy()
+
+
+@pytest.mark.parametrize("clock", [1.0, 2.0, 100.0, 1_700_000_000.0])
+def test_ocsort_half_frame_gap_replays_alike_on_any_clock(clock: float) -> None:
+    """A lost time of one and a half frames takes the same replay steps wherever the clock starts."""
+    state, covariance = _ocsort_filter_after_half_frame_replay(clock)
+    expected_state, expected_covariance = _ocsort_filter_after_half_frame_replay(0.0)
+
+    # One replay step more or fewer moves both by far more than clock rounding does.
+    np.testing.assert_allclose(state, expected_state, atol=1e-3)
+    np.testing.assert_allclose(covariance, expected_covariance, atol=1e-3)
+
+
+def test_ocsort_replay_keeps_float32_precision_of_ordinary_boxes() -> None:
+    """A borderline match after a replay keeps the ID that 2.7.2 gave it."""
+    tracker = OCSORTTracker(minimum_consecutive_frames=1)
+
+    def box_at(x: float) -> sv.Detections:
+        xyxy = np.array([[x, 0.0, x + 60.0, 180.0]], dtype=np.float32)
+        return sv.Detections(xyxy=xyxy, confidence=np.array([0.9]), class_id=np.array([0]))
+
+    tracker.update(box_at(0.0))
+    tracker.update(sv.Detections.empty())
+    tracker.update(sv.Detections.empty())
+    tracker.update(box_at(7.0))
+    result = tracker.update(box_at(41.6408))
+
+    assert result.tracker_id is not None
+    assert result.tracker_id.tolist() == [0]
