@@ -192,6 +192,15 @@ def _overwrite_in_place(zip_file: zipfile.ZipFile, zip_info: zipfile.ZipInfo, ta
             shutil.copyfileobj(source, existing, length=_CHUNK_SIZE_BYTES)
 
 
+def _open_for_overwrite(target: Path, flags: int, dir_fd: int | None) -> int:
+    """Open an existing file for writing in place.
+
+    `O_CREAT` is set as in `open(path, "wb")`: Linux then refuses a file of another user in a shared sticky folder where
+    `fs.protected_regular` is on.
+    """
+    return os.open(target, flags | os.O_CREAT, 0o666, dir_fd=dir_fd)
+
+
 def _write_zip_member(
     zip_file: zipfile.ZipFile, zip_info: zipfile.ZipInfo, target: Path, dir_fd: int | None = None
 ) -> None:
@@ -233,7 +242,7 @@ def _write_zip_member(
     except PermissionError:
         if not can_overwrite:
             raise
-        _overwrite_in_place(zip_file, zip_info, os.open(target, flags, dir_fd=dir_fd))
+        _overwrite_in_place(zip_file, zip_info, _open_for_overwrite(target, flags, dir_fd))
         return
     try:
         with os.fdopen(temp_fd, "wb") as staged, zip_file.open(zip_info, "r") as source:
@@ -250,7 +259,7 @@ def _write_zip_member(
                 raise
             with suppress(OSError):
                 os.unlink(temp_path, dir_fd=dir_fd)
-            _overwrite_in_place(zip_file, zip_info, os.open(target, flags, dir_fd=dir_fd))
+            _overwrite_in_place(zip_file, zip_info, _open_for_overwrite(target, flags, dir_fd))
     except BaseException:
         with suppress(OSError):
             os.unlink(temp_path, dir_fd=dir_fd)

@@ -446,6 +446,32 @@ class TestExtractZipReplacesFiles:
         assert {path.name: path.read_text() for path in output_dir.iterdir()} == {"file.txt": "new payload"}
         assert stat.S_IMODE(existing.stat().st_mode) == 0o640
 
+    @pytest.mark.skipif(os.name == "nt", reason="O_NOFOLLOW is Unix-only")
+    @pytest.mark.parametrize("extract", _EXTRACTORS)
+    def test_refused_replacement_keeps_system_protected_file(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, extract: Callable[[Path, Path], None]
+    ) -> None:
+        """Linux refuses an `O_CREAT` open of another user's file in a shared sticky folder, so extraction fails."""
+        zip_path = tmp_path / "archive.zip"
+        output_dir = tmp_path / "output"
+        output_dir.mkdir()
+        (output_dir / "file.txt").write_text("old")
+        _write_zip(zip_path, [("file.txt", "new payload")])
+        real_open = os.open
+
+        def protected_open(path: str, flags: int, *args: int, **kwargs: int) -> int:
+            if Path(path).name == "file.txt" and flags & os.O_CREAT:
+                raise PermissionError(errno.EACCES, "Permission denied", str(path))
+            return real_open(path, flags, *args, **kwargs)
+
+        monkeypatch.setattr(downloader.os, "replace", _refuse_replacement)
+        monkeypatch.setattr(downloader.os, "open", protected_open)
+
+        with pytest.raises(PermissionError):
+            extract(zip_path, output_dir)
+
+        assert {path.name: path.read_text() for path in output_dir.iterdir()} == {"file.txt": "old"}
+
     @pytest.mark.parametrize("extract", _EXTRACTORS)
     @pytest.mark.parametrize("has_second_name", [True, False], ids=["file-with-second-name", "no-link-protection"])
     def test_refused_replacement_leaves_unsafe_target(
