@@ -832,6 +832,8 @@ def _process_noise_after_a_few_frames(
         elif clock == "milliseconds":
             # cv2.CAP_PROP_POS_MSEC reports whole milliseconds.
             timestamp = round(i / frame_rate * 1000.0) / 1000.0
+        elif clock == "double-rate":
+            timestamp = i / (2.0 * frame_rate)
         else:
             raise ValueError(clock)
         x = 100.0 + 6.0 * i
@@ -867,6 +869,24 @@ def test_same_process_noise_at_reference_fps(
     dynamic = _process_noise_after_a_few_frames(tracker_cls, tracklet_cls, extra_kwargs, clock=clock)
 
     np.testing.assert_array_equal(dynamic, fixed)
+
+
+@pytest.mark.parametrize(
+    "tracker_cls, tracklet_cls, extra_kwargs",
+    TIMESTAMP_AWARE_TRACKERS,
+)
+def test_position_noise_is_kept_when_source_is_faster_than_frame_rate(
+    tracker_cls: type[BaseTracker],
+    tracklet_cls: type[BaseTracklet],
+    extra_kwargs: dict[str, Any],
+) -> None:
+    """A 60 FPS source with ``frame_rate=30`` keeps position noise and scales velocity noise."""
+    fixed = _process_noise_after_a_few_frames(tracker_cls, tracklet_cls, extra_kwargs, clock="fixed")
+    fast = _process_noise_after_a_few_frames(tracker_cls, tracklet_cls, extra_kwargs, clock="double-rate")
+
+    ratio = np.diag(fast) / np.diag(fixed)
+    velocity = np.arange(len(ratio)) >= 4
+    np.testing.assert_allclose(ratio, np.where(velocity, 4.0, 1.0))
 
 
 def test_mcbyte_predict_forwards_frame_rate_for_mid_band_gap() -> None:

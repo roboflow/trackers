@@ -77,8 +77,8 @@ def test_dwna_gap_noise_preserves_non_kinematic_diagonal() -> None:
         sigma_a2=np.ones(3, dtype=np.float64) * 0.01,
         extra_q_diagonal=extra,
     )
-    # Non-unit steps exercise the DWNA path; the non-kinematic diagonal is fixed.
-    for frame_step in (0.5, 2.0):
+    # Gap steps exercise the DWNA path; the non-kinematic diagonal is fixed.
+    for frame_step in (1.5, 2.0):
         Q_built = gap.build_Q(frame_step)
         assert Q_built[3, 3] == pytest.approx(7.5), f"Q[3,3] not preserved at frame_step={frame_step}"
 
@@ -134,6 +134,33 @@ def test_build_Q_returns_baseline_for_near_nominal_frame_step(frame_step: float)
     built = noise.build_Q(frame_step)
 
     assert built.tobytes() == baseline.tobytes()
+
+
+@pytest.mark.parametrize("frame_rate", [None, 30.0])
+@pytest.mark.parametrize("frame_step", [0.01, 0.25, 0.5, 0.85])
+def test_build_Q_scales_only_velocity_for_short_frame_step(frame_step: float, frame_rate: float | None) -> None:
+    """Short steps keep position noise and raise velocity noise, down to a quarter frame."""
+    baseline = np.diag([16.0, 81.0, 16.0, 81.0, 0.25, 1.2656, 0.25, 1.2656])
+
+    built = _noise_8d(baseline).build_Q(frame_step, frame_rate)
+
+    expected = np.diag(baseline).copy()
+    expected[4:] /= max(frame_step, 0.25) ** 2
+    np.testing.assert_allclose(built, np.diag(expected))
+
+
+def test_build_Q_preserves_fractional_velocity_noise_for_integer_covariance() -> None:
+    """Integer process noise remains valid when a short step needs fractional variance."""
+    baseline = np.eye(8, dtype=np.int64)
+    noise = _noise_8d(baseline)
+    expected = np.diag([1.0, 1.0, 1.0, 1.0, 25 / 9, 25 / 9, 25 / 9, 25 / 9])
+
+    built = noise.build_Q(0.6, frame_rate=30.0)
+
+    np.testing.assert_allclose(built, expected)
+    nominal = noise.build_Q(1.0, frame_rate=30.0)
+    np.testing.assert_array_equal(nominal, baseline)
+    assert nominal.dtype == baseline.dtype
 
 
 FRAME_RATE_FOR_BOUNDARY_TEST = 60.0
@@ -242,7 +269,7 @@ def test_build_Q_fps_invariant_tolerance_boundary_with_frame_rate(frame_step: fl
 
 
 def test_build_Q_still_rescales_a_real_gap() -> None:
-    """Steps outside the band keep the DWNA gap scaling untouched."""
+    """Steps above the band keep the DWNA gap scaling untouched."""
     baseline = np.eye(8, dtype=np.float64) * 0.01
     noise = _noise_8d(baseline)
 
@@ -282,10 +309,22 @@ def test_build_Q_recalibrates_within_the_nominal_band() -> None:
     assert noise.build_Q(1.0 + 2.0e-2).tobytes() == second.tobytes()
 
 
+def test_build_Q_gap_after_short_steps_uses_current_noise() -> None:
+    """A gap after short steps scales the latest noise, not an older one."""
+    noise = _noise_8d(np.eye(8, dtype=np.float64) * 0.01)
+    noise.build_Q(0.5)
+    latest = np.eye(8, dtype=np.float64) * 0.5
+    noise.calibrate(latest)
+    noise.build_Q(0.5)
+
+    fresh = _noise_8d(latest)
+    fresh.calibrate(latest)
+    np.testing.assert_array_equal(noise.build_Q(2.0), fresh.build_Q(2.0))
+
+
 def test_build_Q_at_zero_frame_step_zeroes_kinematic_block_only() -> None:
-    """frame_step=0.0 sits outside both tolerance bands: the DWNA kinematic block collapses to all-zero (dt2=dt3=dt4=0),
-    but non-kinematic diagonal entries still come from the one-frame reference Q — this is not a blanket all-zero
-    matrix."""
+    """frame_step=0.0 is not a short step: the DWNA kinematic block collapses to all-zero (dt2=dt3=dt4=0), but non-
+    kinematic diagonal entries still come from the one-frame reference Q — this is not a blanket all-zero matrix."""
     extra = np.ones(7, dtype=np.float64) * 0.01
     extra[3] = 7.5
     noise = ScalableProcessNoise(
