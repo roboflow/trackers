@@ -3230,7 +3230,8 @@ detections to existing tracks. Higher values require more overlap.</p>
               <div class="doc-md-description">
                 <p>State estimator class to use for Kalman filter.
 <code>XCYCSRStateEstimator</code> for center-based representation or
-<code>XYXYStateEstimator</code> for corner-based representation.</p>
+<code>XYXYStateEstimator</code> for corner-based representation.
+A non-class factory is first called when a track is created.</p>
               </div>
             </td>
             <td>
@@ -3278,8 +3279,8 @@ supply an <code>iou</code> argument.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>If <code>state_estimator_class</code> cannot build a state estimator, or
-<code>iou</code> is not an IoU metric instance.</p>
+                <p>If <code>state_estimator_class</code> cannot be called with a box or
+an estimator class returns an invalid sample estimator, or if <code>iou</code> is not an IoU metric instance.</p>
               </div>
             </td>
           </tr>
@@ -3296,6 +3297,16 @@ supply an <code>iou</code> argument.</p>
         </tr>
       </thead>
       <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code>FutureWarning</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If an estimator class accepts a box but raises when given the constructor sample.</p>
+              </div>
+            </td>
+          </tr>
           <tr class="doc-section-item">
             <td>
                   <code>UserWarning</code>
@@ -3723,7 +3734,8 @@ high and low confidence detections in the two-stage association.</p>
               <div class="doc-md-description">
                 <p>State estimator class to use for Kalman filter.
 Defaults to <code>XYXYStateEstimator</code>. Can also use
-<code>XCYCSRStateEstimator</code> for center-based representation.</p>
+<code>XCYCSRStateEstimator</code> for center-based representation.
+A non-class factory is first called when a track is created.</p>
               </div>
             </td>
             <td>
@@ -3771,8 +3783,8 @@ supply an <code>iou</code> argument.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>If <code>state_estimator_class</code> cannot build a state estimator, or
-<code>iou</code> is not an IoU metric instance.</p>
+                <p>If <code>state_estimator_class</code> cannot be called with a box or
+an estimator class returns an invalid sample estimator, or if <code>iou</code> is not an IoU metric instance.</p>
               </div>
             </td>
           </tr>
@@ -3789,6 +3801,16 @@ supply an <code>iou</code> argument.</p>
         </tr>
       </thead>
       <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code>FutureWarning</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If an estimator class accepts a box but raises when given the constructor sample.</p>
+              </div>
+            </td>
+          </tr>
           <tr class="doc-section-item">
             <td>
                   <code>UserWarning</code>
@@ -4227,7 +4249,8 @@ Defaults to <code>XCYCSRStateEstimator</code>. Can also use
 <code>XCYCWHStateEstimator</code> for center-width-height representation.
 The OC-SORT noise tuning is specific to <code>XCYCSRStateEstimator</code>;
 the other two only get its state-covariance and velocity
-process-noise scaling.</p>
+process-noise scaling.
+A non-class factory is first called when a track is created.</p>
               </div>
             </td>
             <td>
@@ -4332,8 +4355,8 @@ Supported values: "orb", "sift", "sparseOptFlow", "ecc". See CMCConfig.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>If <code>state_estimator_class</code> cannot build a state estimator, or
-<code>iou</code> is not an IoU metric instance.</p>
+                <p>If <code>state_estimator_class</code> cannot be called with a box or
+an estimator class returns an invalid sample estimator, or if <code>iou</code> is not an IoU metric instance.</p>
               </div>
             </td>
           </tr>
@@ -4350,6 +4373,16 @@ Supported values: "orb", "sift", "sparseOptFlow", "ecc". See CMCConfig.</p>
         </tr>
       </thead>
       <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code>FutureWarning</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If an estimator class accepts a box but raises when given the constructor sample.</p>
+              </div>
+            </td>
+          </tr>
           <tr class="doc-section-item">
             <td>
                   <code>UserWarning</code>
@@ -4897,7 +4930,8 @@ behaviour on every other frame.</p>
             <td>
               <div class="doc-md-description">
                 <p>State estimator class for tracklets. Defaults
-to <code>XCYCWHStateEstimator</code>.</p>
+to <code>XCYCWHStateEstimator</code>.
+A non-class factory is first called when a track is created.</p>
               </div>
             </td>
             <td>
@@ -4988,8 +5022,8 @@ baseline.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>If <code>state_estimator_class</code> cannot build a state estimator, or
-<code>iou</code> is not an IoU metric instance.</p>
+                <p>If <code>state_estimator_class</code> cannot be called with a box or
+an estimator class returns an invalid sample estimator, or if <code>iou</code> is not an IoU metric instance.</p>
               </div>
             </td>
           </tr>
@@ -5006,6 +5040,16 @@ baseline.</p>
         </tr>
       </thead>
       <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code>FutureWarning</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If an estimator class accepts a box but raises when given the constructor sample.</p>
+              </div>
+            </td>
+          </tr>
           <tr class="doc-section-item">
             <td>
                   <code>UserWarning</code>
@@ -5590,7 +5634,8 @@ a real ID immediately.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>Kalman state representation for tracklets.</p>
+                <p>Kalman state representation for tracklets.
+A non-class factory is first called when a track is created.</p>
               </div>
             </td>
             <td>
@@ -5671,7 +5716,8 @@ finite positive value (inherited from <code>BoTSORTTracker</code>).</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>If <code>state_estimator_class</code> cannot build a state estimator.</p>
+                <p>If <code>state_estimator_class</code> cannot be called with a box or
+an estimator class returns an invalid sample estimator.</p>
               </div>
             </td>
           </tr>
@@ -5688,6 +5734,16 @@ finite positive value (inherited from <code>BoTSORTTracker</code>).</p>
         </tr>
       </thead>
       <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code>FutureWarning</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If an estimator class accepts a box but raises when given the constructor sample.</p>
+              </div>
+            </td>
+          </tr>
           <tr class="doc-section-item">
             <td>
                   <code>UserWarning</code>
@@ -6239,7 +6295,8 @@ frame receive confirmed tracker IDs immediately.</p>
             <td>
               <div class="doc-md-description">
                 <p>State estimator class used by newly created
-<code>McByteTracklet</code> instances.</p>
+<code>McByteTracklet</code> instances.
+A non-class factory is first called when a track is created.</p>
               </div>
             </td>
             <td>
@@ -6440,8 +6497,8 @@ produced only once at least one tracklet reaches the threshold.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>If <code>state_estimator_class</code> cannot build a state estimator, or
-<code>iou</code> is not an IoU metric instance.</p>
+                <p>If <code>state_estimator_class</code> cannot be called with a box or
+an estimator class returns an invalid sample estimator, or if <code>iou</code> is not an IoU metric instance.</p>
               </div>
             </td>
           </tr>
@@ -6469,6 +6526,16 @@ below which detections are discarded.</p>
         </tr>
       </thead>
       <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code>FutureWarning</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If an estimator class accepts a box but raises when given the constructor sample.</p>
+              </div>
+            </td>
+          </tr>
           <tr class="doc-section-item">
             <td>
                   <code>UserWarning</code>
