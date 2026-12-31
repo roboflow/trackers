@@ -285,8 +285,10 @@ class OCSORTTracklet(BaseTracklet):
             for name in ("bbox_to_measurement", "get_state", "set_state")
             if not callable(getattr(self.state_estimator, name, None))
         ]
-        # Replay needs all three, so an estimator that lacks one (deprecated) gets no replay at all.
-        self._replays = not missing
+        # An estimator that lacks a member replay calls (deprecated) gets no replay. XCYCSR replay has its own
+        # measurement code, so it does not call `bbox_to_measurement`.
+        unused = {"bbox_to_measurement"} if isinstance(self.state_estimator, XCYCSRStateEstimator) else set()
+        self._replays = not set(missing) - unused
         if missing:
             warnings.warn(
                 f"A state estimator without {', '.join(missing)} is deprecated for OCSORTTracker since 2.7.3 and "

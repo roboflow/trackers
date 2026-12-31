@@ -37,6 +37,7 @@ from trackers.utils.iou import BaseIoU, CIoU, DIoU, GIoU, IoU
 from trackers.utils.state_representations import (
     BaseStateEstimator,
     StateRepresentation,
+    XCYCSRStateEstimator,
     XCYCWHStateEstimator,
     XYXYStateEstimator,
 )
@@ -1749,6 +1750,32 @@ class TestConstructorSettings:
         """An IoU class or an object that is no metric fails at construction with a hint."""
         with pytest.raises(TypeError, match=message):
             _instantiate(tracker_id, iou=value)
+
+    def test_ocsort_xcycsr_estimator_without_measurement_method_still_replays(self) -> None:
+        """XCYCSR replay has its own measurement code, so a returning track is replayed without the method."""
+
+        class _OwnUpdate(XCYCSRStateEstimator):
+            bbox_to_measurement = None  # type: ignore[assignment]
+
+            def update(self, bbox: np.ndarray | None) -> None:
+                self.kf.update(None if bbox is None else XCYCSRStateEstimator.bbox_to_measurement(self, bbox))
+
+        def state_after_turn(estimator: type[XCYCSRStateEstimator]) -> np.ndarray:
+            tracker = OCSORTTracker(state_estimator_class=estimator, minimum_consecutive_frames=1)
+            for step in [*range(5), None, None, None, None, 9]:
+                if step is None:
+                    tracker.update(sv.Detections.empty())
+                    continue
+                drop = 0.0 if step < 9 else 14.0
+                xyxy = np.array([[10.0 + 6 * step, 10.0 + drop, 60.0 + 6 * step, 80.0 + 2 * drop]])
+                tracker.update(sv.Detections(xyxy=xyxy, confidence=np.array([0.9])))
+            return tracker.tracks[0].get_state_bbox()
+
+        expected = state_after_turn(XCYCSRStateEstimator)
+        with pytest.warns(FutureWarning, match="bbox_to_measurement"):
+            actual = state_after_turn(_OwnUpdate)
+
+        np.testing.assert_allclose(actual, expected)
 
     @pytest.mark.parametrize("missing", ["bbox_to_measurement", "get_state", "set_state"])
     def test_ocsort_partial_estimator_survives_camera_motion_and_recovery(
