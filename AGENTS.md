@@ -46,6 +46,7 @@ Configured in `pyproject.toml`, enforced by the hooks in `.pre-commit-config.yam
 - **Docstrings** — Google style (`Args:`, `Returns:`, `Raises:`, `Example:`). `Example:` blocks are executed as doctests (`--doctest-modules` is in `addopts`), so they must actually run.
 - **Ruff** — line length 120, double quotes, target max cyclomatic complexity 10, and target max 5 function args. Active rule sets: `E`, `F`, `I`, `A`, `Q`, `W`, `RUF`, `S`, `UP`. (`C90` and `PLR` are not currently selected, so the two maxima are guidance rather than enforced checks.)
 - **No bare `assert`** outside `tests/` and `docs/_tests/` (ruff `S101`; no other path is exempt).
+- **Naming** — no math notation for matrices or vectors (`H`, `P`, `Q`, `I_KH`); use descriptive `snake_case` names (not checked by a hook). See [Naming: No Math Notation](.github/CONTRIBUTING.md#naming-no-math-notation).
 - **Typing** — mypy runs over `src`, `tests`, `docs/_tests`, and `demo`. Project is typed (`py.typed` shipped).
 - **Public API** — anything exported from `src/trackers/__init__.py` is the stable surface; adding to it is an API change, not an implementation detail.
 

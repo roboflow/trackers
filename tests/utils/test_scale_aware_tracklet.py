@@ -86,7 +86,7 @@ class TestScaleAwareNoiseTracklet:
         tracklet = _MinimalScaleAwareTracklet(bbox, state_estimator_class=estimator_class)
         w, h = 40, 60
 
-        Q = tracklet._build_process_noise(w, h)
+        process_noise = tracklet._build_process_noise(w, h)
 
         expected_diag = [
             (0.05 * w) ** 2,
@@ -98,16 +98,16 @@ class TestScaleAwareNoiseTracklet:
             (0.00625 * w) ** 2,
             (0.00625 * h) ** 2,
         ]
-        assert Q.shape == (8, 8)
-        np.testing.assert_allclose(np.diag(Q), expected_diag)
-        np.testing.assert_array_equal(Q - np.diag(np.diag(Q)), np.zeros((8, 8)))
+        assert process_noise.shape == (8, 8)
+        np.testing.assert_allclose(np.diag(process_noise), expected_diag)
+        np.testing.assert_array_equal(process_noise - np.diag(np.diag(process_noise)), np.zeros((8, 8)))
 
     def test_build_process_noise_xcycsr_uses_sqrt_area_scale(self, bbox: np.ndarray) -> None:
         """For XCYCSR, the scale term uses `sqrt(w*h)` and aspect ratio carries a fixed unit sigma."""
         tracklet = _MinimalScaleAwareTracklet(bbox, state_estimator_class=XCYCSRStateEstimator)
         w, h = 40, 60
 
-        Q = tracklet._build_process_noise(w, h)
+        process_noise = tracklet._build_process_noise(w, h)
 
         expected_diag = [
             (0.05 * w) ** 2,
@@ -118,8 +118,8 @@ class TestScaleAwareNoiseTracklet:
             (0.00625 * h) ** 2,
             0.00625**2 * w * h,  # (sigma_v * sqrt(w*h)) ** 2
         ]
-        assert Q.shape == (7, 7)
-        np.testing.assert_allclose(np.diag(Q), expected_diag)
+        assert process_noise.shape == (7, 7)
+        np.testing.assert_allclose(np.diag(process_noise), expected_diag)
 
     @pytest.mark.parametrize(
         "estimator_class",
@@ -134,18 +134,18 @@ class TestScaleAwareNoiseTracklet:
         tracklet = _MinimalScaleAwareTracklet(bbox, state_estimator_class=estimator_class)
         w, h = 40, 60
 
-        R = tracklet._build_measurement_noise(w, h)
+        measurement_noise = tracklet._build_measurement_noise(w, h)
 
         expected_diag = [(0.05 * w) ** 2, (0.05 * h) ** 2, (0.05 * w) ** 2, (0.05 * h) ** 2]
-        assert R.shape == (4, 4)
-        np.testing.assert_allclose(np.diag(R), expected_diag)
+        assert measurement_noise.shape == (4, 4)
+        np.testing.assert_allclose(np.diag(measurement_noise), expected_diag)
 
     def test_build_measurement_noise_xcycsr_uses_sqrt_area_scale(self, bbox: np.ndarray) -> None:
         """For XCYCSR, R's scale term uses `sqrt(w*h)` and aspect ratio carries a fixed unit sigma."""
         tracklet = _MinimalScaleAwareTracklet(bbox, state_estimator_class=XCYCSRStateEstimator)
         w, h = 40, 60
 
-        R = tracklet._build_measurement_noise(w, h)
+        measurement_noise = tracklet._build_measurement_noise(w, h)
 
         expected_diag = [
             (0.05 * w) ** 2,
@@ -153,8 +153,8 @@ class TestScaleAwareNoiseTracklet:
             0.05**2 * w * h,  # (sigma_m * sqrt(w*h)) ** 2
             0.05**2,  # (sigma_m * 1.0) ** 2 — aspect ratio
         ]
-        assert R.shape == (4, 4)
-        np.testing.assert_allclose(np.diag(R), expected_diag)
+        assert measurement_noise.shape == (4, 4)
+        np.testing.assert_allclose(np.diag(measurement_noise), expected_diag)
 
     # -------------------------------------------------------------------
     # _configure_initial_noise() / _set_scale_aware_noise()
@@ -174,11 +174,11 @@ class TestScaleAwareNoiseTracklet:
         Bbox fixture is 40x60 in xyxy — its xywh width/height feed the noise formulas directly.
         """
         tracklet = _MinimalScaleAwareTracklet(bbox, state_estimator_class=estimator_class)
-        expected_Q = tracklet._build_process_noise(40, 60)
-        expected_R = tracklet._build_measurement_noise(40, 60)
+        expected_process_noise = tracklet._build_process_noise(40, 60)
+        expected_measurement_noise = tracklet._build_measurement_noise(40, 60)
 
-        np.testing.assert_array_equal(tracklet.state_estimator.kf.process_noise, expected_Q)
-        np.testing.assert_array_equal(tracklet.state_estimator.kf.measurement_noise, expected_R)
+        np.testing.assert_array_equal(tracklet.state_estimator.kf.process_noise, expected_process_noise)
+        np.testing.assert_array_equal(tracklet.state_estimator.kf.measurement_noise, expected_measurement_noise)
 
     def test_configure_initial_noise_state_covariance_scales_position_by_2x_velocity_by_10x(
         self,
@@ -268,27 +268,27 @@ class TestScaleAwareNoiseTracklet:
         pre_predict_bbox = tracklet.get_state_bbox()
         w = max(float(pre_predict_bbox[2] - pre_predict_bbox[0]), 1e-3)
         h = max(float(pre_predict_bbox[3] - pre_predict_bbox[1]), 1e-3)
-        expected_first_Q = tracklet._build_process_noise(w, h)
+        expected_first_process_noise = tracklet._build_process_noise(w, h)
 
         tracklet.predict()
-        np.testing.assert_array_equal(tracklet.state_estimator.kf.process_noise, expected_first_Q)
+        np.testing.assert_array_equal(tracklet.state_estimator.kf.process_noise, expected_first_process_noise)
 
         pre_update_bbox = tracklet.get_state_bbox()
         w = max(float(pre_update_bbox[2] - pre_update_bbox[0]), 1e-3)
         h = max(float(pre_update_bbox[3] - pre_update_bbox[1]), 1e-3)
-        expected_R = tracklet._build_measurement_noise(w, h)
+        expected_measurement_noise = tracklet._build_measurement_noise(w, h)
 
         tracklet.update(np.array([5.0, 5.0, 205.0, 205.0]))
-        np.testing.assert_array_equal(tracklet.state_estimator.kf.measurement_noise, expected_R)
+        np.testing.assert_array_equal(tracklet.state_estimator.kf.measurement_noise, expected_measurement_noise)
 
         pre_second_predict_bbox = tracklet.get_state_bbox()
         w = max(float(pre_second_predict_bbox[2] - pre_second_predict_bbox[0]), 1e-3)
         h = max(float(pre_second_predict_bbox[3] - pre_second_predict_bbox[1]), 1e-3)
-        expected_second_Q = tracklet._build_process_noise(w, h)
+        expected_second_process_noise = tracklet._build_process_noise(w, h)
 
         tracklet.predict()
-        np.testing.assert_array_equal(tracklet.state_estimator.kf.process_noise, expected_second_Q)
-        assert not np.array_equal(expected_first_Q, expected_second_Q)
+        np.testing.assert_array_equal(tracklet.state_estimator.kf.process_noise, expected_second_process_noise)
+        assert not np.array_equal(expected_first_process_noise, expected_second_process_noise)
 
     # -------------------------------------------------------------------
     # _clamp_state_bbox() dispatch

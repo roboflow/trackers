@@ -601,9 +601,14 @@ class CIoU(_SignedIoU):
         safe_h_pred = np.maximum(h_pred, self._EPS)
         safe_h_gt = np.maximum(h_gt, self._EPS)
 
-        v = (4.0 / (np.pi**2)) * (np.arctan(w_pred / safe_h_pred) - np.arctan(w_gt / safe_h_gt)) ** 2
-        alpha = np.divide(v, 1.0 - iou + v, out=np.zeros_like(v), where=(1.0 - iou + v) > 0)
-        return diou - alpha * v
+        aspect_ratio_term = (4.0 / (np.pi**2)) * (np.arctan(w_pred / safe_h_pred) - np.arctan(w_gt / safe_h_gt)) ** 2
+        alpha = np.divide(
+            aspect_ratio_term,
+            1.0 - iou + aspect_ratio_term,
+            out=np.zeros_like(aspect_ratio_term),
+            where=(1.0 - iou + aspect_ratio_term) > 0,
+        )
+        return diou - alpha * aspect_ratio_term
 
     def normalize_for_fusion(self, similarity_matrix: np.ndarray) -> np.ndarray:
         """Shift and clamp CIoU scores into ``[0, 1]`` for BoT-SORT fusion.

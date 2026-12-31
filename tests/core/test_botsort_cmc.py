@@ -8,15 +8,18 @@
 
 from __future__ import annotations
 
-from typing import cast
+import copy
+from collections.abc import Callable
+from typing import Any, cast
 
 import cv2
 import numpy as np
 import pytest
 import supervision as sv
 
-from trackers import BoTSORTTracker
+from trackers import BoTSORTTracker, McByteTracker
 from trackers.core.botsort.tracklet import BoTSORTTracklet
+from trackers.core.mcbyte.tracklet import McByteTracklet
 from trackers.utils.cmc import CMC, CMCConfig
 from trackers.utils.state_representations import (
     BaseStateEstimator,
@@ -35,8 +38,8 @@ def _bgr_frame(h: int = 240, w: int = 320, seed: int = 0) -> np.ndarray:
     return rng.integers(0, 255, (h, w, 3), dtype=np.uint8)
 
 
-def _is_near_identity(H: np.ndarray, atol: float = 1e-3) -> bool:
-    return bool(np.allclose(H, np.eye(2, 3, dtype=np.float32), atol=atol))
+def _is_near_identity(affine_mtx: np.ndarray, atol: float = 1e-3) -> bool:
+    return bool(np.allclose(affine_mtx, np.eye(2, 3, dtype=np.float32), atol=atol))
 
 
 def _make_cmc(method: str, **kwargs: object) -> CMC:
@@ -69,24 +72,24 @@ class TestCMCEstimateAcrossMethods:
         frame2 = _bgr_frame(seed=1)
 
         for frame in (frame1, frame2):
-            H = cmc.estimate(frame)
-            assert H.shape == (2, 3), f"[{method}] Expected shape (2,3), got {H.shape}"
-            assert H.dtype == np.float32, f"[{method}] Expected float32, got {H.dtype}"
+            affine_mtx = cmc.estimate(frame)
+            assert affine_mtx.shape == (2, 3), f"[{method}] Expected shape (2,3), got {affine_mtx.shape}"
+            assert affine_mtx.dtype == np.float32, f"[{method}] Expected float32, got {affine_mtx.dtype}"
 
     @pytest.mark.parametrize("method", ALL_METHODS)
     def test_first_frame_returns_identity(self, method: str) -> None:
         """On the first frame there is no previous frame, so identity is returned."""
         cmc = _make_cmc(method)
-        H = cmc.estimate(_bgr_frame(seed=42))
-        assert _is_near_identity(H), f"[{method}] Expected identity on first frame:\n{H}"
+        affine_mtx = cmc.estimate(_bgr_frame(seed=42))
+        assert _is_near_identity(affine_mtx), f"[{method}] Expected identity on first frame:\n{affine_mtx}"
 
     @pytest.mark.parametrize("method", ALL_METHODS)
     def test_none_frame_returns_identity(self, method: str) -> None:
         """Passing None as frame_bgr must return identity without raising."""
         cmc = _make_cmc(method)
-        H = cmc.estimate(cast(np.ndarray, None))
-        assert H.shape == (2, 3)
-        assert _is_near_identity(H), f"[{method}] Expected identity for None frame:\n{H}"
+        affine_mtx = cmc.estimate(cast(np.ndarray, None))
+        assert affine_mtx.shape == (2, 3)
+        assert _is_near_identity(affine_mtx), f"[{method}] Expected identity for None frame:\n{affine_mtx}"
 
     @pytest.mark.parametrize("method", ALL_METHODS)
     def test_reset_returns_identity_on_next_call(self, method: str) -> None:
@@ -98,8 +101,8 @@ class TestCMCEstimateAcrossMethods:
         cmc.reset()
         assert not cmc._initialized, f"[{method}] CMC must be uninitialized after reset"
 
-        H = cmc.estimate(_bgr_frame(seed=2))
-        assert _is_near_identity(H), f"[{method}] Expected identity after reset:\n{H}"
+        affine_mtx = cmc.estimate(_bgr_frame(seed=2))
+        assert _is_near_identity(affine_mtx), f"[{method}] Expected identity after reset:\n{affine_mtx}"
 
     @pytest.mark.parametrize("method", ALL_METHODS)
     def test_identical_frames_near_identity(self, method: str) -> None:
@@ -108,11 +111,11 @@ class TestCMCEstimateAcrossMethods:
         frame = _bgr_frame(seed=99)
 
         cmc.estimate(frame)  # first frame: stores state
-        H = cmc.estimate(frame)  # same frame again
+        affine_mtx = cmc.estimate(frame)  # same frame again
 
-        assert np.all(np.isfinite(H)), f"[{method}] H must be finite for identical frames"
-        assert abs(H[0, 2]) < 3.0 and abs(H[1, 2]) < 3.0, (
-            f"[{method}] Expected near-zero translation for identical frames:\n{H}"
+        assert np.all(np.isfinite(affine_mtx)), f"[{method}] H must be finite for identical frames"
+        assert abs(affine_mtx[0, 2]) < 3.0 and abs(affine_mtx[1, 2]) < 3.0, (
+            f"[{method}] Expected near-zero translation for identical frames:\n{affine_mtx}"
         )
 
     @pytest.mark.parametrize("method", ALL_METHODS)
@@ -123,10 +126,10 @@ class TestCMCEstimateAcrossMethods:
         frame2 = _bgr_frame(seed=1234)  # completely different content
 
         cmc.estimate(frame1)
-        H = cmc.estimate(frame2)
+        affine_mtx = cmc.estimate(frame2)
 
-        assert H.shape == (2, 3), f"[{method}] Bad shape: {H.shape}"
-        assert np.all(np.isfinite(H)), f"[{method}] H must contain only finite values"
+        assert affine_mtx.shape == (2, 3), f"[{method}] Bad shape: {affine_mtx.shape}"
+        assert np.all(np.isfinite(affine_mtx)), f"[{method}] H must contain only finite values"
 
     @pytest.mark.parametrize("method", ALL_METHODS)
     def test_downscale_produces_valid_output(self, method: str) -> None:
@@ -138,17 +141,17 @@ class TestCMCEstimateAcrossMethods:
         frame2 = _bgr_frame(seed=1)
 
         cmc_ds1.estimate(frame1)
-        H1 = cmc_ds1.estimate(frame2)
+        affine_mtx_1 = cmc_ds1.estimate(frame2)
 
         cmc_ds2.estimate(frame1)
-        H2 = cmc_ds2.estimate(frame2)
+        affine_mtx_2 = cmc_ds2.estimate(frame2)
 
-        assert H1.shape == (2, 3)
-        assert H1.dtype == np.float32
-        assert np.all(np.isfinite(H1))
-        assert H2.shape == (2, 3)
-        assert H2.dtype == np.float32
-        assert np.all(np.isfinite(H2))
+        assert affine_mtx_1.shape == (2, 3)
+        assert affine_mtx_1.dtype == np.float32
+        assert np.all(np.isfinite(affine_mtx_1))
+        assert affine_mtx_2.shape == (2, 3)
+        assert affine_mtx_2.dtype == np.float32
+        assert np.all(np.isfinite(affine_mtx_2))
 
 
 class TestCMCApplyBatch:
@@ -161,13 +164,13 @@ class TestCMCApplyBatch:
     def test_matches_single(self) -> None:
         """Batch CMC must match per-track apply_cmc for a single track."""
         bbox = np.array([10.0, 20.0, 50.0, 80.0], dtype=np.float32)
-        H = np.array([[1.0, 0.0, 5.0], [0.0, 1.0, -3.0]], dtype=np.float32)
+        affine_mtx = np.array([[1.0, 0.0, 5.0], [0.0, 1.0, -3.0]], dtype=np.float32)
 
         single = BoTSORTTracklet(bbox)
         batched = BoTSORTTracklet(bbox)
 
-        single.apply_cmc(H)
-        CMC.apply_batch(H, [batched])
+        single.apply_cmc(affine_mtx)
+        CMC.apply_batch(affine_mtx, [batched])
 
         np.testing.assert_allclose(
             single.state_estimator.kf.state,
@@ -183,14 +186,14 @@ class TestCMCApplyBatch:
     def test_multiple_tracklets(self) -> None:
         """Batch CMC applies the same transform to every tracklet."""
         bbox = np.array([10.0, 20.0, 50.0, 80.0], dtype=np.float32)
-        H = np.array([[1.0, 0.0, 8.0], [0.0, 1.0, -2.0]], dtype=np.float32)
+        affine_mtx = np.array([[1.0, 0.0, 8.0], [0.0, 1.0, -2.0]], dtype=np.float32)
 
         singles = [BoTSORTTracklet(bbox) for _ in range(3)]
         batched = [BoTSORTTracklet(bbox) for _ in range(3)]
 
         for t in singles:
-            t.apply_cmc(H)
-        CMC.apply_batch(H, batched)
+            t.apply_cmc(affine_mtx)
+        CMC.apply_batch(affine_mtx, batched)
 
         for s, b in zip(singles, batched):
             np.testing.assert_allclose(s.state_estimator.kf.state, b.state_estimator.kf.state, atol=1e-6)
@@ -207,19 +210,19 @@ class TestCMCApplyBatch:
 
     def test_empty_list_is_noop(self) -> None:
         """CMC.apply_batch with an empty list must not raise."""
-        H = np.eye(2, 3, dtype=np.float32)
-        CMC.apply_batch(H, [])  # must not raise
+        affine_mtx = np.eye(2, 3, dtype=np.float32)
+        CMC.apply_batch(affine_mtx, [])  # must not raise
 
     def test_mixed_state_list_raises(self) -> None:
         """Heterogeneous state estimator types must raise TypeError immediately."""
         bbox = np.array([10.0, 20.0, 50.0, 80.0], dtype=np.float32)
-        H = np.eye(2, 3, dtype=np.float32)
+        affine_mtx = np.eye(2, 3, dtype=np.float32)
 
         xcycwh_track = BoTSORTTracklet(bbox)
         xyxy_track = _xyxy_tracklet(bbox)
 
         with pytest.raises(TypeError, match="homogeneous"):
-            CMC.apply_batch(H, [xcycwh_track, xyxy_track])
+            CMC.apply_batch(affine_mtx, [xcycwh_track, xyxy_track])
 
 
 class TestCMCApplyToXYXY:
@@ -235,10 +238,10 @@ class TestCMCApplyToXYXY:
         y1 = np.array([20.0])
         x2 = np.array([50.0])
         y2 = np.array([80.0])
-        R = np.eye(2)
-        t = np.array([5.0, -3.0])
+        linear_mtx = np.eye(2)
+        translation = np.array([5.0, -3.0])
 
-        nx1, ny1, nx2, ny2 = CMC.warp_xyxy_corners(x1, y1, x2, y2, R, t)
+        nx1, ny1, nx2, ny2 = CMC.warp_xyxy_corners(x1, y1, x2, y2, linear_mtx, translation)
 
         np.testing.assert_allclose([nx1[0], ny1[0], nx2[0], ny2[0]], [15.0, 17.0, 55.0, 77.0])
 
@@ -248,9 +251,9 @@ class TestCMCApplyToXYXY:
         y1 = np.array([0.0])
         x2 = np.array([1.0])
         y2 = np.array([2.0])
-        R = np.eye(2)
+        linear_mtx = np.eye(2)
 
-        nx1, ny1, nx2, ny2 = CMC.warp_xyxy_corners(x1, y1, x2, y2, R, None)
+        nx1, ny1, nx2, ny2 = CMC.warp_xyxy_corners(x1, y1, x2, y2, linear_mtx, None)
 
         np.testing.assert_allclose([nx1[0], ny1[0], nx2[0], ny2[0]], [0.0, 0.0, 1.0, 2.0])
 
@@ -260,9 +263,9 @@ class TestCMCApplyToXYXY:
         y1 = np.array([0.0])
         x2 = np.array([2.0])
         y2 = np.array([4.0])
-        R = np.array([[0.0, -1.0], [1.0, 0.0]])  # +90° rotation
+        linear_mtx = np.array([[0.0, -1.0], [1.0, 0.0]])  # +90° rotation
 
-        nx1, ny1, nx2, ny2 = CMC.warp_xyxy_corners(x1, y1, x2, y2, R)
+        nx1, ny1, nx2, ny2 = CMC.warp_xyxy_corners(x1, y1, x2, y2, linear_mtx)
 
         # Original corners (0,0),(2,0),(2,4),(0,4) → rotated (0,0),(0,2),(-4,2),(-4,0)
         np.testing.assert_allclose([nx1[0], ny1[0], nx2[0], ny2[0]], [-4.0, 0.0, 0.0, 2.0])
@@ -273,9 +276,9 @@ class TestCMCApplyToXYXY:
         y1 = np.array([20.0])
         x2 = np.array([50.0])
         y2 = np.array([80.0])
-        R = np.array([[-1.0, 0.0], [0.0, 1.0]])  # reflect across y-axis
+        linear_mtx = np.array([[-1.0, 0.0], [0.0, 1.0]])  # reflect across y-axis
 
-        nx1, ny1, nx2, ny2 = CMC.warp_xyxy_corners(x1, y1, x2, y2, R)
+        nx1, ny1, nx2, ny2 = CMC.warp_xyxy_corners(x1, y1, x2, y2, linear_mtx)
 
         # Original x-range [10, 50] reflected → [-50, -10]; y unchanged
         assert nx1[0] < nx2[0], f"x ordering broken: {nx1[0]} >= {nx2[0]}"
@@ -288,10 +291,10 @@ class TestCMCApplyToXYXY:
         y1 = np.array([5.0])
         x2 = np.array([5.0])
         y2 = np.array([5.0])
-        R = np.array([[0.0, -1.0], [1.0, 0.0]])
-        t = np.array([1.0, 2.0])
+        linear_mtx = np.array([[0.0, -1.0], [1.0, 0.0]])
+        translation = np.array([1.0, 2.0])
 
-        nx1, ny1, nx2, ny2 = CMC.warp_xyxy_corners(x1, y1, x2, y2, R, t)
+        nx1, ny1, nx2, ny2 = CMC.warp_xyxy_corners(x1, y1, x2, y2, linear_mtx, translation)
 
         assert nx1[0] == nx2[0] and ny1[0] == ny2[0]
 
@@ -301,10 +304,10 @@ class TestCMCApplyToXYXY:
         y1 = np.array([-30.0])
         x2 = np.array([-10.0])
         y2 = np.array([20.0])
-        R = np.eye(2)
-        t = np.array([100.0, 100.0])
+        linear_mtx = np.eye(2)
+        translation = np.array([100.0, 100.0])
 
-        nx1, ny1, nx2, ny2 = CMC.warp_xyxy_corners(x1, y1, x2, y2, R, t)
+        nx1, ny1, nx2, ny2 = CMC.warp_xyxy_corners(x1, y1, x2, y2, linear_mtx, translation)
 
         np.testing.assert_allclose([nx1[0], ny1[0], nx2[0], ny2[0]], [50.0, 70.0, 90.0, 120.0])
 
@@ -314,18 +317,18 @@ class TestCMCApplyToXYXY:
         y1 = np.array([0.0, 20.0, -2.0])
         x2 = np.array([2.0, 30.0, 5.0])
         y2 = np.array([4.0, 40.0, 7.0])
-        R = np.array([[0.0, -1.0], [1.0, 0.0]])
-        t = np.array([1.0, 2.0])
+        linear_mtx = np.array([[0.0, -1.0], [1.0, 0.0]])
+        translation = np.array([1.0, 2.0])
 
-        bnx1, bny1, bnx2, bny2 = CMC.warp_xyxy_corners(x1, y1, x2, y2, R, t)
+        bnx1, bny1, bnx2, bny2 = CMC.warp_xyxy_corners(x1, y1, x2, y2, linear_mtx, translation)
         expected = [
             CMC.warp_xyxy_corners(
                 np.array([x1[i]]),
                 np.array([y1[i]]),
                 np.array([x2[i]]),
                 np.array([y2[i]]),
-                R,
-                t,
+                linear_mtx,
+                translation,
             )
             for i in range(3)
         ]
@@ -346,38 +349,38 @@ class TestXYXYCovarianceUpdate:
     """
 
     @pytest.mark.parametrize(
-        ("R_off", "source"),
+        ("aligned_linear_mtx", "source"),
         [
             pytest.param(np.array([[1.0, 0.0], [0.0, 1.0]]), [0, 1, 2, 3, 4, 5, 6, 7], id="identity"),
             pytest.param(np.array([[1.0, 0.0], [0.0, -1.0]]), [0, 3, 2, 1, 4, 7, 6, 5], id="axis-flip"),
             pytest.param(np.array([[2.0, 0.0], [0.0, 0.5]]), [0, 1, 2, 3, 4, 5, 6, 7], id="axis-aligned-scale"),
         ],
     )
-    def test_axis_aligned_updates_p(self, R_off: np.ndarray, source: list[int]) -> None:
+    def test_axis_aligned_updates_p(self, aligned_linear_mtx: np.ndarray, source: list[int]) -> None:
         """Axis-aligned R must propagate into P via A @ P @ A.T, relabelled with the corners the warp swaps.
 
         The y-flip turns the old bottom edge into the new top edge (``source`` lists the old state index each new slot
         reads), so the bottom-edge variances and cross terms must move to the top slots together with the state.
         """
         bbox = np.array([10.0, 20.0, 50.0, 80.0], dtype=np.float32)
-        H = np.zeros((2, 3), dtype=np.float32)
-        H[:2, :2] = R_off
+        affine_mtx = np.zeros((2, 3), dtype=np.float32)
+        affine_mtx[:2, :2] = aligned_linear_mtx
         tracklet = _xyxy_tracklet(bbox)
         tracklet.state_estimator.kf.state_covariance = _dense_covariance(8)
-        P_before = tracklet.state_estimator.kf.state_covariance.copy()
+        covariance_before = tracklet.state_estimator.kf.state_covariance.copy()
 
-        tracklet.apply_cmc(H)
+        tracklet.apply_cmc(affine_mtx)
 
-        A = np.eye(8, dtype=np.float64)
-        A[0:2, 0:2] = R_off
-        A[2:4, 2:4] = R_off
-        A[4:6, 4:6] = R_off
-        A[6:8, 6:8] = R_off
-        expected_P = (A @ P_before @ A.T)[np.ix_(source, source)]
-        np.testing.assert_allclose(tracklet.state_estimator.kf.state_covariance, expected_P, atol=1e-9)
+        state_warp_mtx = np.eye(8, dtype=np.float64)
+        state_warp_mtx[0:2, 0:2] = aligned_linear_mtx
+        state_warp_mtx[2:4, 2:4] = aligned_linear_mtx
+        state_warp_mtx[4:6, 4:6] = aligned_linear_mtx
+        state_warp_mtx[6:8, 6:8] = aligned_linear_mtx
+        expected_covariance = (state_warp_mtx @ covariance_before @ state_warp_mtx.T)[np.ix_(source, source)]
+        np.testing.assert_allclose(tracklet.state_estimator.kf.state_covariance, expected_covariance, atol=1e-9)
 
     @pytest.mark.parametrize(
-        "R_cross",
+        "cross_linear_mtx",
         [
             np.array([[0.0, -1.0], [1.0, 0.0]]),  # 90° rotation
             np.array([[1.0, 0.5], [0.0, 1.0]]),  # x-shear
@@ -385,36 +388,36 @@ class TestXYXYCovarianceUpdate:
             np.array([[np.cos(0.3), -np.sin(0.3)], [np.sin(0.3), np.cos(0.3)]]),  # small rot
         ],
     )
-    def test_cross_axis_freezes_p(self, R_cross: np.ndarray) -> None:
+    def test_cross_axis_freezes_p(self, cross_linear_mtx: np.ndarray) -> None:
         """Cross-axis R must leave P untouched (A=None branch)."""
         bbox = np.array([10.0, 20.0, 50.0, 80.0], dtype=np.float32)
-        H = np.zeros((2, 3), dtype=np.float32)
-        H[:2, :2] = R_cross
+        affine_mtx = np.zeros((2, 3), dtype=np.float32)
+        affine_mtx[:2, :2] = cross_linear_mtx
         tracklet = _xyxy_tracklet(bbox)
-        P_before = tracklet.state_estimator.kf.state_covariance.copy()
+        covariance_before = tracklet.state_estimator.kf.state_covariance.copy()
 
-        tracklet.apply_cmc(H)
+        tracklet.apply_cmc(affine_mtx)
 
-        np.testing.assert_array_equal(tracklet.state_estimator.kf.state_covariance, P_before)
+        np.testing.assert_array_equal(tracklet.state_estimator.kf.state_covariance, covariance_before)
 
     @pytest.mark.parametrize(
-        "R_cross",
+        "cross_linear_mtx",
         [
             np.array([[0.0, -1.0], [1.0, 0.0]]),
             np.array([[1.0, 0.5], [0.0, 1.0]]),
         ],
     )
-    def test_cross_axis_freezes_p_batch_path(self, R_cross: np.ndarray) -> None:
+    def test_cross_axis_freezes_p_batch_path(self, cross_linear_mtx: np.ndarray) -> None:
         """Batch path must also freeze P when R has cross-axis terms."""
         bbox = np.array([10.0, 20.0, 50.0, 80.0], dtype=np.float32)
-        H = np.zeros((2, 3), dtype=np.float32)
-        H[:2, :2] = R_cross
+        affine_mtx = np.zeros((2, 3), dtype=np.float32)
+        affine_mtx[:2, :2] = cross_linear_mtx
         tracklet = _xyxy_tracklet(bbox)
-        P_before = tracklet.state_estimator.kf.state_covariance.copy()
+        covariance_before = tracklet.state_estimator.kf.state_covariance.copy()
 
-        CMC.apply_batch(H, [tracklet])
+        CMC.apply_batch(affine_mtx, [tracklet])
 
-        np.testing.assert_array_equal(tracklet.state_estimator.kf.state_covariance, P_before)
+        np.testing.assert_array_equal(tracklet.state_estimator.kf.state_covariance, covariance_before)
 
     def test_axis_aligned_updates_p_batch_path(self) -> None:
         """Batch path must update P when R is axis-aligned, moving the flipped edges' terms with their corners.
@@ -423,67 +426,67 @@ class TestXYXYCovarianceUpdate:
         ``y1``/``y2`` and ``vy1``/``vy2`` indices exchanged.
         """
         bbox = np.array([10.0, 20.0, 50.0, 80.0], dtype=np.float32)
-        R = np.array([[1.0, 0.0], [0.0, -1.0]])
-        H = np.zeros((2, 3), dtype=np.float32)
-        H[:2, :2] = R
+        linear_mtx = np.array([[1.0, 0.0], [0.0, -1.0]])
+        affine_mtx = np.zeros((2, 3), dtype=np.float32)
+        affine_mtx[:2, :2] = linear_mtx
         tracklet = _xyxy_tracklet(bbox)
         tracklet.state_estimator.kf.state_covariance = _dense_covariance(8)
-        P_before = tracklet.state_estimator.kf.state_covariance.copy()
+        covariance_before = tracklet.state_estimator.kf.state_covariance.copy()
 
-        CMC.apply_batch(H, [tracklet])
+        CMC.apply_batch(affine_mtx, [tracklet])
 
-        A = np.eye(8, dtype=np.float64)
-        A[0:2, 0:2] = R
-        A[2:4, 2:4] = R
-        A[4:6, 4:6] = R
-        A[6:8, 6:8] = R
+        state_warp_mtx = np.eye(8, dtype=np.float64)
+        state_warp_mtx[0:2, 0:2] = linear_mtx
+        state_warp_mtx[2:4, 2:4] = linear_mtx
+        state_warp_mtx[4:6, 4:6] = linear_mtx
+        state_warp_mtx[6:8, 6:8] = linear_mtx
         y_swap = [0, 3, 2, 1, 4, 7, 6, 5]
-        expected_P = (A @ P_before @ A.T)[np.ix_(y_swap, y_swap)]
-        np.testing.assert_allclose(tracklet.state_estimator.kf.state_covariance, expected_P, atol=1e-9)
+        expected_covariance = (state_warp_mtx @ covariance_before @ state_warp_mtx.T)[np.ix_(y_swap, y_swap)]
+        np.testing.assert_allclose(tracklet.state_estimator.kf.state_covariance, expected_covariance, atol=1e-9)
 
 
 class TestXYXYAxisAlignedTolerance:
     """Boundary tests on the `atol=1e-6` axis-aligned classifier in CMC.
 
     Both tests build the same `_xyxy_tracklet` and an R whose cross-axis residual sits just below or just above 1e-6,
-    then verify which branch (P-update vs P-freeze) `tracklet.apply_cmc(H)` selected by inspecting the post-call
-    `kf.state_covariance`.
+    then verify which branch (P-update vs P-freeze) `tracklet.apply_cmc(affine_mtx)` selected by inspecting the post-
+    call `kf.state_covariance`.
     """
 
     def test_residual_below_atol_treated_as_axis_aligned(self) -> None:
         """Cross-axis residual below 1e-6 takes axis-aligned (P-update) branch."""
         bbox = np.array([10.0, 20.0, 50.0, 80.0], dtype=np.float32)
-        R = np.array([[1.0, 5e-7], [5e-7, 1.0]])  # within atol=1e-6
-        H = np.zeros((2, 3), dtype=np.float32)
-        H[:2, :2] = R
+        linear_mtx = np.array([[1.0, 5e-7], [5e-7, 1.0]])  # within atol=1e-6
+        affine_mtx = np.zeros((2, 3), dtype=np.float32)
+        affine_mtx[:2, :2] = linear_mtx
         tracklet = _xyxy_tracklet(bbox)
-        P_before = tracklet.state_estimator.kf.state_covariance.copy()
+        covariance_before = tracklet.state_estimator.kf.state_covariance.copy()
 
-        tracklet.apply_cmc(H)
+        tracklet.apply_cmc(affine_mtx)
 
         # Branch was taken → P was multiplied by A, so it must differ slightly
         # from the original (or remain near-equal but not strictly identical).
         # Stronger contract: P matches A @ P_before @ A.T (not the freeze case).
-        A = np.eye(8, dtype=np.float64)
-        A[0:2, 0:2] = R
-        A[2:4, 2:4] = R
-        A[4:6, 4:6] = R
-        A[6:8, 6:8] = R
-        expected_P = A @ P_before @ A.T
-        np.testing.assert_allclose(tracklet.state_estimator.kf.state_covariance, expected_P, atol=1e-9)
+        state_warp_mtx = np.eye(8, dtype=np.float64)
+        state_warp_mtx[0:2, 0:2] = linear_mtx
+        state_warp_mtx[2:4, 2:4] = linear_mtx
+        state_warp_mtx[4:6, 4:6] = linear_mtx
+        state_warp_mtx[6:8, 6:8] = linear_mtx
+        expected_covariance = state_warp_mtx @ covariance_before @ state_warp_mtx.T
+        np.testing.assert_allclose(tracklet.state_estimator.kf.state_covariance, expected_covariance, atol=1e-9)
 
     def test_residual_above_atol_treated_as_cross_axis(self) -> None:
         """Cross-axis residual above 1e-6 must take the freeze branch."""
         bbox = np.array([10.0, 20.0, 50.0, 80.0], dtype=np.float32)
-        R = np.array([[1.0, 1e-3], [0.0, 1.0]])  # above atol=1e-6
-        H = np.zeros((2, 3), dtype=np.float32)
-        H[:2, :2] = R
+        linear_mtx = np.array([[1.0, 1e-3], [0.0, 1.0]])  # above atol=1e-6
+        affine_mtx = np.zeros((2, 3), dtype=np.float32)
+        affine_mtx[:2, :2] = linear_mtx
         tracklet = _xyxy_tracklet(bbox)
-        P_before = tracklet.state_estimator.kf.state_covariance.copy()
+        covariance_before = tracklet.state_estimator.kf.state_covariance.copy()
 
-        tracklet.apply_cmc(H)
+        tracklet.apply_cmc(affine_mtx)
 
-        np.testing.assert_array_equal(tracklet.state_estimator.kf.state_covariance, P_before)
+        np.testing.assert_array_equal(tracklet.state_estimator.kf.state_covariance, covariance_before)
 
 
 def _dense_covariance(dim: int) -> np.ndarray:
@@ -594,7 +597,7 @@ class TestCentreStateWarpOracle:
 
 
 @pytest.mark.parametrize(
-    "R",
+    "linear_mtx",
     [
         np.array([[0.0, -1.0], [1.0, 0.0]]),  # rotation
         np.array([[-1.0, 0.0], [0.0, 1.0]]),  # reflection
@@ -602,15 +605,17 @@ class TestCentreStateWarpOracle:
         np.array([[2.0, 0.0], [0.0, 0.5]]),  # axis-aligned scale
     ],
 )
-def test_xyxy_batch_matches_single_under_non_translation_R(R: np.ndarray) -> None:
+def test_xyxy_batch_matches_single_under_non_translation_R(linear_mtx: np.ndarray) -> None:
     """CMC.apply_batch and per-track apply_cmc must agree for any 2x2 R on XYXY state."""
     bbox = np.array([10.0, 20.0, 50.0, 80.0], dtype=np.float32)
-    H = np.array([[R[0, 0], R[0, 1], 7.0], [R[1, 0], R[1, 1], -2.0]], dtype=np.float32)
+    affine_mtx = np.array(
+        [[linear_mtx[0, 0], linear_mtx[0, 1], 7.0], [linear_mtx[1, 0], linear_mtx[1, 1], -2.0]], dtype=np.float32
+    )
     single = _xyxy_tracklet(bbox)
     batched = _xyxy_tracklet(bbox)
 
-    single.apply_cmc(H)
-    CMC.apply_batch(H, [batched])
+    single.apply_cmc(affine_mtx)
+    CMC.apply_batch(affine_mtx, [batched])
 
     np.testing.assert_allclose(single.state_estimator.kf.state, batched.state_estimator.kf.state, atol=1e-9)
     np.testing.assert_allclose(
@@ -621,19 +626,19 @@ def test_xyxy_batch_matches_single_under_non_translation_R(R: np.ndarray) -> Non
 def test_xyxy_apply_cmc_90deg_rotation_state_is_axis_aligned() -> None:
     """After 90° rotation, the post-CMC XYXY state must remain a valid box."""
     bbox = np.array([0.0, 0.0, 2.0, 4.0], dtype=np.float32)
-    R = np.array([[0.0, -1.0], [1.0, 0.0]])  # +90° rotation about origin
-    H = np.zeros((2, 3), dtype=np.float32)
-    H[:2, :2] = R
+    linear_mtx = np.array([[0.0, -1.0], [1.0, 0.0]])  # +90° rotation about origin
+    affine_mtx = np.zeros((2, 3), dtype=np.float32)
+    affine_mtx[:2, :2] = linear_mtx
     tracklet = _xyxy_tracklet(bbox)
 
-    tracklet.apply_cmc(H)
+    tracklet.apply_cmc(affine_mtx)
 
-    x = tracklet.state_estimator.kf.state.reshape(-1)
+    state = tracklet.state_estimator.kf.state.reshape(-1)
     # Original corners (0,0),(2,0),(2,4),(0,4) rotate to (0,0),(0,2),(-4,2),(-4,0)
     # → enclosing box [-4, 0, 0, 2]
-    np.testing.assert_allclose([x[0], x[1], x[2], x[3]], [-4.0, 0.0, 0.0, 2.0], atol=1e-9)
-    assert x[0] < x[2], "x1 must remain < x2"
-    assert x[1] < x[3], "y1 must remain < y2"
+    np.testing.assert_allclose([state[0], state[1], state[2], state[3]], [-4.0, 0.0, 0.0, 2.0], atol=1e-9)
+    assert state[0] < state[2], "x1 must remain < x2"
+    assert state[1] < state[3], "y1 must remain < y2"
 
 
 def test_xyxy_velocity_rotates_without_translation() -> None:
@@ -645,17 +650,17 @@ def test_xyxy_velocity_rotates_without_translation() -> None:
     tracklet.state_estimator.kf.state[5, 0] = 0.0
     tracklet.state_estimator.kf.state[6, 0] = 0.0
     tracklet.state_estimator.kf.state[7, 0] = 1.0
-    R = np.array([[0.0, -1.0], [1.0, 0.0]])  # +90° rotation
-    H = np.zeros((2, 3), dtype=np.float32)
-    H[:2, :2] = R
-    H[:2, 2] = np.array([100.0, 200.0])  # large t — must NOT bleed into velocity
+    linear_mtx = np.array([[0.0, -1.0], [1.0, 0.0]])  # +90° rotation
+    affine_mtx = np.zeros((2, 3), dtype=np.float32)
+    affine_mtx[:2, :2] = linear_mtx
+    affine_mtx[:2, 2] = np.array([100.0, 200.0])  # large t — must NOT bleed into velocity
 
-    tracklet.apply_cmc(H)
+    tracklet.apply_cmc(affine_mtx)
 
     # x' = -y and y' = x, so the new edges are x1' = -y2, y1' = x1, x2' = -y1, y2' = x2
     # → velocities [-vy2, vx1, -vy1, vx2] = [-1, 1, 0, 0] (no translation applied)
-    v = tracklet.state_estimator.kf.state.reshape(-1)[4:8]
-    np.testing.assert_allclose(v, [-1.0, 1.0, 0.0, 0.0], atol=1e-9)
+    velocity = tracklet.state_estimator.kf.state.reshape(-1)[4:8]
+    np.testing.assert_allclose(velocity, [-1.0, 1.0, 0.0, 0.0], atol=1e-9)
 
 
 class TestXYXYVelocityWarp:
@@ -668,10 +673,10 @@ class TestXYXYVelocityWarp:
         """A shrinking box has vx1 > vx2; a transform with no linear change must not swap them."""
         tracklet = _xyxy_tracklet(np.array([100.0, 100.0, 200.0, 200.0]))
         tracklet.state_estimator.kf.state[4:8, 0] = self.SHRINKING
-        H = np.eye(2, 3)
-        H[:, 2] = translation
+        affine_mtx = np.eye(2, 3)
+        affine_mtx[:, 2] = translation
 
-        CMC.apply_batch(H, [tracklet])
+        CMC.apply_batch(affine_mtx, [tracklet])
 
         np.testing.assert_array_equal(tracklet.state_estimator.kf.state[4:8, 0], self.SHRINKING)
 
@@ -725,11 +730,11 @@ class TestXYXYVelocityWarp:
     ) -> None:
         """Warped velocity equals warp(box + v) - warp(box), so prediction agrees with warping the next box."""
         box = np.array([100.0, 40.0, 200.0, 240.0])
-        H = np.column_stack([np.array(linear), [30.0, -20.0]])
+        affine_mtx = np.column_stack([np.array(linear), [30.0, -20.0]])
         tracklet = _xyxy_tracklet(box)
         tracklet.state_estimator.kf.state[4:8, 0] = velocity
 
-        CMC.apply_batch(H, [tracklet])
+        CMC.apply_batch(affine_mtx, [tracklet])
 
         state = tracklet.state_estimator.kf.state.reshape(-1)
         x1, y1, x2, y2 = box + np.array(velocity)
@@ -744,17 +749,17 @@ class TestXYXYVelocityWarp:
         """
         boxes = [np.array([10.0, 20.0, 50.0, 80.0]), np.array([-100.0, 900.0, -300.0, 500.0])]
         velocities = [(1.0, 2.0, 3.0, 4.0), (-7.0, 6.0, -8.0, 5.0)]
-        H = np.array([[0.96, -0.28, 5.0], [0.28, 0.96, 7.0]])
+        affine_mtx = np.array([[0.96, -0.28, 5.0], [0.28, 0.96, 7.0]])
         batched = [_xyxy_tracklet(box) for box in boxes]
         for tracklet, velocity in zip(batched, velocities, strict=True):
             tracklet.state_estimator.kf.state[4:8, 0] = velocity
 
-        CMC.apply_batch(H, batched)
+        CMC.apply_batch(affine_mtx, batched)
 
         for tracklet, box, velocity in zip(batched, boxes, velocities, strict=True):
             single = _xyxy_tracklet(box)
             single.state_estimator.kf.state[4:8, 0] = velocity
-            CMC.apply_batch(H, [single])
+            CMC.apply_batch(affine_mtx, [single])
             np.testing.assert_array_equal(tracklet.state_estimator.kf.state, single.state_estimator.kf.state)
         # Inverted row: low x from (x2, y1), low y from (x2, y2), high x from (x1, y2), high y from (x1, y1).
         np.testing.assert_allclose(batched[1].state_estimator.kf.state[4:8, 0], [-9.36, 2.56, -8.12, 3.8], atol=1e-9)
@@ -787,10 +792,10 @@ class TestCMCApplyBatchAdversarial:
         """H with (2,2) shape must raise when the translation column is accessed."""
         bbox = np.array([10.0, 20.0, 50.0, 80.0], dtype=np.float32)
         track = BoTSORTTracklet(bbox)
-        H_bad = np.eye(2, 2, dtype=np.float32)
+        bad_affine_mtx = np.eye(2, 2, dtype=np.float32)
 
         with pytest.raises((IndexError, ValueError)):
-            CMC.apply_batch(H_bad, [track])
+            CMC.apply_batch(bad_affine_mtx, [track])
 
     @pytest.mark.parametrize(
         "fill_val",
@@ -801,9 +806,36 @@ class TestCMCApplyBatchAdversarial:
         """Non-finite H values must propagate into track state without raising."""
         bbox = np.array([10.0, 20.0, 50.0, 80.0], dtype=np.float32)
         track = BoTSORTTracklet(bbox)
-        H_bad = np.full((2, 3), fill_val, dtype=np.float32)
+        bad_affine_mtx = np.full((2, 3), fill_val, dtype=np.float32)
 
-        CMC.apply_batch(H_bad, [track])  # must not raise
+        CMC.apply_batch(bad_affine_mtx, [track])  # must not raise
 
         state = track.state_estimator.kf.state.reshape(-1)
         assert not np.all(np.isfinite(state)), "Non-finite H must propagate to track state"
+
+
+@pytest.mark.parametrize(
+    ("build", "method"),
+    [
+        pytest.param(BoTSORTTracker, "apply_cmc_batch", id="botsort-tracker"),
+        pytest.param(McByteTracker, "apply_cmc_batch", id="mcbyte-tracker"),
+        pytest.param(lambda: McByteTracklet(np.array([10.0, 20.0, 50.0, 80.0])), "apply_cmc", id="mcbyte-tracklet"),
+    ],
+)
+def test_old_transform_keyword_warns_and_moves_tracks(build: Callable[[], Any], method: str) -> None:
+    """The old `H=` keyword warns and applies the transform, as `affine_mtx=` does."""
+    affine_mtx = np.array([[1.0, 0.0, 5.0], [0.0, 1.0, -3.0]], dtype=np.float32)
+    target = build()
+    tracklet: Any
+    if isinstance(target, McByteTracklet):
+        tracklet = target
+    else:
+        tracklet = BoTSORTTracklet(np.array([10.0, 20.0, 50.0, 80.0]))
+        target.tracks = [tracklet]
+    expected = copy.deepcopy(tracklet)
+    CMC.apply_batch(affine_mtx, [expected])
+
+    with pytest.warns(FutureWarning, match="affine_mtx"):
+        getattr(target, method)(H=affine_mtx)
+
+    np.testing.assert_array_equal(tracklet.state_estimator.kf.state, expected.state_estimator.kf.state)

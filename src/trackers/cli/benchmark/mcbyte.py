@@ -410,7 +410,7 @@ def _read_sequence_frame_rate(
     instead of a rate no real sequence in these datasets uses. It does not
     affect the Kalman motion model's process noise here: :func:`run_sequence`
     never passes a timestamp to ``update()``, so the tracker stays in
-    fixed-rate mode and ``trackers.utils.motion_models.build_Q`` keeps using
+    fixed-rate mode and ``trackers.utils.motion_models.ScalableProcessNoise.build_process_noise`` keeps using
     its fixed frame-unit fallback regardless of this value.
 
     Args:

@@ -67,9 +67,9 @@ class TestBotsortTracklet:
             state_bbox = tracklet.get_state_bbox()
             w = max(float(state_bbox[2] - state_bbox[0]), 1e-3)
             h = max(float(state_bbox[3] - state_bbox[1]), 1e-3)
-            expected_Q = tracklet._build_process_noise(w, h)
+            expected_process_noise = tracklet._build_process_noise(w, h)
             tracklet.predict()
-            np.testing.assert_array_equal(tracklet.state_estimator.kf.process_noise, expected_Q)
+            np.testing.assert_array_equal(tracklet.state_estimator.kf.process_noise, expected_process_noise)
 
         state_bbox = tracklet.get_state_bbox()
         assert state_bbox[2] > state_bbox[0], "width must stay positive after predicts"
@@ -89,10 +89,12 @@ class TestBotsortTracklet:
         small = tracklet_cls(np.array([0.0, 0.0, 20.0, 20.0]))
         large = tracklet_cls(np.array([0.0, 0.0, 200.0, 200.0]))
 
-        small_Q = np.diag(small.state_estimator.kf.process_noise)
-        large_Q = np.diag(large.state_estimator.kf.process_noise)
+        small_process_noise = np.diag(small.state_estimator.kf.process_noise)
+        large_process_noise = np.diag(large.state_estimator.kf.process_noise)
 
-        assert np.all(large_Q > small_Q), "larger box must produce larger process noise diagonal"
+        assert np.all(large_process_noise > small_process_noise), (
+            "larger box must produce larger process noise diagonal"
+        )
 
     @pytest.mark.parametrize("tracklet_cls", [BoTSORTTracklet, McByteTracklet])
     def test_current_wh_reconstructs_corner_subtraction_without_bbox_decode(
@@ -220,10 +222,12 @@ class TestBotsortTracklet:
         small = tracklet_cls(np.array([0.0, 0.0, 20.0, 20.0]))
         large = tracklet_cls(np.array([0.0, 0.0, 200.0, 200.0]))
 
-        small_R = np.diag(small.state_estimator.kf.measurement_noise)
-        large_R = np.diag(large.state_estimator.kf.measurement_noise)
+        small_measurement_noise = np.diag(small.state_estimator.kf.measurement_noise)
+        large_measurement_noise = np.diag(large.state_estimator.kf.measurement_noise)
 
-        assert np.all(large_R > small_R), "larger box must produce larger measurement noise diagonal"
+        assert np.all(large_measurement_noise > small_measurement_noise), (
+            "larger box must produce larger measurement noise diagonal"
+        )
 
     @pytest.mark.parametrize("tracklet_cls", [BoTSORTTracklet, McByteTracklet])
     def test_predict_only_refreshes_process_noise(
@@ -281,12 +285,12 @@ class TestBotsortTracklet:
         state_bbox = tracklet.get_state_bbox()
         w = max(float(state_bbox[2] - state_bbox[0]), 1e-3)
         h = max(float(state_bbox[3] - state_bbox[1]), 1e-3)
-        expected_Q = tracklet._build_process_noise(w, h)
+        expected_process_noise = tracklet._build_process_noise(w, h)
 
         tracklet.predict()
 
         # Direct Q equality depends on the default frame_step=1.0 staying in the near-nominal band.
-        np.testing.assert_array_equal(tracklet.state_estimator.kf.process_noise, expected_Q)
+        np.testing.assert_array_equal(tracklet.state_estimator.kf.process_noise, expected_process_noise)
 
     @pytest.mark.parametrize("tracklet_cls", [BoTSORTTracklet, McByteTracklet])
     @pytest.mark.parametrize(
@@ -306,11 +310,11 @@ class TestBotsortTracklet:
         state_bbox = tracklet.get_state_bbox()
         w = max(float(state_bbox[2] - state_bbox[0]), 1e-3)
         h = max(float(state_bbox[3] - state_bbox[1]), 1e-3)
-        expected_R = tracklet._build_measurement_noise(w, h)
+        expected_measurement_noise = tracklet._build_measurement_noise(w, h)
 
         tracklet.update(np.array([5.0, 5.0, 205.0, 205.0]))
 
-        np.testing.assert_array_equal(tracklet.state_estimator.kf.measurement_noise, expected_R)
+        np.testing.assert_array_equal(tracklet.state_estimator.kf.measurement_noise, expected_measurement_noise)
 
     def test_gap_predict_uses_refreshed_dwna_noise(
         self,
@@ -324,15 +328,15 @@ class TestBotsortTracklet:
         bbox = tracklet.get_state_bbox()
         w = max(float(bbox[2] - bbox[0]), 1e-3)
         h = max(float(bbox[3] - bbox[1]), 1e-3)
-        refreshed_baseline_Q = tracklet._build_process_noise(w, h)
+        refreshed_baseline_noise = tracklet._build_process_noise(w, h)
 
         tracklet.predict(gap_timing)
 
         scalable_noise = tracklet.state_estimator.motion.process_noise
-        np.testing.assert_array_equal(scalable_noise.baseline_Q, refreshed_baseline_Q)
-        expected_Q = scalable_noise.build_Q(gap_timing.frame_step, gap_timing.frame_rate)
-        np.testing.assert_allclose(tracklet.state_estimator.kf.process_noise, expected_Q)
-        assert not np.array_equal(tracklet.state_estimator.kf.process_noise, refreshed_baseline_Q)
+        np.testing.assert_array_equal(scalable_noise.baseline_process_noise, refreshed_baseline_noise)
+        expected_process_noise = scalable_noise.build_process_noise(gap_timing.frame_step, gap_timing.frame_rate)
+        np.testing.assert_allclose(tracklet.state_estimator.kf.process_noise, expected_process_noise)
+        assert not np.array_equal(tracklet.state_estimator.kf.process_noise, refreshed_baseline_noise)
 
     def test_interleaved_predict_update_predict_refreshes_split_noise(
         self,
@@ -342,36 +346,36 @@ class TestBotsortTracklet:
         bbox = tracklet.get_state_bbox()
         w = max(float(bbox[2] - bbox[0]), 1e-3)
         h = max(float(bbox[3] - bbox[1]), 1e-3)
-        expected_first_Q = tracklet._build_process_noise(w, h)
-        initial_R = tracklet.state_estimator.kf.measurement_noise.copy()
+        expected_first_process_noise = tracklet._build_process_noise(w, h)
+        initial_measurement_noise = tracklet.state_estimator.kf.measurement_noise.copy()
 
         tracklet.predict()
 
-        np.testing.assert_array_equal(tracklet.state_estimator.kf.process_noise, expected_first_Q)
-        np.testing.assert_array_equal(tracklet.state_estimator.kf.measurement_noise, initial_R)
+        np.testing.assert_array_equal(tracklet.state_estimator.kf.process_noise, expected_first_process_noise)
+        np.testing.assert_array_equal(tracklet.state_estimator.kf.measurement_noise, initial_measurement_noise)
 
         bbox = tracklet.get_state_bbox()
         w = max(float(bbox[2] - bbox[0]), 1e-3)
         h = max(float(bbox[3] - bbox[1]), 1e-3)
-        expected_R = tracklet._build_measurement_noise(w, h)
+        expected_measurement_noise = tracklet._build_measurement_noise(w, h)
         process_noise_after_first_predict = tracklet.state_estimator.kf.process_noise.copy()
 
         tracklet.update(np.array([5.0, 5.0, 205.0, 205.0]))
 
-        np.testing.assert_array_equal(tracklet.state_estimator.kf.measurement_noise, expected_R)
+        np.testing.assert_array_equal(tracklet.state_estimator.kf.measurement_noise, expected_measurement_noise)
         np.testing.assert_array_equal(tracklet.state_estimator.kf.process_noise, process_noise_after_first_predict)
 
         bbox = tracklet.get_state_bbox()
         w = max(float(bbox[2] - bbox[0]), 1e-3)
         h = max(float(bbox[3] - bbox[1]), 1e-3)
-        expected_second_Q = tracklet._build_process_noise(w, h)
+        expected_second_process_noise = tracklet._build_process_noise(w, h)
         measurement_noise_after_update = tracklet.state_estimator.kf.measurement_noise.copy()
 
         tracklet.predict()
 
-        np.testing.assert_array_equal(tracklet.state_estimator.kf.process_noise, expected_second_Q)
+        np.testing.assert_array_equal(tracklet.state_estimator.kf.process_noise, expected_second_process_noise)
         np.testing.assert_array_equal(tracklet.state_estimator.kf.measurement_noise, measurement_noise_after_update)
-        assert not np.array_equal(expected_first_Q, expected_second_Q)
+        assert not np.array_equal(expected_first_process_noise, expected_second_process_noise)
 
     @pytest.mark.parametrize("tracklet_cls", [BoTSORTTracklet, McByteTracklet])
     @pytest.mark.parametrize(
@@ -447,12 +451,12 @@ class TestBotsortTracklet:
     ) -> None:
         """apply_cmc(None) must leave state and covariance unchanged."""
         state_before = tracklet.state_estimator.kf.state.copy()
-        P_before = tracklet.state_estimator.kf.state_covariance.copy()
+        covariance_before = tracklet.state_estimator.kf.state_covariance.copy()
 
         tracklet.apply_cmc(None)
 
         np.testing.assert_array_equal(tracklet.state_estimator.kf.state, state_before)
-        np.testing.assert_array_equal(tracklet.state_estimator.kf.state_covariance, P_before)
+        np.testing.assert_array_equal(tracklet.state_estimator.kf.state_covariance, covariance_before)
 
     def test_apply_cmc_identity_is_noop(
         self,
@@ -472,8 +476,8 @@ class TestBotsortTracklet:
         cx, cy = x_before[0], x_before[1]
 
         tx, ty = 10.0, -5.0
-        H = np.array([[1.0, 0.0, tx], [0.0, 1.0, ty]], dtype=np.float32)
-        tracklet.apply_cmc(H)
+        affine_mtx = np.array([[1.0, 0.0, tx], [0.0, 1.0, ty]], dtype=np.float32)
+        tracklet.apply_cmc(affine_mtx)
 
         x_after = tracklet.state_estimator.kf.state.reshape(-1)
         np.testing.assert_allclose(x_after[0], cx + tx, atol=1e-6)
@@ -488,8 +492,8 @@ class TestBotsortTracklet:
         w_before = bbox_before[2] - bbox_before[0]
         h_before = bbox_before[3] - bbox_before[1]
 
-        H = np.array([[1.0, 0.0, 15.0], [0.0, 1.0, 7.0]], dtype=np.float32)
-        tracklet.apply_cmc(H)
+        affine_mtx = np.array([[1.0, 0.0, 15.0], [0.0, 1.0, 7.0]], dtype=np.float32)
+        tracklet.apply_cmc(affine_mtx)
 
         bbox_after = tracklet.get_state_bbox()
         w_after = bbox_after[2] - bbox_after[0]

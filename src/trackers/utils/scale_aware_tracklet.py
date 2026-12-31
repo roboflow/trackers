@@ -89,8 +89,8 @@ class ScaleAwareNoiseTracklet(BaseTracklet):
     def _set_scale_aware_noise(self, w: float, h: float) -> None:
         """Set the initial Q, R and P from the first detection's size."""
         sp, sv = self._SIGMA_P, self._SIGMA_V
-        Q = self._build_process_noise(w, h)
-        R = self._build_measurement_noise(w, h)
+        process_noise = self._build_process_noise(w, h)
+        measurement_noise = self._build_measurement_noise(w, h)
 
         if isinstance(self.state_estimator, XCYCSRStateEstimator):
             s = np.sqrt(max(w * h, 1e-6))
@@ -118,7 +118,9 @@ class ScaleAwareNoiseTracklet(BaseTracklet):
                     (10 * sv * h) ** 2,
                 ]
             )
-        self.state_estimator.set_kf_covariances(measurement_noise=R, process_noise=Q, state_covariance=state_covariance)
+        self.state_estimator.set_kf_covariances(
+            measurement_noise=measurement_noise, process_noise=process_noise, state_covariance=state_covariance
+        )
 
     def _current_wh(self) -> tuple[float, float]:
         """Return the current box width/height, clamped away from zero.

@@ -77,9 +77,9 @@ def _sequential_hota_reference(
             continue
         gi = np.array([gmap[int(v)] for v in gids])
         ti = np.array([tmap[int(v)] for v in tids])
-        s = similarity_scores[t_i]
-        denom = s.sum(0)[None, :] + s.sum(1)[:, None] - s
-        siou = np.where(denom > EPS, s / np.where(denom > 0, denom, 1.0), 0.0)
+        similarity = similarity_scores[t_i]
+        denom = similarity.sum(0)[None, :] + similarity.sum(1)[:, None] - similarity
+        siou = np.where(denom > EPS, similarity / np.where(denom > 0, denom, 1.0), 0.0)
         pot[gi[:, None], ti[None, :]] += siou
         gc[gi] += 1
         tc[0, ti] += 1
@@ -96,23 +96,23 @@ def _sequential_hota_reference(
             continue
         gi = np.array([gmap[int(v)] for v in gids])
         ti = np.array([tmap[int(v)] for v in tids])
-        s = similarity_scores[t_i]
-        mr, mc = linear_sum_assignment(-(ga[gi[:, None], ti[None, :]] * s))
+        similarity = similarity_scores[t_i]
+        mr, mc = linear_sum_assignment(-(ga[gi[:, None], ti[None, :]] * similarity))
         for a, alpha in enumerate(ALPHA_THRESHOLDS):
-            amask = s[mr, mc] >= alpha - EPS
+            amask = similarity[mr, mc] >= alpha - EPS
             ar, ac = mr[amask], mc[amask]
             n = int(amask.sum())
             tp[a] += n
             fn[a] += len(gids) - n
             fp[a] += len(tids) - n
             if n:
-                la[a] += s[ar, ac].sum()
+                la[a] += similarity[ar, ac].sum()
                 mcs[a][gi[ar], ti[ac]] += 1
 
     ass_a = np.zeros(na)
     for a in range(na):
-        m = mcs[a]
-        ass_a[a] = (m * (m / np.maximum(1, gc + tc - m))).sum() / max(1.0, tp[a])
+        match_counts = mcs[a]
+        ass_a[a] = (match_counts * (match_counts / np.maximum(1, gc + tc - match_counts))).sum() / max(1.0, tp[a])
 
     la = np.maximum(1e-10, la) / np.maximum(1e-10, tp)
     return {"HOTA_TP_array": tp, "HOTA_FN_array": fn, "HOTA_FP_array": fp, "LocA_array": la, "AssA_array": ass_a}
@@ -425,8 +425,8 @@ class TestComputeHOTAMetrics:
         """
         gt_ids_int = [np.array([0, 1]), np.array([0, 1])]
         tracker_ids_int = [np.array([0, 1]), np.array([1, 0])]
-        gt_ids_float = [a.astype(np.float64) for a in gt_ids_int]
-        tracker_ids_float = [a.astype(np.float64) for a in tracker_ids_int]
+        gt_ids_float = [ids.astype(np.float64) for ids in gt_ids_int]
+        tracker_ids_float = [ids.astype(np.float64) for ids in tracker_ids_int]
         similarity_scores = [
             np.array([[0.9, 0.1], [0.1, 0.8]]),
             np.array([[0.1, 0.8], [0.8, 0.1]]),
@@ -454,7 +454,7 @@ class TestComputeHOTAMetrics:
         ]
         baseline = compute_hota_metrics(gt_ids, tracker_ids, similarity_scores)
 
-        gt_ids_with_gap = [np.where(a == 2, 3, a) for a in gt_ids]  # unique becomes [0, 1, 3]
+        gt_ids_with_gap = [np.where(ids == 2, 3, ids) for ids in gt_ids]  # unique becomes [0, 1, 3]
         gapped = compute_hota_metrics(gt_ids_with_gap, tracker_ids, similarity_scores)
 
         for key in ["HOTA", "DetA", "AssA", "HOTA_TP", "HOTA_FN", "HOTA_FP"]:

@@ -40,9 +40,19 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 import numpy as np
+from deprecate import TargetMode, deprecated, void
 from numpy.typing import NDArray
 
 from trackers.utils.kalman_filter import KalmanFilter
+
+_BASELINE_Q_MESSAGE = (
+    "`ScalableProcessNoise.baseline_Q` was deprecated since v%(deprecated_in)s in favor of "
+    "`baseline_process_noise`. It will be removed in v%(remove_in)s."
+)
+_BUILD_Q_MESSAGE = (
+    "`ScalableProcessNoise.build_Q` was deprecated since v%(deprecated_in)s in favor of "
+    "`build_process_noise`. It will be removed in v%(remove_in)s."
+)
 
 
 def constant_velocity_transition_matrix(
@@ -74,7 +84,7 @@ def constant_velocity_transition_matrix(
 
 
 # Half-width, in wall-clock seconds, of the near-nominal frame_step band.
-# build_Q multiplies this by frame_rate to get the frame-unit half-width, so
+# build_process_noise multiplies this by frame_rate to get the frame-unit half-width, so
 # the band absorbs a fixed physical-clock-error budget at any FPS. 4ms covers
 # the two error sources: ms-clock rounding (bounded ~1ms) + capture jitter
 # (~2ms), with ~33% headroom on the ~3ms worst-case sum.
@@ -95,19 +105,20 @@ class ScalableProcessNoise:
 
     On tracklet creation, ``_configure_noise()`` sets ``Q`` with values that work when exactly one frame passes between
     updates (see ``SORTTracklet``, ``ByteTrackTracklet``, etc.). ``calibrate`` extracts the per-axis acceleration
-    variance ``sigma_a2`` from that reference ``Q``, and ``baseline_Q`` keeps the reference itself.
+    variance ``sigma_a2`` from that reference ``Q``, and ``baseline_process_noise`` keeps the reference itself.
 
-    For steps of about one frame, ``build_Q`` returns the original configured Q stored in ``baseline_Q`` — preserving
-    hand-tuned per-tracker noise and backward compatibility. The band half-width is time-based when a ``frame_rate`` is
-    supplied (fps-invariant) and falls back to a fixed frame-unit width otherwise; see ``build_Q``. Below that band only
-    the velocity noise is scaled. Above it the step is a real gap and DWNA scaling is applied. Frozen entries (e.g.
-    aspect ratio in XCYCSR) stay at the values from ``_configure_noise()``.
+    For steps of about one frame, ``build_process_noise`` returns the original configured Q stored in
+    ``baseline_process_noise`` — preserving hand-tuned per-tracker noise and backward compatibility. The band half-width
+    is time-based when a ``frame_rate`` is supplied (fps-invariant) and falls back to a fixed frame-unit width
+    otherwise; see ``build_process_noise``. Below that band only the velocity noise is scaled. Above it the step is a
+    real gap and DWNA scaling is applied. Frozen entries (e.g. aspect ratio in XCYCSR) stay at the values from
+    ``_configure_noise()``.
     """
 
     dim_x: int
     pos_idx: NDArray[np.int64]
     vel_idx: NDArray[np.int64]
-    baseline_Q: NDArray[np.float64]
+    baseline_process_noise: NDArray[np.float64]
     sigma_a2: NDArray[np.float64]
     extra_q_diagonal: NDArray[np.float64]
     _nonkinematic_idx: list[int] = field(default_factory=list, init=False)
@@ -117,42 +128,44 @@ class ScalableProcessNoise:
         kinematic = {int(i) for i in self.pos_idx} | {int(i) for i in self.vel_idx}
         self._nonkinematic_idx = [i for i in range(self.dim_x) if i not in kinematic]
 
-    def calibrate(self, Q: np.ndarray) -> None:
-        """Store the new one-frame reference ``Q`` and defer the extraction.
+    # TODO(v2.11): remove this shim of the old argument name.
+    @deprecated(TargetMode.ARGS_REMAP, deprecated_in="2.8.0", remove_in="2.11.0", args_mapping={"Q": "process_noise"})
+    def calibrate(self, process_noise: np.ndarray) -> None:
+        """Store the new one-frame reference ``process_noise`` and defer the extraction.
 
-        Called from ``set_kf_covariances``. ``baseline_Q`` stores ``Q`` itself
-        so that ``build_Q(1.0)`` returns it directly, preserving hand-tuned
+        Called from ``set_kf_covariances``. ``baseline_process_noise`` stores ``process_noise`` itself
+        so that ``build_process_noise(1.0)`` returns it directly, preserving hand-tuned
         one-frame noise exactly. The DWNA calibration (``sigma_a2``,
-        ``extra_q_diagonal``) is deferred until the first ``build_Q`` for a
+        ``extra_q_diagonal``) is deferred until the first ``build_process_noise`` for a
         longer gap, keeping per-frame noise refreshes (e.g. BoT-SORT
         scale-aware noise) cheap on the fixed-rate path.
 
         Args:
-            Q: Configured one-frame process noise matrix of shape
+            process_noise: Configured one-frame process noise matrix of shape
                 ``(dim_x, dim_x)``, as produced by ``_configure_noise`` via
                 ``set_kf_covariances``.
         """
-        self.baseline_Q = Q.copy()
+        self.baseline_process_noise = process_noise.copy()
         self._needs_calibration = True
 
     def _ensure_calibrated(self) -> None:
         """Extract per-axis acceleration variance from the stored reference Q.
 
-        The velocity-diagonal entries of ``baseline_Q`` define ``sigma_a2``, which scales noise for longer gaps via
-        DWNA. Runs only when a ``calibrate`` call marked the extraction as pending.
+        The velocity-diagonal entries of ``baseline_process_noise`` define ``sigma_a2``, which scales noise for longer
+        gaps via DWNA. Runs only when a ``calibrate`` call marked the extraction as pending.
         """
         if not self._needs_calibration:
             return
-        baseline_noise = self.baseline_Q
+        baseline_noise = self.baseline_process_noise
         self.sigma_a2 = baseline_noise[self.vel_idx, self.vel_idx].astype(np.float64)
         self.extra_q_diagonal = np.diag(baseline_noise).astype(np.float64).copy()
         self._needs_calibration = False
 
-    def build_Q(self, frame_step: float, frame_rate: float | None = None) -> NDArray[np.float64]:
+    def build_process_noise(self, frame_step: float, frame_rate: float | None = None) -> NDArray[np.float64]:
         """Return process noise Q scaled for the given frame step.
 
         Within a near-nominal band of ``1.0`` the step counts as one nominal
-        frame and the configured Q (``baseline_Q``) is returned unchanged,
+        frame and the configured Q (``baseline_process_noise``) is returned unchanged,
         preserving hand-tuned noise. A shorter step keeps the position noise
         and raises the velocity noise. Above the band the step is a real gap
         and the DWNA formula is applied via ``_dwna``.
@@ -186,7 +199,7 @@ class ScalableProcessNoise:
 
         Args:
             frame_step: Elapsed time in frame units; a value within the
-                near-nominal band of ``1.0`` returns ``baseline_Q`` unchanged.
+                near-nominal band of ``1.0`` returns ``baseline_process_noise`` unchanged.
             frame_rate: Tracker reference FPS. When given (and positive) the band
                 half-width is ``_NOMINAL_FRAME_STEP_TOLERANCE_SECONDS *
                 frame_rate`` frame units, keeping it fps-invariant. When ``None``
@@ -201,13 +214,47 @@ class ScalableProcessNoise:
             tolerance = _NOMINAL_FRAME_STEP_TOLERANCE
         if 0.0 < frame_step and frame_step - 1.0 <= tolerance:
             if 1.0 - frame_step <= tolerance:
-                return self.baseline_Q.copy()
+                return self.baseline_process_noise.copy()
             # Velocity is per nominal frame, and its scaled variance may be fractional.
-            process_noise = self.baseline_Q.astype(np.result_type(self.baseline_Q.dtype, np.float64))
+            process_noise = self.baseline_process_noise.astype(
+                np.result_type(self.baseline_process_noise.dtype, np.float64)
+            )
             process_noise[self.vel_idx, self.vel_idx] /= max(frame_step, _MINIMUM_NOISE_FRAME_STEP) ** 2
             return process_noise
         self._ensure_calibrated()
         return self._dwna(frame_step)
+
+    # TODO(v2.11): remove the `build_Q` and `baseline_Q` aliases.
+    @deprecated(
+        target=build_process_noise,
+        deprecated_in="2.8.0",
+        remove_in="2.11.0",
+        message_template=_BUILD_Q_MESSAGE,
+    )
+    def build_Q(self, frame_step: float, frame_rate: float | None = None) -> NDArray[np.float64]:
+        """Deprecated alias of :meth:`build_process_noise`."""
+        return void(frame_step, frame_rate)
+
+    @property
+    @deprecated(
+        target=TargetMode.NOTIFY,
+        deprecated_in="2.8.0",
+        remove_in="2.11.0",
+        message_template=_BASELINE_Q_MESSAGE,
+    )
+    def baseline_Q(self) -> NDArray[np.float64]:
+        """Deprecated alias of ``baseline_process_noise``."""
+        return self.baseline_process_noise
+
+    @baseline_Q.setter
+    @deprecated(
+        target=TargetMode.NOTIFY,
+        deprecated_in="2.8.0",
+        remove_in="2.11.0",
+        message_template=_BASELINE_Q_MESSAGE,
+    )
+    def baseline_Q(self, value: NDArray[np.float64]) -> None:
+        self.baseline_process_noise = value
 
     def _dwna(self, frame_step: float) -> NDArray[np.float64]:
         """Build gap-scaled Q using the DWNA (discrete white noise acceleration) model.
@@ -237,6 +284,15 @@ class ScalableProcessNoise:
         return process_noise
 
 
+# TODO(v2.11): remove this shim of the old constructor argument name.
+ScalableProcessNoise.__init__ = deprecated(  # type: ignore[method-assign]
+    TargetMode.ARGS_REMAP,
+    deprecated_in="2.8.0",
+    remove_in="2.11.0",
+    args_mapping={"baseline_Q": "baseline_process_noise"},
+)(ScalableProcessNoise.__init__)
+
+
 @dataclass
 class KalmanMotionModel:
     """Write ``F`` and ``Q`` onto a ``KalmanFilter`` for one predict step."""
@@ -259,7 +315,7 @@ class KalmanMotionModel:
         """Create a motion model seeded from an already-configured Kalman filter.
 
         Uses the filter's current ``Q`` as the one-frame reference noise.
-        Call ``calibrate_from_Q`` later if ``Q`` is updated via ``set_kf_covariances``.
+        Call ``calibrate_from_process_noise`` later if ``Q`` is updated via ``set_kf_covariances``.
 
         Args:
             kf: ``KalmanFilter`` with ``Q`` already set to the one-frame reference.
@@ -278,7 +334,7 @@ class KalmanMotionModel:
                 dim_x=dim_x,
                 pos_idx=pos_idx,
                 vel_idx=vel_idx,
-                baseline_Q=kf.process_noise.copy(),
+                baseline_process_noise=kf.process_noise.copy(),
                 sigma_a2=np.ones(len(pos_idx), dtype=np.float64),
                 extra_q_diagonal=np.diag(kf.process_noise).astype(np.float64).copy(),
             ),
@@ -288,7 +344,7 @@ class KalmanMotionModel:
         """Update the one-frame noise reference when process noise changes.
 
         Call this after ``set_kf_covariances`` updates ``process_noise`` on the
-        filter so that ``build_Q`` and future cached steps use the new reference.
+        filter so that ``build_process_noise`` and future cached steps use the new reference.
         Only the cached ``Q`` is invalidated: the cached transition matrix
         depends solely on the frame step, so it survives noise-only changes
         (e.g. BoT-SORT's per-frame scale-aware refresh).
@@ -322,7 +378,7 @@ class KalmanMotionModel:
             frame_step: Elapsed time in frame units for this predict step.
                 Use ``1.0`` for a single nominal frame; larger values for gaps.
             frame_rate: Tracker reference FPS, forwarded to
-                ``ScalableProcessNoise.build_Q`` to keep the near-nominal Q band
+                ``ScalableProcessNoise.build_process_noise`` to keep the near-nominal Q band
                 fps-invariant. ``None`` (fixed-rate mode or unavailable) selects
                 the fixed frame-unit fallback band.
         """
@@ -333,7 +389,7 @@ class KalmanMotionModel:
             self.cached_step = frame_step
             self._cached_process_noise = None
         if self._cached_process_noise is None:
-            self._cached_process_noise = self.process_noise.build_Q(frame_step, frame_rate)
+            self._cached_process_noise = self.process_noise.build_process_noise(frame_step, frame_rate)
         kf.transition_mtx = self._cached_transition_mtx
         kf.process_noise = self._cached_process_noise
 

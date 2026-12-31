@@ -169,6 +169,45 @@ Beyond what the hooks check:
 - Comments explain why the code is there, not what the next line does.
 - Validate file paths, URLs, archives and annotation files that come from outside, and load PyTorch checkpoints with `weights_only=True`. Never commit credentials.
 
+### Naming: No Math Notation
+
+Name matrices, vectors and other arrays after what they hold, not after their symbol in the paper. In new and changed code, do not name their variables, arguments or attributes with single letters, capital letters or symbol combinations such as `H`, `P`, `Q`, `R`, `K`, `X` or `I_KH`. Use `snake_case` words, with the `_mtx` suffix where it helps to say that a value is a matrix. No hook checks this, so check it in review.
+
+Examples from this codebase:
+
+| Avoid               | Use                 | Where the good name is used                |
+| ------------------- | ------------------- | ------------------------------------------ |
+| `H` (camera motion) | `affine_mtx`        | `apply_cmc` in `core/botsort/tracklet.py`  |
+| `H` (measurement)   | `observation_mtx`   | `KalmanFilter` in `utils/kalman_filter.py` |
+| `F`                 | `transition_mtx`    | `KalmanFilter`                             |
+| `P`                 | `state_covariance`  | `KalmanFilter`                             |
+| `Q`                 | `process_noise`     | `KalmanFilter`                             |
+| `R`                 | `measurement_noise` | `KalmanFilter`                             |
+| `K`                 | `kalman_gain`       | `KalmanFilter`                             |
+| `PHT`               | `cov_times_obs_t`   | `KalmanFilter.update_batch`                |
+| `H, W`              | `gray_h, gray_w`    | `utils/cmc.py`                             |
+
+One symbol often means two things: `H` is the measurement matrix in Kalman filter papers, the camera-motion transform in the CMC code and the image height in `utils/cmc.py`. A descriptive name removes the guesswork.
+
+```python
+# Avoid
+PHT = self.state_covariance @ self.observation_mtx.T
+self.innovation_cov = self.observation_mtx @ PHT + self.measurement_noise
+self.kalman_gain = PHT @ np.linalg.inv(self.innovation_cov)
+
+# Use
+cov_times_obs_t = self.state_covariance @ self.observation_mtx.T
+self.innovation_cov = self.observation_mtx @ cov_times_obs_t + self.measurement_noise
+self.kalman_gain = cov_times_obs_t @ np.linalg.inv(self.innovation_cov)
+```
+
+Still fine:
+
+- Paper symbols in comments and docstrings, next to the descriptive name, such as "process-noise covariance (Q)".
+- Loop indices `i`, `j`, `k`, box scalars `x`, `y`, `w`, `h`, `x1`, `y2`, and established names such as `dim_x`, `dim_z` and `xyxy`.
+
+Renaming a public argument, attribute or method follows the [Deprecation Policy](#deprecation-policy).
+
 ## Google-Style Docstrings and Type Hints
 
 New functions and classes need [Google-style docstrings](https://google.github.io/styleguide/pyguide.html) and type hints for all parameters and return values. Types belong in the signature, so do not repeat them in the docstring:

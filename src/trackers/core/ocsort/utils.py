@@ -92,14 +92,14 @@ def _build_direction_consistency_matrix_batch(
         return np.zeros((n_tracklets, n_detections), dtype=np.float32)
 
     # Compute association directions (from reference_boxes -> detection) in batch
-    Y, X = _speed_direction_batch(reference_boxes, detection_boxes)
+    direction_y, direction_x = _speed_direction_batch(reference_boxes, detection_boxes)
 
     # Expand velocities for broadcasting
-    inertia_Y = tracklet_velocities[:, 0:1]  # (n_tracklets, 1)
-    inertia_X = tracklet_velocities[:, 1:2]  # (n_tracklets, 1)
+    velocity_y = tracklet_velocities[:, 0:1]  # (n_tracklets, 1)
+    velocity_x = tracklet_velocities[:, 1:2]  # (n_tracklets, 1)
 
     # Compute cosine similarity (dot product of normalized vectors)
-    diff_angle_cos = inertia_X * X + inertia_Y * Y
+    diff_angle_cos = velocity_x * direction_x + velocity_y * direction_y
     diff_angle_cos = np.clip(diff_angle_cos, -1.0, 1.0)
 
     diff_angle = np.arccos(diff_angle_cos)

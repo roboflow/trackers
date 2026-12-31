@@ -13,6 +13,7 @@ from typing import cast
 import cv2
 import numpy as np
 import supervision as sv
+from deprecate import TargetMode, deprecated
 from scipy.optimize import linear_sum_assignment
 
 from trackers.core.base import BaseTracker
@@ -589,8 +590,8 @@ class McByteTracker(BaseTracker):
             frame_bgr = current_frame
             if self._mask_manager_original is not None:
                 frame_bgr = cv2.cvtColor(current_frame, cv2.COLOR_RGB2BGR)
-            H = self.cmc.estimate(frame_bgr, mask_boxes)
-            CMC.apply_batch(H, self.tracks)
+            affine_mtx = self.cmc.estimate(frame_bgr, mask_boxes)
+            CMC.apply_batch(affine_mtx, self.tracks)
 
         # Cache each tracklet's predicted state bbox once per update. Track state
         # is unchanged across the three association stages: a track matched in an
@@ -1228,7 +1229,9 @@ class McByteTracker(BaseTracker):
         self._mask_pending_ages = {}
         self._consecutive_mask_failures = 0
 
-    def apply_cmc_batch(self, H: np.ndarray | None) -> None:
+    # TODO(v2.11): remove this shim of the old argument name.
+    @deprecated(TargetMode.ARGS_REMAP, deprecated_in="2.8.0", remove_in="2.11.0", args_mapping={"H": "affine_mtx"})
+    def apply_cmc_batch(self, affine_mtx: np.ndarray | None) -> None:
         """Apply camera motion compensation to all active tracks.
 
         Convenience wrapper around :meth:`CMC.apply_batch` for callers that hold
@@ -1236,11 +1239,11 @@ class McByteTracker(BaseTracker):
         directly and does not rely on this method.
 
         Args:
-            H: 2x3 affine transform matrix returned by CMC.estimate().
+            affine_mtx: 2x3 affine transform matrix returned by CMC.estimate().
                 If None, this method is a no-op.
 
         Examples:
             >>> tracker = McByteTracker()
             >>> tracker.apply_cmc_batch(None)  # no-op
         """
-        CMC.apply_batch(H, self.tracks)
+        CMC.apply_batch(affine_mtx, self.tracks)

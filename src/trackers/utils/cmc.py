@@ -224,8 +224,8 @@ class CMC:
         for frame_bgr, detections in video:
             for trk in tracker.tracks:
                 trk.predict()
-            H = cmc.estimate(frame_bgr, detections.xyxy)
-            CMC.apply_batch(H, tracker.tracks)
+            affine_mtx = cmc.estimate(frame_bgr, detections.xyxy)
+            CMC.apply_batch(affine_mtx, tracker.tracks)
             # then run data association …
 
     Internal state:
@@ -335,8 +335,8 @@ class CMC:
             >>> import numpy as np
             >>> cmc = CMC(CMCConfig(method="sparseOptFlow"))
             >>> frame = np.zeros((240, 320, 3), dtype=np.uint8)
-            >>> H = cmc.estimate(frame)  # first frame always returns identity
-            >>> H.shape
+            >>> affine_mtx = cmc.estimate(frame)  # first frame always returns identity
+            >>> affine_mtx.shape
             (2, 3)
         """
         if frame_bgr is None:
@@ -383,14 +383,14 @@ class CMC:
             new_w = max(1, img_w // self.downscale)
             new_h = max(1, img_h // self.downscale)
             gray = cv2.resize(gray, (new_w, new_h))
-        H, W = gray.shape[:2]
+        gray_h, gray_w = gray.shape[:2]
 
         # Build mask: central ROI + remove detections (background features)
         mask = np.zeros_like(gray, dtype=np.uint8)
-        y0 = int(self.cfg.roi_min_frac * H)
-        y1 = int(self.cfg.roi_max_frac * H)
-        x0 = int(self.cfg.roi_min_frac * W)
-        x1 = int(self.cfg.roi_max_frac * W)
+        y0 = int(self.cfg.roi_min_frac * gray_h)
+        y1 = int(self.cfg.roi_max_frac * gray_h)
+        x0 = int(self.cfg.roi_min_frac * gray_w)
+        x1 = int(self.cfg.roi_max_frac * gray_w)
         mask[y0:y1, x0:x1] = 255
 
         if dets_xyxy is not None and len(dets_xyxy) > 0:
@@ -398,10 +398,10 @@ class CMC:
             dets = dets.astype(np.int32)
 
             # Safety clipping to avoid negative/out-of-bounds slicing
-            dets[:, 0] = np.clip(dets[:, 0], 0, W - 1)
-            dets[:, 2] = np.clip(dets[:, 2], 0, W - 1)
-            dets[:, 1] = np.clip(dets[:, 1], 0, H - 1)
-            dets[:, 3] = np.clip(dets[:, 3], 0, H - 1)
+            dets[:, 0] = np.clip(dets[:, 0], 0, gray_w - 1)
+            dets[:, 2] = np.clip(dets[:, 2], 0, gray_w - 1)
+            dets[:, 1] = np.clip(dets[:, 1], 0, gray_h - 1)
+            dets[:, 3] = np.clip(dets[:, 3], 0, gray_h - 1)
 
             for x1b, y1b, x2b, y2b in dets:
                 if x2b > x1b and y2b > y1b:
@@ -436,7 +436,7 @@ class CMC:
             self._prev_desc = copy.copy(desc)
             return affine_mtx
 
-        max_spatial = self.cfg.max_spatial_distance_frac * np.array([W, H], dtype=np.float32)
+        max_spatial = self.cfg.max_spatial_distance_frac * np.array([gray_w, gray_h], dtype=np.float32)
 
         prev_pts: list[np.ndarray] = []
         curr_pts: list[np.ndarray] = []
@@ -449,9 +449,9 @@ class CMC:
             if m.distance < 0.9 * n.distance:
                 p_prev = np.array(self._prev_kps[m.queryIdx].pt, dtype=np.float32)
                 p_curr = np.array(kps[m.trainIdx].pt, dtype=np.float32)
-                d = p_prev - p_curr
-                if (abs(d[0]) < max_spatial[0]) and (abs(d[1]) < max_spatial[1]):
-                    spatial_deltas.append(d)
+                spatial_delta = p_prev - p_curr
+                if (abs(spatial_delta[0]) < max_spatial[0]) and (abs(spatial_delta[1]) < max_spatial[1]):
+                    spatial_deltas.append(spatial_delta)
                     prev_pts.append(p_prev)
                     curr_pts.append(p_curr)
 

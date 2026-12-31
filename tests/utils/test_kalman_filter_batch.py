@@ -42,8 +42,8 @@ def test_update_batch_matches_single_updates() -> None:
     measurements = [rng.normal(size=(4, 1)) for _ in filters]
     expected = copy.deepcopy(filters)
 
-    for kf, z in zip(expected, measurements):
-        kf.update(z)
+    for kf, measurement in zip(expected, measurements):
+        kf.update(measurement)
     KalmanFilter.update_batch(filters, measurements)
 
     for batched, single in zip(filters, expected):
@@ -78,8 +78,8 @@ def test_update_batch_can_skip_model_check() -> None:
     measurements = [rng.normal(size=(4, 1)) for _ in filters]
     expected = copy.deepcopy(filters)
 
-    for kf, z in zip(expected, measurements):
-        kf.update(z)
+    for kf, measurement in zip(expected, measurements):
+        kf.update(measurement)
     KalmanFilter.update_batch(filters, measurements, check_models=False)
 
     for batched, single in zip(filters, expected):
@@ -92,9 +92,9 @@ def test_filter_batch_preserves_filter_update_override() -> None:
     calls: list[int] = []
 
     class CountingFilter(KalmanFilter):
-        def update(self, z: np.ndarray | None) -> None:
+        def update(self, measurement: np.ndarray | None) -> None:
             calls.append(1)
-            super().update(z)
+            super().update(measurement)
 
     kf = CountingFilter(dim_x=8, dim_z=4)
     KalmanFilter.update_batch([kf], [np.ones((4, 1))])
@@ -175,9 +175,9 @@ def test_tracker_calls_custom_filter_update(tracker_class: type) -> None:
     calls: list[int] = []
 
     class CountingFilter(KalmanFilter):
-        def update(self, z: np.ndarray | None) -> None:
+        def update(self, measurement: np.ndarray | None) -> None:
             calls.append(1)
-            super().update(z)
+            super().update(measurement)
 
     class CustomEstimator(XYXYStateEstimator):
         def _create_filter(self, bbox: np.ndarray) -> KalmanFilter:
