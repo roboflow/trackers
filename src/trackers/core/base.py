@@ -28,7 +28,6 @@ from trackers.utils.base_tracklet import (
     _TIMESTAMP_ROUNDING_TOLERANCE_SECONDS,
     BaseTracklet,
 )
-from trackers.utils.iou import BaseIoU
 from trackers.utils.predict_timing import PredictTiming
 
 
@@ -358,6 +357,21 @@ def _check_state_estimator_class(value: Any, members: Sequence[str]) -> None:
         raise TypeError(f"{expected}, got {value!r}, which returns {type(estimator).__name__} without {missing}")
 
 
+def _needs_instance(value: Any, method: str) -> bool:
+    """Return whether ``value`` is a class whose ``method`` can only be called on an instance of it."""
+    # A static method also reads as a function from the class, so look at what the class stores. A method that comes
+    # from the metaclass is stored as a function too, but reads as bound to the class.
+    if not isinstance(value, type):
+        return False
+    stored = inspect.getattr_static(value, method, None)
+    # A plain function without `self`, such as `compute = box_iou`, works on the class as it is.
+    return (
+        inspect.isfunction(stored)
+        and next(iter(inspect.signature(stored).parameters), None) == "self"
+        and not inspect.ismethod(getattr(value, method, None))
+    )
+
+
 def _check_iou(value: Any, methods: Sequence[str]) -> None:
     """Check that ``value`` can be used as an IoU metric.
 
@@ -366,16 +380,13 @@ def _check_iou(value: Any, methods: Sequence[str]) -> None:
         methods: Methods that the tracker calls on it.
 
     Raises:
-        TypeError: If ``value`` lacks one of ``methods``, or is a metric class where an instance is needed.
+        TypeError: If one of ``methods`` is missing or not callable, or ``value`` is a metric class where an instance
+            is needed.
     """
-    # A class such as `GIoU` has the methods too, but a plain function there needs an instance.
-    if (
-        isinstance(value, type)
-        and issubclass(value, BaseIoU)
-        and any(inspect.isfunction(inspect.getattr_static(value, name)) for name in methods)
-    ):
+    # A class such as `GIoU` has the methods too, but most of them need an instance.
+    if any(_needs_instance(value, name) for name in methods):
         raise TypeError(f"iou must be an IoU metric instance, got a class; pass iou={value.__name__}()")
-    if missing := _missing_members(value, methods):
+    if missing := ", ".join(name for name in methods if not callable(getattr(value, name, None))):
         raise TypeError(f"iou must be an IoU metric instance such as IoU() or GIoU(), got {value!r} without {missing}")
 
 

@@ -10,6 +10,7 @@ import errno
 import locale
 import re
 import warnings
+from collections.abc import Callable
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -711,21 +712,42 @@ class TestTunerRun:
         assert enqueued["track_activation_threshold"] == 0.7
 
     @pytest.mark.parametrize(
-        ("name", "spec", "allowed"),
+        ("name", "spec", "is_allowed"),
         [
-            pytest.param("lost_track_buffer", {"type": "randint", "range": [100, 200]}, (100, 200), id="randint"),
             pytest.param(
-                "lost_track_buffer", {"type": "randint", "range": [100.0, 200.0]}, (100, 200), id="randint-whole-floats"
+                "lost_track_buffer",
+                {"type": "randint", "range": [100, 200]},
+                lambda value: value in range(100, 201),
+                id="randint",
             ),
             pytest.param(
-                "track_activation_threshold", {"type": "uniform", "range": [0.1, 0.2]}, (0.1, 0.2), id="uniform"
+                "lost_track_buffer",
+                {"type": "randint", "range": [100.0, 200.0]},
+                lambda value: value in range(100, 201),
+                id="randint-whole-floats",
             ),
-            pytest.param("lost_track_buffer", {"type": "choice", "options": [100, 200]}, (100, 200), id="choice"),
-            pytest.param("track_activation_threshold", {"type": "randint", "range": [0, 1]}, (0, 1), id="fraction"),
+            pytest.param(
+                "track_activation_threshold",
+                {"type": "uniform", "range": [0.1, 0.2]},
+                lambda value: 0.1 <= value <= 0.2,
+                id="uniform",
+            ),
+            pytest.param(
+                "lost_track_buffer",
+                {"type": "choice", "options": [100, 200]},
+                lambda value: value in (100, 200),
+                id="choice",
+            ),
+            pytest.param(
+                "track_activation_threshold",
+                {"type": "randint", "range": [0, 1]},
+                lambda value: value in (0, 1),
+                id="fraction",
+            ),
         ],
     )
     def test_default_outside_custom_range_is_not_tried(
-        self, tmp_path: Path, name: str, spec: dict, allowed: tuple[float, float]
+        self, tmp_path: Path, name: str, spec: dict, is_allowed: Callable[[float], bool]
     ) -> None:
         """A default the requested range excludes is sampled instead, with a warning, and other defaults are kept."""
         assert ByteTrackTracker.search_space is not None
@@ -737,7 +759,7 @@ class TestTunerRun:
             best_params = tuner.run()
 
         assert not [str(warning.message) for warning in caught if "Fixed parameter" in str(warning.message)]
-        assert allowed[0] <= best_params[name] <= allowed[1]
+        assert is_allowed(best_params[name]), best_params[name]
         assert {key: value for key, value in best_params.items() if key != name} == {
             key: value for key, value in defaults.items() if key != name
         }

@@ -103,6 +103,79 @@ class TestTune:
         assert result == 1
 
 
+class TestTuneOutputThatIsInput:
+    """``--output`` cannot replace a file that the same run reads."""
+
+    @staticmethod
+    def _write_inputs(root: Path) -> None:
+        """Write one sequence with ground truth in the nested MOT layout, and a map that selects it."""
+        (root / "gt" / "seq1" / "gt").mkdir(parents=True)
+        (root / "det").mkdir()
+        (root / "gt" / "seq1" / "gt" / "gt.txt").write_text("1,1,10,20,100,80,1,1\n2,1,10,20,100,80,1,1\n")
+        (root / "det" / "seq1.txt").write_text("1,-1,10,20,100,80,0.9\n2,-1,10,20,100,80,0.9\n")
+        (root / "map.txt").write_text("name\nseq1\n")
+        (root / "images" / "seq1" / "img1").mkdir(parents=True)
+        (root / "images" / "seq1" / "img1" / "000001.jpg").write_text("frame")
+
+    @pytest.mark.parametrize(
+        ("output", "linked_to", "kind"),
+        [
+            pytest.param("det/seq1.txt", None, "detection", id="detection"),
+            pytest.param("gt/seq1/gt/gt.txt", None, "ground-truth", id="ground-truth"),
+            pytest.param("map.txt", None, "seqmap", id="seqmap"),
+            pytest.param("images/seq1/img1/000001.jpg", None, "frame", id="frame"),
+            pytest.param("det/../det/seq1.txt", None, "detection", id="other-spelling"),
+            pytest.param("best.json", "det/seq1.txt", "detection", id="hard-link"),
+        ],
+    )
+    def test_is_rejected_before_trials(
+        self,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+        output: str,
+        linked_to: str | None,
+        kind: str,
+    ) -> None:
+        """The command exits 1 without running a trial, and the input keeps its content."""
+        pytest.importorskip("optuna")
+        self._write_inputs(tmp_path)
+        if linked_to is not None:
+            try:
+                (tmp_path / output).hardlink_to(tmp_path / linked_to)
+            except OSError as exc:
+                pytest.skip(f"Links are unavailable: {exc}")
+        before = (tmp_path / output).read_text()
+
+        with patch("trackers.tune.Tuner.run", autospec=True, return_value={}) as run:
+            exit_code = tune_command(
+                TrackerSelection(name="bytetrack"),
+                tmp_path / "gt",
+                tmp_path / "det",
+                seqmap=tmp_path / "map.txt",
+                images_dir=tmp_path / "images",
+                output=tmp_path / output,
+            )
+
+        assert exit_code == 1
+        assert capsys.readouterr().err.startswith(f"Error: --output is a {kind} file of this run: ")
+        assert (tmp_path / output).read_text() == before
+        run.assert_not_called()
+
+    def test_new_file_in_detections_folder_is_accepted(self, tmp_path: Path) -> None:
+        """Only the files of the run are protected, not the folders that hold them."""
+        pytest.importorskip("optuna")
+        self._write_inputs(tmp_path)
+        output = tmp_path / "det" / "best.json"
+
+        with patch("trackers.tune.Tuner.run", autospec=True, return_value={"high_conf_det_threshold": 0.6}):
+            exit_code = tune_command(
+                TrackerSelection(name="bytetrack"), tmp_path / "gt", tmp_path / "det", output=output
+            )
+
+        assert exit_code == 0
+        assert json.loads(output.read_text()) == {"high_conf_det_threshold": 0.6}
+
+
 class TestTuneClassConfig:
     """``trackers tune --class_config`` accepts the same values as ``trackers eval`` and scores the trials with them."""
 

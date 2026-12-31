@@ -80,7 +80,7 @@ print(line.in_count, line.out_count)
 
 ## Objects inside a zone
 
-`sv.PolygonZone` reports which objects are inside a polygon. `current_count` is the number in the current frame. To count every object that visited the zone, collect the IDs.
+`sv.PolygonZone` reports which objects are inside a polygon. `current_count` is the number in the current frame. To count the visitors, collect the IDs of the confirmed tracks seen inside the zone. An object that is inside only before its track is confirmed is not counted; see [When an ID first appears](track.md#when-an-id-first-appears).
 
 ```python
 import cv2

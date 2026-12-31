@@ -57,7 +57,7 @@ Stick with the default when you process **every** frame in order at a steady rat
 
 Set **`frame_rate`** on the tracker in both modes. In fixed mode it scales the frame budget above. When you pass `timestamp`, it also turns elapsed seconds into Kalman frame units (`elapsed_seconds × frame_rate`).
 
-If the video is actually steady 25 FPS and you pass timestamps every frame, `frame_step` stays at `1.0` for Kalman purposes — dynamic mode lines up with fixed mode. It lands *near* `1.0` rather than on it, because `frame_step` comes out of a subtraction: a float clock is off by ~1e-12, `cv2.CAP_PROP_POS_MSEC` rounds to whole milliseconds, and capture jitter adds a couple more. The tolerance around `1.0` is a fixed **~4 ms of wall-clock slack**, scaled by your tracker's `frame_rate` into frame units — that keeps the tolerance the same physical size at any FPS, rather than a fixed percentage of a frame. A step within that budget counts as one nominal frame and runs the same process noise as fixed mode.
+If the video is actually steady 25 FPS and you pass timestamps every frame, `frame_step` stays at `1.0` for Kalman purposes — dynamic mode lines up with fixed mode. It lands *near* `1.0` rather than on it, because `frame_step` comes out of a subtraction: a float clock is off by ~1e-12, `cv2.CAP_PROP_POS_MSEC` rounds to whole milliseconds, and capture jitter adds a couple more. The tolerance around `1.0` is a fixed **~4 ms of wall-clock slack**, scaled by your tracker's `frame_rate` into frame units — that keeps the tolerance the same physical size at any FPS, rather than a fixed percentage of a frame. A step within that budget counts as one nominal frame and runs the same process noise as fixed mode. A shorter step, for example a 60 FPS video with `frame_rate=30`, keeps the same position noise and raises only the velocity noise.
 
 Two differences remain. `frame_step` still scales the transition matrix, so a clock reporting 1.02 frames does extrapolate 2% further — sub-pixel in practice. And lost-track pruning is not symmetric: dynamic mode drops time-expired tracks *before* association, fixed mode enforces its frame budget *after*, so a track whose budget runs out on the step where a detection would have re-matched it survives in fixed mode and not in dynamic mode. When the configured time budget is shorter than one nominal frame period, a track matched before the current prediction gets 1.5 nominal periods to associate. This lets a track survive a steady frame interval that exceeds a short budget. A longer timestamp gap can still expire it before matching, and tracks that have already gone through a prediction without a match use the configured time budget.
 
@@ -68,7 +68,7 @@ Two differences remain. `frame_step` still scales the transition matrix, so a cl
 On each predict, the filter adjusts how far it extrapolates and how uncertain it is:
 
 - **Position** moves with constant velocity, scaled by the difference in timestamps scaled by the previous frame rate (`frame_step`).
-- **Process noise** grows on longer gaps so the box does not stay artificially tight. Within the ~4 ms wall-clock tolerance of `frame_step = 1.0` (see above) you get the same as with default usage. On bigger steps the library rescales noise the way a constant-velocity model expects (stronger growth on position than velocity), instead of naively multiplying a one-frame matrix by Δt.
+- **Process noise** is rebuilt on longer gaps, and grows with the gap. Within the ~4 ms wall-clock tolerance of `frame_step = 1.0` (see above) you get the same as with default usage. Shorter steps keep the default position noise and divide the velocity noise by `frame_step²`, because velocity is stored per nominal frame. `frame_step` counts as at least 0.25 there. On bigger steps the library rebuilds the noise from the velocity noise, the way a constant-velocity model expects (stronger growth on position than velocity). For gaps of a few frames, position noise can be lower than the default.
 - **Scale velocity** is frozen by `XCYCSRStateEstimator` (the OC-SORT default) if the projected area over the gap would go non-positive. The `XYXY` and `XCYCWH` estimators have no such clamp.
 
 ---
@@ -114,7 +114,7 @@ Call **`tracker.reset()`** when you switch videos so the last timestamp does not
 
 **The first timestamped step is special.** The tracker does not use your absolute clock value as the first gap. It assumes `1 / frame_rate` seconds so the first Kalman predict still looks like one frame.
 
-**Timestamps must not go backwards.** If `timestamp` is less than the previous call, `update()` **warns and skips the whole step** (tracks unchanged, output IDs are `-1`). Reorder by capture time and call again. **Duplicate** timestamps (same capture time twice) only skip predict; association still runs on the last state.
+**Timestamps must not go backwards.** If `timestamp` is less than the previous call, `update()` **warns and skips the whole step** (tracks unchanged, output IDs are `-1`). Reorder by capture time and call again. **Duplicate** timestamps (same capture time twice) skip forward prediction. Association still runs, and an OC-SORT rematch can replay time already accumulated during a gap.
 
 **Whole-millisecond timestamps are too coarse for `lost_track_buffer=0` at high frame rates.** With a zero buffer, a track seen on every frame should keep its ID, and one skipped frame should expire it. When timestamps are rounded to whole milliseconds, this holds only up to about 666 FPS, with exceptions near 500 FPS:
 
@@ -128,7 +128,7 @@ Pass timestamps with a finer resolution at such rates. A `lost_track_buffer` of 
 
 **`frame_rate` should match your reference timeline.** If the file is 24 FPS but you set `frame_rate=30`, each step over-predicts motion. Same parameter already mattered for threshold scaling in fixed mode; it matters more when gaps are measured in seconds.
 
-**OC-SORT:** ORU still steps in frame units, not wall-clock gaps.
+**OC-SORT:** when a lost track returns, ORU replays the whole elapsed gap in roughly one-frame steps. For sparse updates that span many nominal frames, it uses larger steps to limit replay work.
 
 **McByte:** the optional mask pipeline (`enable_mask_manager=True`) propagates at most one step per `update()` call, and only when a frame is passed; timestamps scale Kalman prediction and lost-track pruning, not mask propagation. A repeated `timestamp` does not advance the masks: association reuses the previous mask output.
 
