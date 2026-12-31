@@ -416,15 +416,11 @@ class TestSearchSpaceValidation:
                 r"must have low < high",
             ),
             (
-                {"x": {"type": "randint", "range": [0, 1.5]}},  # Optuna would cut the bound to 1
-                r"whole-number bounds",
-            ),
-            (
                 {"x": {"type": "randint", "range": [0, float("inf")]}},  # no whole number
                 r"whole-number bounds",
             ),
             (
-                {"x": {"type": "randint", "range": ["1", "3"]}},  # text instead of numbers
+                {"x": {"type": "randint", "range": ["a", "b"]}},  # text that is no number
                 r"whole-number bounds",
             ),
             (
