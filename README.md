@@ -189,6 +189,12 @@ For citations of the individual tracking algorithms, follow the paper links in t
 
 We welcome contributions. Read our [contributor guidelines](https://github.com/roboflow/trackers/blob/develop/.github/CONTRIBUTING.md) to get started.
 
+## Project Activity
+
+<img src="https://raw.githubusercontent.com/roboflow/trackers/repo-stats/weekly-metrics.svg" alt="Weekly Activity and Growth Metrics" role="img" width="100%" />
+
+PyPI downloads cover completed Monday-to-Sunday periods and exclude known mirrors. New stars are calculated from consecutive scheduled GitHub snapshots.
+
 ## License
 
 The code is released under the [Apache 2.0 license](https://github.com/roboflow/trackers/blob/release/stable/LICENSE).
