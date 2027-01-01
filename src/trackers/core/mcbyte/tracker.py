@@ -476,7 +476,7 @@ class McByteTracker(BaseTracker):
                 makes it skip a step.
         """
         self._validate_detections(detections)
-        if self.enable_cmc and self.cmc is not None:
+        if self.enable_cmc and self.cmc is not None and not self._uses_no_frame(detections, timestamp):
             self._warn_if_cmc_without_frame(frame)
         previous_timestamp = self._last_timestamp
         timing = self._predict_timing(timestamp)

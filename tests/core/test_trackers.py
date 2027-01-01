@@ -1975,6 +1975,30 @@ class TestMissingFrameWithCameraMotionCompensation:
 
         assert len(result) == 1
 
+    @pytest.mark.parametrize("tracker_id", ["ocsort", "botsort", "mcbyte"])
+    @pytest.mark.parametrize(
+        ("first_detections", "unneeded_update"),
+        [
+            pytest.param(_detection(_TRACKED_BOX), {"timestamp": 0.5}, id="earlier-timestamp"),
+            pytest.param(_detection(_TRACKED_BOX), {"timestamp": float("nan")}, id="non-finite-timestamp"),
+            pytest.param(sv.Detections.empty(), {"timestamp": 1.5}, id="nothing-to-track"),
+        ],
+    )
+    def test_update_that_needs_no_frame_keeps_the_warning(
+        self, tracker_id: str, first_detections: sv.Detections, unneeded_update: dict[str, Any]
+    ) -> None:
+        """An update that returns before compensation does not warn, so the next real case still does."""
+        tracker = _instantiate(tracker_id, enable_cmc=True)
+        tracker.update(first_detections, frame=np.zeros((480, 640, 3), dtype=np.uint8), timestamp=1.0)
+
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            tracker.update(first_detections, **unneeded_update)
+        assert not [warning for warning in caught if "frame=None" in str(warning.message)]
+
+        with pytest.warns(UserWarning, match="frame=None"):
+            tracker.update(_detection(_TRACKED_BOX), timestamp=2.0)
+
 
 # ==========================================================================
 # 8. Input fields on empty results

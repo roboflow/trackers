@@ -14,6 +14,14 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 
 ## [Unreleased]
 
+### Trackers
+
+- _Fixed:_ **The missing-frame warning is no longer used up by an update that needs no frame** — with `enable_cmc=True`, `OCSORTTracker`, `BoTSORTTracker` and `McByteTracker` warn once when `update()` gets no `frame`. An update skipped for its timestamp, or one with neither tracks nor detections, gave that warning too, so a later update that did skip the compensation stayed silent ([#764](https://github.com/roboflow/trackers/pull/764)).
+
+### Tuning
+
+- _Fixed:_ **Whole-number `Decimal` bounds of a `randint` search range no longer warn** — `Decimal("30")` gave the deprecation warning for fractional bounds. `Decimal("30.5")` still does ([#764](https://github.com/roboflow/trackers/pull/764)).
+
 ## [2.7.3] — 2026-12-31
 
 ### Trackers

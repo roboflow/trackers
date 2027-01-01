@@ -16,6 +16,7 @@ import warnings
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, fields, is_dataclass
+from decimal import Decimal
 from functools import partialmethod
 from numbers import Real
 from typing import Any, ClassVar, Protocol, Union, cast, get_args, get_origin, get_type_hints
@@ -318,6 +319,14 @@ def _validate_search_space_entry(
         _check_randint_bounds(f"{cls_name}: search_space[{key!r}]['range']", rng)
 
 
+def _is_whole_number(value: Any) -> bool:
+    """Return whether ``value`` is a finite number without a fractional part."""
+    # `Decimal` is not registered as `Real`, and its `%` raises for infinity and for large values.
+    if isinstance(value, Decimal):
+        return value.is_finite() and value == value.to_integral_value()
+    return isinstance(value, Real) and value % 1 == 0
+
+
 def _check_randint_bounds(label: str, rng: Any) -> None:
     """Check the two bounds of a ``randint`` search range.
 
@@ -328,7 +337,7 @@ def _check_randint_bounds(label: str, rng: Any) -> None:
     Raises:
         ValueError: If a bound cannot be cut to a whole number.
     """
-    if all(isinstance(bound, Real) and bound % 1 == 0 for bound in rng):
+    if all(_is_whole_number(bound) for bound in rng):
         return
     message = f"{label} with type 'randint' must have whole-number bounds, got {rng!r}"
     try:
@@ -704,10 +713,28 @@ class BaseTracker(ABC):
                 stacklevel=3,
             )
 
+    def _uses_no_frame(self, detections: sv.Detections, timestamp: float | None) -> bool:
+        """Return whether ``update()`` returns before camera motion compensation, so a missing frame changes nothing.
+
+        That is an update skipped for its timestamp, or one with neither tracks nor detections. Nothing is changed here.
+
+        Args:
+            detections: Value passed to ``update(detections=...)``.
+            timestamp: Value passed to ``update(timestamp=...)``.
+        """
+        if len(self.tracks) == 0 and len(detections) == 0:
+            return True
+        if timestamp is None:
+            return False
+        # The same conditions as in `_predict_timing`, which cannot be asked because it advances the last timestamp.
+        is_backwards = self._last_timestamp is not None and timestamp < self._last_timestamp
+        return is_backwards or not np.isfinite(timestamp)
+
     def _warn_if_cmc_without_frame(self, frame: np.ndarray | None) -> None:
         """Emit one UserWarning per tracker when camera motion compensation (CMC) is on but gets no frame.
 
-        Trackers with CMC enabled call this directly from ``update()``, before any tracker state changes.
+        Trackers with CMC enabled call this directly from ``update()``, before any tracker state changes, unless
+        ``_uses_no_frame`` says that the update needs no frame.
 
         Args:
             frame: Value passed to ``update(frame=...)``.
