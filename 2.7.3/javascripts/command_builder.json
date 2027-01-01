@@ -1,0 +1,198 @@
+{
+    "flags": {
+        "source": "--source",
+        "model": "--detection.model",
+        "confidence": "--detection.confidence",
+        "device": "--detection.device",
+        "classes": "--filters.classes",
+        "tracker": "--tracker",
+        "reid": "--reid.enable",
+        "reid_model": "--reid.model",
+        "display": "--display",
+        "video": "--output.video",
+        "mot_results": "--output.mot_results",
+        "overwrite": "--output.overwrite"
+    },
+    "detection": {
+        "confidence": 0.5,
+        "device": "auto"
+    },
+    "show": {
+        "boxes": true,
+        "masks": false,
+        "confidence": false,
+        "labels": false,
+        "ids": true,
+        "trajectories": false
+    },
+    "fields": {
+        "lost_track_buffer": {
+            "type": "number",
+            "min": 0,
+            "step": 1,
+            "decimals": 0
+        },
+        "track_activation_threshold": {
+            "type": "number",
+            "min": 0,
+            "max": 1,
+            "step": 0.05,
+            "decimals": 2
+        },
+        "min_consecutive_frames": {
+            "type": "number",
+            "min": 1,
+            "step": 1,
+            "decimals": 0
+        },
+        "high_conf_det_threshold": {
+            "type": "number",
+            "min": 0,
+            "max": 1,
+            "step": 0.05,
+            "decimals": 2
+        },
+        "min_iou_threshold": {
+            "type": "number",
+            "min": 0,
+            "max": 1,
+            "step": 0.05,
+            "decimals": 2
+        },
+        "min_iou_threshold_first_assoc": {
+            "type": "number",
+            "min": 0,
+            "max": 1,
+            "step": 0.05,
+            "decimals": 2
+        },
+        "min_iou_threshold_second_assoc": {
+            "type": "number",
+            "min": 0,
+            "max": 1,
+            "step": 0.05,
+            "decimals": 2
+        },
+        "min_iou_threshold_unconfirmed_assoc": {
+            "type": "number",
+            "min": 0,
+            "max": 1,
+            "step": 0.05,
+            "decimals": 2
+        },
+        "direction_consistency_weight": {
+            "type": "number",
+            "min": 0,
+            "step": 0.05,
+            "decimals": 2
+        },
+        "delta_t": {
+            "type": "number",
+            "min": 1,
+            "step": 1,
+            "decimals": 0
+        },
+        "buffer_ratio_first": {
+            "type": "number",
+            "min": 0,
+            "step": 0.05,
+            "decimals": 2
+        },
+        "buffer_ratio_second": {
+            "type": "number",
+            "min": 0,
+            "step": 0.05,
+            "decimals": 2
+        },
+        "enable_cmc": {
+            "type": "switch"
+        },
+        "cmc_method": {
+            "type": "choice",
+            "choices": [
+                "sparseOptFlow",
+                "orb",
+                "sift",
+                "ecc"
+            ]
+        },
+        "cmc_downscale": {
+            "type": "number",
+            "min": 1,
+            "step": 1,
+            "decimals": 0
+        }
+    },
+    "limits": {
+        "mcbyte": {
+            "high_conf_det_threshold": {
+                "min": 0.11,
+                "above": 0.1
+            }
+        }
+    },
+    "trackers": {
+        "bytetrack": {
+            "lost_track_buffer": 30,
+            "track_activation_threshold": 0.7,
+            "min_consecutive_frames": 2,
+            "high_conf_det_threshold": 0.6,
+            "min_iou_threshold": 0.1
+        },
+        "sort": {
+            "lost_track_buffer": 30,
+            "track_activation_threshold": 0.25,
+            "min_consecutive_frames": 3,
+            "min_iou_threshold": 0.3
+        },
+        "ocsort": {
+            "lost_track_buffer": 30,
+            "min_consecutive_frames": 3,
+            "high_conf_det_threshold": 0.6,
+            "min_iou_threshold": 0.3,
+            "direction_consistency_weight": 0.2,
+            "delta_t": 3,
+            "enable_cmc": false,
+            "cmc_method": "sparseOptFlow",
+            "cmc_downscale": 2
+        },
+        "botsort": {
+            "lost_track_buffer": 30,
+            "track_activation_threshold": 0.7,
+            "min_consecutive_frames": 2,
+            "high_conf_det_threshold": 0.6,
+            "min_iou_threshold_first_assoc": 0.2,
+            "min_iou_threshold_second_assoc": 0.5,
+            "min_iou_threshold_unconfirmed_assoc": 0.3,
+            "enable_cmc": true,
+            "cmc_method": "sparseOptFlow",
+            "cmc_downscale": 2
+        },
+        "cbiou": {
+            "lost_track_buffer": 30,
+            "track_activation_threshold": 0.7,
+            "min_consecutive_frames": 2,
+            "high_conf_det_threshold": 0.6,
+            "min_iou_threshold_first_assoc": 0.2,
+            "min_iou_threshold_second_assoc": 0.5,
+            "min_iou_threshold_unconfirmed_assoc": 0.3,
+            "buffer_ratio_first": 0.3,
+            "buffer_ratio_second": 0.5
+        },
+        "mcbyte": {
+            "lost_track_buffer": 30,
+            "track_activation_threshold": 0.7,
+            "min_consecutive_frames": 2,
+            "high_conf_det_threshold": 0.6,
+            "min_iou_threshold_first_assoc": 0.1,
+            "min_iou_threshold_second_assoc": 0.5,
+            "min_iou_threshold_unconfirmed_assoc": 0.3,
+            "enable_cmc": true,
+            "cmc_method": "sparseOptFlow",
+            "cmc_downscale": 6
+        }
+    },
+    "reid_trackers": [
+        "botsort"
+    ]
+}
