@@ -14,6 +14,10 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 
 ## [Unreleased]
 
+### Packaging & docs
+
+- _Fixed:_ **The docs command builder accepts a source folder as the place for the output video** — it showed "output.video must differ from the source", while `trackers track` writes `output.mp4` into that folder. A folder with a dot in its last name part, such as `clips.v1`, still shows the error ([#766](https://github.com/roboflow/trackers/pull/766)).
+
 ## [2.7.3] — 2026-12-31
 
 ### Trackers

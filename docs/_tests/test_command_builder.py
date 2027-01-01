@@ -334,6 +334,14 @@ class TestCommandBuilderPage:
             ),
             pytest.param([("type", "mot_results", "results.txt")], [], id="different-files"),
             pytest.param(
+                [("type", "source", "clips.v1/frames"), ("type", "video", "clips.v1/frames")], [], id="video-in-source-folder"
+            ),
+            pytest.param(
+                [("type", "source", "frames"), ("type", "mot_results", "frames")],
+                ["output.mot_results must differ from the source"],
+                id="mot-results-get-no-extension",
+            ),
+            pytest.param(
                 [("type", "video", "")],
                 ["This command saves and shows nothing. Set an output path or turn on display"],
                 id="no-output",

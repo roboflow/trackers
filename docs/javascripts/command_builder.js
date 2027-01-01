@@ -141,6 +141,12 @@ function createTrackCommandBuilder(root, framework, data) {
     return state.source.trim() || defaultSource;
   }
 
+  // The CLI never writes the video to a path without a file extension: it adds
+  // "output.mp4" when the path is a folder and ".mp4" when it is not.
+  function hasFileExtension(path) {
+    return /[^.].*\.[^.]+$/.test(path.split(/[\\/]/).filter(Boolean).pop() || "");
+  }
+
   // Generate command from state
   function generateCommand(state) {
     const parts = ["trackers track"];
@@ -213,7 +219,7 @@ function createTrackCommandBuilder(root, framework, data) {
     }
     const video = state.video.trim();
     const motResults = state.mot_results.trim();
-    if (video === getSource(state)) errors.push("output.video must differ from the source");
+    if (video === getSource(state) && hasFileExtension(video)) errors.push("output.video must differ from the source");
     if (motResults === getSource(state)) errors.push("output.mot_results must differ from the source");
     if (video && video === motResults) errors.push("output.video and output.mot_results must be different files");
     if (!state.display && !video && !motResults) {
