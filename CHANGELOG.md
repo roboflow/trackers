@@ -14,6 +14,14 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 
 ## [Unreleased]
 
+### Re-ID
+
+- _Fixed:_ **`extract_ground_truth_embeddings` reads sequences of any length again** — 2.7.3 refused a `gt/gt.txt` whose last frame is above 50 million. The function now visits only the frames that have rows, so a large frame number costs no time. As in 2.7.2, a row without a frame image is skipped ([#765](https://github.com/roboflow/trackers/pull/765)).
+
+### Evaluation
+
+- _Fixed:_ **A folder or broken link named `gt/gt.txt` no longer stops the evaluation of flat files** — beside `A.txt`, `evaluate_mot_sequences` and `trackers eval` reported it as a second layout. Only a real file counts now ([#765](https://github.com/roboflow/trackers/pull/765)).
+
 ## [2.7.3] — 2026-12-31
 
 ### Trackers

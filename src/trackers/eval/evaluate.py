@@ -530,7 +530,13 @@ def _reject_mixed_layouts(gt_dir: Path) -> None:
         ValueError: If a nested sequence has no flat file of the same name, so it would be skipped.
     """
     flat_sequences = _discover_sequences(gt_dir, "flat")
-    skipped_sequences = sorted(set(_discover_sequences(gt_dir, "mot")) - set(flat_sequences))
+    # A folder or a broken link named `gt/gt.txt` is no ground truth, so nothing is skipped there.
+    nested_sequences = {
+        name
+        for name in _discover_sequences(gt_dir, "mot")
+        if os.path.isfile(_get_ground_truth_path(gt_dir, name, "mot"))
+    }
+    skipped_sequences = sorted(nested_sequences - set(flat_sequences))
     if flat_sequences and skipped_sequences:
         raise ValueError(
             f"Ground truth directory {gt_dir} mixes two layouts: '{flat_sequences[0]}.txt' (flat) and "

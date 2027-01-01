@@ -699,6 +699,22 @@ class TestEvaluateMOTSequencesDiscovery:
         with pytest.raises(ValueError, match=r"sequence1\.txt.*sequence2/gt/gt\.txt"):
             evaluate_mot_sequences(gt_dir, tracker_dir)
 
+    @pytest.mark.parametrize("kind", ["folder", "broken-link"])
+    def test_nested_entry_that_is_no_file_does_not_count_as_a_layout(self, tmp_path: Path, kind: str) -> None:
+        """A `gt/gt.txt` that is a folder or a broken link holds no ground truth, so the flat files are scored."""
+        gt_dir, tracker_dir = self._write_mixed_layouts(tmp_path)
+        nested_file = gt_dir / "sequence2" / "gt" / "gt.txt"
+        nested_file.unlink()
+        if kind == "folder":
+            nested_file.mkdir()
+        else:
+            try:
+                nested_file.symlink_to(tmp_path / "missing.txt")
+            except OSError:
+                pytest.skip("symbolic links are not available")
+
+        assert list(evaluate_mot_sequences(gt_dir, tracker_dir).sequences) == ["sequence1"]
+
     @pytest.mark.parametrize("sequence", ["sequence1", "sequence2"])
     def test_seqmap_selects_one_of_two_mixed_layouts(self, tmp_path: Path, sequence: str) -> None:
         """A `seqmap` whose sequences share one layout still scores them when `gt_dir` also holds the other."""
