@@ -1641,6 +1641,7 @@ class TestConstructorSettings:
             pytest.param(GIoU, id="unrelated-class"),
             pytest.param(list, id="class-of-another-object"),
             pytest.param(lambda: XYXYStateEstimator(np.zeros(4)), id="factory-without-box"),
+            pytest.param(type("NoBox", (), {"__new__": lambda cls: None}), id="class-from-new-without-box"),
         ],
     )
     def test_unusable_state_estimator_raises(self, tracker_id: str, value: object) -> None:
@@ -1649,24 +1650,50 @@ class TestConstructorSettings:
             _instantiate(tracker_id, state_estimator_class=value)
 
     @pytest.mark.parametrize("tracker_id", _SETTINGS_TRACKER_IDS)
-    @pytest.mark.parametrize("wrapped", [False, True], ids=["function", "wrapped-partial"])
-    def test_factory_is_not_called_before_the_first_detection(self, tracker_id: str, wrapped: bool) -> None:
-        """A factory that hands out one prepared estimator still has it for the first track."""
+    @pytest.mark.parametrize("built_by", ["new", "metaclass"])
+    def test_abstract_class_building_another_estimator_is_accepted(self, tracker_id: str, built_by: str) -> None:
+        """An abstract class is usable when its own `__new__` or metaclass `__call__` returns a concrete estimator."""
+
+        def build(cls: type, bbox: np.ndarray) -> XYXYStateEstimator:
+            return XYXYStateEstimator(bbox)
+
+        if built_by == "new":
+            factory = type("Builder", (BaseStateEstimator,), {"__new__": build})
+        else:
+            meta = type("BuilderMeta", (type(BaseStateEstimator),), {"__call__": build})
+            factory = meta("Builder", (BaseStateEstimator,), {})
+        assert inspect.isabstract(factory)
+
+        tracker = _instantiate(tracker_id, state_estimator_class=factory, minimum_consecutive_frames=1)
+        detections = sv.Detections(xyxy=np.array([_TRACKED_BOX]), confidence=np.array([0.9]))
+        for _ in range(2):
+            tracked = tracker.update(detections)
+
+        assert tracked.tracker_id[0] >= 0
+
+    @pytest.mark.parametrize("tracker_id", _SETTINGS_TRACKER_IDS)
+    @pytest.mark.parametrize("kind", ["function", "wrapped-partial", "class-with-new", "class-from-metaclass"])
+    def test_factory_is_not_called_before_the_first_detection(self, tracker_id: str, kind: str) -> None:
+        """A factory, also one that is a class, that hands out one prepared estimator has it for the first track."""
         prepared = XYXYStateEstimator(np.array(_TRACKED_BOX))
         pool = [prepared]
 
         def take(estimators: list[XYXYStateEstimator], bbox: np.ndarray) -> XYXYStateEstimator:
             return estimators.pop()
 
-        def factory(bbox: np.ndarray) -> XYXYStateEstimator:
+        def take_as_class(cls: type, bbox: np.ndarray) -> XYXYStateEstimator:
             return take(pool, bbox)
 
-        if wrapped:
-            factory = update_wrapper(partial(take, pool), take)
+        factories: dict[str, Any] = {
+            "function": lambda bbox: take(pool, bbox),
+            "wrapped-partial": update_wrapper(partial(take, pool), take),
+            "class-with-new": type("Pooled", (), {"__new__": take_as_class}),
+            "class-from-metaclass": type("Meta", (type,), {"__call__": take_as_class})("Pooled", (), {}),
+        }
 
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            tracker = _instantiate(tracker_id, state_estimator_class=factory, minimum_consecutive_frames=1)
+            tracker = _instantiate(tracker_id, state_estimator_class=factories[kind], minimum_consecutive_frames=1)
 
         tracker.update(_detection(_TRACKED_BOX))
         assert [track.state_estimator for track in tracker.tracks] == [prepared]

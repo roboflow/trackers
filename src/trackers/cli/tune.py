@@ -202,5 +202,5 @@ def _reject_output_that_is_input(
         return
     for name, _ in ground_truth:
         frames = images_dir / name / "img1"
-        if frames.is_dir() and _is_image_in_folder(output, frames):
+        if frames.is_dir() and _is_image_in_folder(output, frames, by_mot_name=True):
             raise ValueError(f"--output is a frame file of this run: '{output}'. Use another output path.")

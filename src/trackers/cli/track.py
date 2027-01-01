@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import math
+import os
 import sys
 import warnings
 from collections.abc import Iterator
@@ -55,27 +56,6 @@ DEFAULT_TRACKER = "bytetrack"
 DEFAULT_CONFIDENCE = 0.5
 DEFAULT_DEVICE = "auto"
 DEFAULT_REID_MODEL = "fastreid_mot17_sbs50"
-
-# A missing `--output.video` with one of these suffixes is a file. Any other one, as in `run.v1`, can end a folder name.
-_VIDEO_SUFFIXES = frozenset(
-    {
-        ".3gp",
-        ".avi",
-        ".flv",
-        ".m2ts",
-        ".m4v",
-        ".mkv",
-        ".mov",
-        ".mp4",
-        ".mpeg",
-        ".mpg",
-        ".mts",
-        ".ogv",
-        ".ts",
-        ".webm",
-        ".wmv",
-    }
-)
 
 # Re-exported: the palette moved to _annotate so that inspect draws tracklets in
 # the same colours, and track's own callers keep importing it from here.
@@ -577,10 +557,9 @@ def _video_output_path(video: Path, mot_results: Path | None) -> Path:
     Raises:
         OSError: If the paths cannot be inspected.
     """
-    default = video / "output.mp4"
-    is_folder = (
-        video.suffix.lower() not in _VIDEO_SUFFIXES and mot_results is not None and _is_inside(mot_results, video)
-    )
+    is_folder = mot_results is not None and not video.exists() and _is_inside(mot_results, video)
+    # A dangling link: the results create the folder it points to, which cannot be created through the link.
+    default = (Path(os.path.realpath(video)) if is_folder and video.is_symlink() else video) / "output.mp4"
     # Results that take the default name leave the video its file name, `video.mp4`.
     if is_folder and not _is_same_file(cast(Path, mot_results), default):
         return default
@@ -605,6 +584,7 @@ def _reject_shared_output_paths(
     """
     used: list[tuple[str, Path]] = []
     image_folder: Path | None = None
+    reads_folder = source_info is not None and source_info.source_type == "image_dir"  # not a numbered pattern
     if source is not None and source_info is not None and not source_info.is_live:
         used.append(("--source", Path(source)))
         if source_info.source_type == "image_dir":
@@ -622,7 +602,7 @@ def _reject_shared_output_paths(
         for other_option, other_path in used:
             if _is_same_file(path, other_path):
                 raise ValueError(f"{option} and {other_option} are the same file: '{path}'. Use another output path.")
-        if image_folder is not None and _is_image_in_folder(path, image_folder):
+        if image_folder is not None and _is_image_in_folder(path, image_folder, skips_webp=reads_folder):
             raise ValueError(f"{option} is an image in the --source folder: '{path}'. Use another output path.")
         used.append((option, path))
 

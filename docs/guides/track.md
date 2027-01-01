@@ -601,6 +601,6 @@ Setting `--reid.model`, `--reid.architecture` or `--reid.device` to a value othe
 | `--show.trajectories`  | Draw the recent path of each track.                                                                                 | flag   |
 
 - An output path equal to `--source`, `--detection.mot_file` or the other output path is an error, and so is an image in the `--source` folder. Other input files, such as `--config`, are not checked: with `--output.overwrite`, an output at the same path replaces them.
-- A missing `--output.video` path such as `run.v1` is treated as a folder when `--output.mot_results` is inside it, the path has no recognized video suffix, and the results path differs from `<folder>/output.mp4`.
+- A missing `--output.video` path such as `run.v1` or `run.mp4` is treated as a folder when `--output.mot_results` is inside it and the results path differs from `<folder>/output.mp4`.
 - A run without `--output.video`, `--output.mot_results` or `--display` prints a warning, because its results are neither saved nor shown.
 - Trajectories do not follow camera motion. For a moving camera, use [`MotionAwareTraceAnnotator`](../api/motion.md#motionawaretraceannotator) in Python.

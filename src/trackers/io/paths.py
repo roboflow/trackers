@@ -14,6 +14,7 @@ import unicodedata
 from pathlib import Path
 
 from trackers.io._image import IMAGE_EXTENSIONS
+from trackers.io.frames import resolve_mot_frame_path
 
 
 def _is_same_file(first: Path, second: Path) -> bool:
@@ -74,16 +75,39 @@ def _is_inside(path: Path, folder: Path) -> bool:
     return any(_is_same_file(parent, folder) for parent in Path(os.path.realpath(path)).parents)
 
 
-def _is_image_in_folder(path: Path, folder: Path) -> bool:
+def _images_in_folder(folder: Path, by_mot_name: bool) -> list[Path]:
+    """Return the images of a folder.
+
+    With `by_mot_name`, for a caller that reads frames by their numbered MOT names, a folder that can be entered but not
+    listed gives those frames. Otherwise the listing error is raised, because other names could be read.
+    """
+    try:
+        return [image for image in folder.iterdir() if image.suffix.lower() in IMAGE_EXTENSIONS]
+    except PermissionError:
+        if not by_mot_name:
+            raise
+        frames: list[Path] = []
+        while (frame := resolve_mot_frame_path(folder, len(frames) + 1)) is not None:
+            frames.append(frame)
+        return frames
+
+
+def _is_image_in_folder(path: Path, folder: Path, by_mot_name: bool = False, skips_webp: bool = False) -> bool:
     """Return whether a path is an image of a folder that is read as frames, also through symbolic or hard links.
 
     A path that does not exist yet counts by its name, or when an image link of the folder already points to it, because
-    the folder may be listed after the file is created.
+    the folder may be listed after the file is created. With `skips_webp`, for a folder that is read as a whole, `.webp`
+    files beside other images are no frames.
     """
     target = Path(os.path.realpath(path))
-    if target.suffix.lower() in IMAGE_EXTENSIONS and _is_same_file(target.parent, folder):
+    named_as_frame = target.suffix.lower() in IMAGE_EXTENSIONS and _is_same_file(target.parent, folder)
+    if named_as_frame and not (skips_webp and target.suffix.lower() == ".webp"):
         return True
-    images = (image for image in folder.iterdir() if image.suffix.lower() in IMAGE_EXTENSIONS)
+    images = _images_in_folder(folder, by_mot_name)
+    if skips_webp and any(image.is_file() and image.suffix.lower() != ".webp" for image in images):
+        images = [image for image in images if image.suffix.lower() != ".webp"]
+    elif named_as_frame:
+        return True
     # `target`, because a `..` after a folder that does not exist yet hides an existing file from `path.exists()`.
     if target.exists():
         return any(image.is_file() and os.path.samefile(target, image) for image in images)

@@ -225,6 +225,19 @@ class TestFramesFromSourceImageDirectory:
         for frame_id, frame in frames:
             np.testing.assert_allclose(frame, expected_frame_value(frame_id - 1), atol=VIDEO_COMPRESSION_TOLERANCE)
 
+    @pytest.mark.parametrize("webp_name", ["1.webp", "1.WEBP", "3.webp"])
+    def test_webp_beside_other_images_is_no_frame(self, tmp_path: Path, webp_name: str) -> None:
+        """An extra WebP file does not shift the numbers of the other frames, as in 2.7.2."""
+        for index, name in enumerate(("1.jpg", "2.png")):
+            cv2.imwrite(str(tmp_path / name), create_frame(index))
+        cv2.imwrite(str(tmp_path / webp_name), create_frame(5))
+
+        frames = list(frames_from_source(tmp_path))
+
+        assert [frame_id for frame_id, _ in frames] == [1, 2]
+        for frame_id, frame in frames:
+            np.testing.assert_allclose(frame, expected_frame_value(frame_id - 1), atol=VIDEO_COMPRESSION_TOLERANCE)
+
     def test_accepts_path_object(self, image_directory_factory) -> None:
         num_frames = 3
         directory = image_directory_factory(n_frames=num_frames)

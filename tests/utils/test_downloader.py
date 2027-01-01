@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import errno
 import os
 import stat
 import sys
@@ -39,6 +40,11 @@ def _extract_zip_by_path(zip_path: Path, output_dir: Path) -> None:
     with zipfile.ZipFile(zip_path) as zip_file:
         for zip_info in zip_file.infolist():
             _extract_zip_member_by_path(zip_file, zip_info, output_dir)
+
+
+def _refuse_replacement(*args: object, **kwargs: object) -> None:
+    """Stand in for `os.replace` in a folder that does not allow it."""
+    raise PermissionError(errno.EPERM, "Operation not permitted")
 
 
 _EXTRACTORS = [
@@ -276,11 +282,23 @@ class TestExtractZipReplacesFiles:
 
     @pytest.mark.skipif(os.name == "nt", reason="Windows has no Unix permission bits")
     @pytest.mark.parametrize("extract", _EXTRACTORS)
-    @pytest.mark.parametrize("existing_mode", [None, 0o640])
+    @pytest.mark.parametrize(
+        ("existing_mode", "kept_mode"),
+        [
+            pytest.param(None, None, id="new"),
+            pytest.param(0o640, 0o640, id="0640"),
+            pytest.param(0o4755, 0o755, id="setuid"),
+            pytest.param(0o2755, 0o755, id="setgid"),
+        ],
+    )
     def test_file_mode_matches_a_direct_write(
-        self, tmp_path: Path, extract: Callable[[Path, Path], None], existing_mode: int | None
+        self,
+        tmp_path: Path,
+        extract: Callable[[Path, Path], None],
+        existing_mode: int | None,
+        kept_mode: int | None,
     ) -> None:
-        """A new file gets the usual mode under the umask, and an overwritten file keeps the one it had."""
+        """A new file gets the usual mode, and an overwritten one keeps its own without setuid and setgid."""
         zip_path = tmp_path / "archive.zip"
         output_dir = tmp_path / "output"
         output_dir.mkdir()
@@ -289,10 +307,12 @@ class TestExtractZipReplacesFiles:
         direct_write.write_text("reference")
         expected_mode = stat.S_IMODE(direct_write.stat().st_mode)
         extracted = output_dir / "file.txt"
-        if existing_mode is not None:
+        if existing_mode is not None and kept_mode is not None:
             extracted.write_text("old payload")
             extracted.chmod(existing_mode)
-            expected_mode = existing_mode
+            if stat.S_IMODE(extracted.stat().st_mode) != existing_mode:
+                pytest.skip("The system does not let this user set the mode")
+            expected_mode = kept_mode
 
         extract(zip_path, output_dir)
 
@@ -372,7 +392,7 @@ class TestExtractZipReplacesFiles:
 
         output_dir.chmod(0o500)
         try:
-            with pytest.warns(FutureWarning, match="folder without write permission"):
+            with pytest.warns(FutureWarning, match="folder does not allow replacing it"):
                 extract(zip_path, output_dir)
         finally:
             output_dir.chmod(0o700)
@@ -404,6 +424,80 @@ class TestExtractZipReplacesFiles:
 
         assert outside.read_text() == "sentinel"
         assert [path.name for path in output_dir.iterdir()] == ["shared.txt"]
+
+    @pytest.mark.skipif(os.name == "nt", reason="O_NOFOLLOW is Unix-only")
+    @pytest.mark.parametrize("extract", _EXTRACTORS)
+    def test_refused_replacement_overwrites_file_as_deprecated(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, extract: Callable[[Path, Path], None]
+    ) -> None:
+        """A sticky folder takes a new file but does not let it replace the one of another user."""
+        zip_path = tmp_path / "archive.zip"
+        output_dir = tmp_path / "output"
+        output_dir.mkdir()
+        existing = output_dir / "file.txt"
+        existing.write_text("old and longer payload")
+        existing.chmod(0o640)
+        _write_zip(zip_path, [("file.txt", "new payload")])
+        monkeypatch.setattr(downloader.os, "replace", _refuse_replacement)
+
+        with pytest.warns(FutureWarning, match="folder does not allow replacing it"):
+            extract(zip_path, output_dir)
+
+        assert {path.name: path.read_text() for path in output_dir.iterdir()} == {"file.txt": "new payload"}
+        assert stat.S_IMODE(existing.stat().st_mode) == 0o640
+
+    @pytest.mark.skipif(os.name == "nt", reason="O_NOFOLLOW is Unix-only")
+    @pytest.mark.parametrize("extract", _EXTRACTORS)
+    def test_refused_replacement_keeps_system_protected_file(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, extract: Callable[[Path, Path], None]
+    ) -> None:
+        """Linux refuses an `O_CREAT` open of another user's file in a shared sticky folder, so extraction fails."""
+        zip_path = tmp_path / "archive.zip"
+        output_dir = tmp_path / "output"
+        output_dir.mkdir()
+        (output_dir / "file.txt").write_text("old")
+        _write_zip(zip_path, [("file.txt", "new payload")])
+        real_open = os.open
+
+        def protected_open(path: str, flags: int, *args: int, **kwargs: int) -> int:
+            if Path(path).name == "file.txt" and flags & os.O_CREAT:
+                raise PermissionError(errno.EACCES, "Permission denied", str(path))
+            return real_open(path, flags, *args, **kwargs)
+
+        monkeypatch.setattr(downloader.os, "replace", _refuse_replacement)
+        monkeypatch.setattr(downloader.os, "open", protected_open)
+
+        with pytest.raises(PermissionError):
+            extract(zip_path, output_dir)
+
+        assert {path.name: path.read_text() for path in output_dir.iterdir()} == {"file.txt": "old"}
+
+    @pytest.mark.parametrize("extract", _EXTRACTORS)
+    @pytest.mark.parametrize("has_second_name", [True, False], ids=["file-with-second-name", "no-link-protection"])
+    def test_refused_replacement_leaves_unsafe_target(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        extract: Callable[[Path, Path], None],
+        has_second_name: bool,
+    ) -> None:
+        """A file with a second name, or on a platform without `O_NOFOLLOW`, is not written in place."""
+        zip_path = tmp_path / "archive.zip"
+        output_dir = tmp_path / "output"
+        output_dir.mkdir()
+        existing = output_dir / "file.txt"
+        existing.write_text("sentinel")
+        if has_second_name:
+            (tmp_path / "outside.txt").hardlink_to(existing)
+        else:
+            monkeypatch.delattr(downloader.os, "O_NOFOLLOW", raising=False)
+        _write_zip(zip_path, [("file.txt", "new payload")])
+        monkeypatch.setattr(downloader.os, "replace", _refuse_replacement)
+
+        with pytest.raises(PermissionError):
+            extract(zip_path, output_dir)
+
+        assert {path.name: path.read_text() for path in output_dir.iterdir()} == {"file.txt": "sentinel"}
 
     @pytest.mark.skipif(os.name == "nt", reason="O_NOFOLLOW is Unix-only")
     @pytest.mark.parametrize("extract", _EXTRACTORS)

@@ -359,11 +359,20 @@ def _missing_members(value: Any, names: Sequence[str]) -> str:
     return ", ".join(name for name in names if not hasattr(value, name))
 
 
+def _builds_itself(value: type) -> bool:
+    """Return whether calling the class builds it the standard way, without its own `__new__` or metaclass `__call__`.
+
+    Classes written in C, such as `list`, have a built-in `__new__`.
+    """
+    return inspect.isbuiltin(value.__new__) and type(value).__call__ is type.__call__
+
+
 def _check_state_estimator_class(value: Any, members: Sequence[str]) -> None:
     """Check that ``value`` can build a state estimator from a box.
 
-    A class is called once with a sample box to check what it builds. Any other callable is only checked for taking a
-    box: it may hand out prepared estimators, so a call here would change what the first detection gets.
+    A class is called once with a sample box to check what it builds. A class with its own `__new__` or a metaclass
+    `__call__`, and any other callable, is only checked for taking a box: it may hand out prepared estimators, so a call
+    here would change what the first detection gets.
 
     Args:
         value: The ``state_estimator_class`` setting: a class or any other callable that takes a box.
@@ -376,7 +385,7 @@ def _check_state_estimator_class(value: Any, members: Sequence[str]) -> None:
     expected = "state_estimator_class must be a state estimator class such as XYXYStateEstimator"
     if not callable(value):
         raise TypeError(f"{expected}, got {value!r}")
-    if not isinstance(value, type):
+    if not isinstance(value, type) or not _builds_itself(value):
         if not _accepts_box(value):
             raise TypeError(f"{expected}, got {value!r}, which cannot be called with a box")
         return
@@ -400,7 +409,8 @@ def _check_state_estimator_class(value: Any, members: Sequence[str]) -> None:
 
 def _accepts_box(value: Callable[..., Any]) -> bool:
     """Return whether ``value`` can be called with one box, whatever it then does with it."""
-    if inspect.isabstract(value):
+    # An abstract class cannot be built, unless its own `__new__` or metaclass `__call__` builds another class.
+    if isinstance(value, type) and inspect.isabstract(value) and _builds_itself(value):
         return False
     descriptor = inspect.getattr_static(type(value), "__call__", None)
     try:

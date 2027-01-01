@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -160,6 +161,50 @@ class TestTuneOutputThatIsInput:
         assert capsys.readouterr().err.startswith(f"Error: --output is a {kind} file of this run: ")
         assert (tmp_path / output).read_text() == before
         run.assert_not_called()
+
+    @pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="Only checked for Unix users without root access")
+    @pytest.mark.parametrize("mode", [0o111, 0o311], ids=["0111", "0311"])
+    @pytest.mark.parametrize(
+        ("output", "is_frame"),
+        [
+            pytest.param("best.json", False, id="new-file"),
+            pytest.param("det/earlier.json", False, id="existing-file"),
+            pytest.param("images/seq1/img1/000001.jpg", True, id="frame"),
+            pytest.param("alias.json", True, id="hard-link-to-later-frame"),
+        ],
+    )
+    def test_frames_folder_without_list_permission(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], output: str, is_frame: bool, mode: int
+    ) -> None:
+        """Frames are read by their names, so such a folder tunes as before and its frames stay protected."""
+        pytest.importorskip("optuna")
+        self._write_inputs(tmp_path)
+        (tmp_path / "det" / "earlier.json").write_text("{}")
+        frames = tmp_path / "images" / "seq1" / "img1"
+        (frames / "000002.jpg").write_text("frame")
+        (tmp_path / "alias.json").hardlink_to(frames / "000002.jpg")
+
+        frames.chmod(mode)
+        try:
+            with patch("trackers.tune.Tuner.run", autospec=True, return_value={"high_conf_det_threshold": 0.6}):
+                exit_code = tune_command(
+                    TrackerSelection(name="bytetrack"),
+                    tmp_path / "gt",
+                    tmp_path / "det",
+                    images_dir=tmp_path / "images",
+                    output=tmp_path / output,
+                )
+        finally:
+            frames.chmod(0o700)
+
+        error = capsys.readouterr().err
+        if is_frame:
+            assert exit_code == 1
+            assert error.startswith("Error: --output is a frame file of this run: ")
+            assert (tmp_path / output).read_text() == "frame"
+        else:
+            assert (exit_code, error) == (0, "")
+            assert json.loads((tmp_path / output).read_text()) == {"high_conf_det_threshold": 0.6}
 
     def test_new_file_in_detections_folder_is_accepted(self, tmp_path: Path) -> None:
         """Only the files of the run are protected, not the folders that hold them."""
