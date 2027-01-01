@@ -14,6 +14,8 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 
 ## [Unreleased]
 
+- _Fixed:_ **CLEAR distinguishes adjacent 64-bit tracker IDs** — when scoring arrays directly, `compute_clear_metrics` could miss an ID switch or favor the wrong detection if two IDs rounded to the same float. A switch from `2**53` to `2**53 + 1` over two perfect detections now gives MOTA 0.5 instead of 1.0 ([pull request](https://github.com/roboflow/trackers/pulls?q=is%3Apr+head%3Afix%2Fclear-integer-tracker-ids)).
+
 - _Fixed:_ **Dataset extraction preserves existing files when a replacement cannot be staged** — on Unix, a staged replacement stays private until its content has been copied. If the destination directory cannot stage the replacement, extraction reports the error and keeps the existing file ([#751](https://github.com/roboflow/trackers/pull/751)).
 
 - _Fixed:_ **BoT-SORT protects tracking boxes from in-place ReID preprocessing** — the encoder receives its own box array, so it cannot change the coordinates used by association or camera motion compensation ([#751](https://github.com/roboflow/trackers/pull/751)).
