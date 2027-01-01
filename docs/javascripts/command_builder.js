@@ -142,9 +142,10 @@ function createTrackCommandBuilder(root, framework, data) {
   }
 
   // The CLI never writes the video to a path without a file extension: it adds
-  // "output.mp4" when the path is a folder and ".mp4" when it is not.
+  // "output.mp4" when the path is a folder and ".mp4" when it is not. A dot at the end counts as
+  // an extension, as in Python 3.14.
   function hasFileExtension(path) {
-    return /[^.].*\.[^.]+$/.test(path.split(/[\\/]/).filter(Boolean).pop() || "");
+    return /[^.].*\.[^.]*$/.test(path.split(/[\\/]/).filter(Boolean).pop() || "");
   }
 
   // Generate command from state
