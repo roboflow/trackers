@@ -305,7 +305,7 @@ class OCSORTTracker(BaseTracker):
         self._validate_detections(detections)
         if not self.enable_cmc or self.cmc is None:
             self._warn_if_frame_unused(frame)
-        else:
+        elif not self._uses_no_frame(detections, timestamp):
             self._warn_if_cmc_without_frame(frame)
         timing = self._predict_timing(timestamp)
         if timing.skip_update:

@@ -11,6 +11,7 @@ import locale
 import re
 import warnings
 from collections.abc import Callable
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -767,7 +768,11 @@ class TestTunerRun:
 
     @pytest.mark.parametrize(
         ("bounds", "cut"),
-        [pytest.param([30.5, 31], [30, 31], id="fraction"), pytest.param(["3", "5"], [3, 5], id="text")],
+        [
+            pytest.param([30.5, 31], [30, 31], id="fraction"),
+            pytest.param(["3", "5"], [3, 5], id="text"),
+            pytest.param([Decimal("30.5"), Decimal(31)], [30, 31], id="decimal-fraction"),
+        ],
     )
     def test_deprecated_randint_bounds_are_cut_as_before(
         self, tmp_path: Path, bounds: list[Any], cut: list[int]
@@ -781,6 +786,18 @@ class TestTunerRun:
         best = tuner.run()
 
         assert cut[0] <= best["lost_track_buffer"] <= cut[1]
+
+    def test_whole_decimal_randint_bounds_do_not_warn(self, tmp_path: Path) -> None:
+        """`Decimal` bounds without a fractional part are whole numbers like `10.0`."""
+        gt_dir, det_dir = _setup_dirs(tmp_path)
+        search_space = {"lost_track_buffer": {"type": "randint", "range": [Decimal(30), Decimal("31.0")]}}
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", FutureWarning)
+            tuner = Tuner("bytetrack", gt_dir, det_dir, n_trials=2, seed=0, search_space=search_space)
+        best = tuner.run()
+
+        assert best["lost_track_buffer"] in (30, 31)
 
     @pytest.mark.parametrize(
         ("tracker_id", "name", "bounds"),

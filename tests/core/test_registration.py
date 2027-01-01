@@ -5,6 +5,7 @@
 # ------------------------------------------------------------------------
 
 import inspect
+from decimal import Decimal
 from typing import Any, ClassVar
 
 import numpy as np
@@ -417,6 +418,10 @@ class TestSearchSpaceValidation:
             ),
             (
                 {"x": {"type": "randint", "range": [0, float("inf")]}},  # no whole number
+                r"whole-number bounds",
+            ),
+            (
+                {"x": {"type": "randint", "range": [Decimal(0), Decimal("Infinity")]}},
                 r"whole-number bounds",
             ),
             (

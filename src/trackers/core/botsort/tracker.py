@@ -331,7 +331,7 @@ class BoTSORTTracker(BaseTracker):
             cmc_transform = self._validate_cmc_matrix(cmc_transform)
         if self.reid_model is not None and frame is None:
             raise ValueError(f"{type(self).__name__}.update() requires frame when reid_model is set.")
-        if self.cmc is not None and cmc_transform is None:
+        if self.cmc is not None and cmc_transform is None and not self._uses_no_frame(detections, timestamp):
             self._warn_if_cmc_without_frame(frame)
         previous_timestamp = self._last_timestamp
         timing = self._predict_timing(timestamp)
