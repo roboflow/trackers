@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import tracemalloc
 from typing import Any
 
 import numpy as np
@@ -172,6 +173,13 @@ class TestComputeHOTAMetrics:
                 ],
                 {"HOTA_min": 0.8, "DetA_min": 0.8, "AssA_min": 0.9},
             ),
+            # Splitting one track in two reduces association recall but not precision.
+            (
+                [np.array([0]), np.array([0])],
+                [np.array([7]), np.array([8])],
+                [np.ones((1, 1)), np.ones((1, 1))],
+                {"AssRe": 0.5, "AssPr": 1.0},
+            ),
             # ID switch reduces AssA
             (
                 [np.array([0, 1]), np.array([0, 1])],
@@ -256,6 +264,23 @@ class TestComputeHOTAMetrics:
                 assert result[key] == pytest.approx(value), f"Mismatch for {key}: {result[key]} != {value}"
             else:
                 assert result[key] == value, f"Mismatch for {key}: {result[key]} != {value}"
+
+    @pytest.mark.skipif(tracemalloc.is_tracing(), reason="The peak measurement needs its own tracing session")
+    def test_sparse_matches_do_not_require_a_dense_grid_per_alpha(self) -> None:
+        """Successive tracks match perfectly without allocating a full ID grid for every threshold."""
+        size = 256
+        ids = [np.array([i], dtype=np.uint8) for i in range(size)]
+        scores = [np.ones((1, 1)) for _ in ids]
+
+        tracemalloc.start()
+        try:
+            result = compute_hota_metrics(ids, ids, scores)
+            _, peak = tracemalloc.get_traced_memory()
+        finally:
+            tracemalloc.stop()
+
+        assert result["HOTA"] == 1.0
+        assert peak < len(ALPHA_THRESHOLDS) * size * size * np.dtype(np.float64).itemsize
 
     def test_result_structure(self) -> None:
         """Result contains all float summary, integer count, and array fields."""
@@ -350,6 +375,30 @@ class TestComputeHOTAMetrics:
     @pytest.mark.parametrize(
         ("gt_ids", "tracker_ids", "similarity_scores"),
         [
+            pytest.param(
+                [np.array([i]) for i in (0, 1, 2, 2)],
+                [np.array([i]) for i in (1, 2, 0, 1)],
+                [np.ones((1, 1))] * 4,
+                id="zero-terms-affect-association-rounding",
+            ),
+            pytest.param(
+                [np.array([1, 1])],
+                [np.array([4, 4])],
+                [np.diag([0.15, 0.9])],
+                id="repeated-id-pair-in-one-frame",
+            ),
+            pytest.param(
+                [np.array([0])] * 300,
+                [np.array([9])] * 270 + [np.array([3])] * 30,
+                [np.array([[0.5]])] * 270 + [np.array([[0.95]])] * 30,
+                id="repeated-pair-over-255-frames",
+            ),
+            pytest.param(
+                [np.array([0]), np.array([], dtype=int)],
+                [np.array([], dtype=int), np.array([0])],
+                [np.zeros((1, 0)), np.zeros((0, 1))],
+                id="no-shared-frames",
+            ),
             pytest.param(
                 [np.array([0, 1]), np.array([0, 1]), np.array([0, 1])],
                 [np.array([10, 20]), np.array([10, 20]), np.array([10, 20])],

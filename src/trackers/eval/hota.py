@@ -132,10 +132,8 @@ def compute_hota_metrics(
         return _build_result(hota_tp, hota_fn, hota_fp, ass_a, ass_re, ass_pr, loc_a)
 
     # Get unique IDs
-    all_gt_ids = np.concatenate(gt_ids) if gt_ids else np.array([])
-    all_tracker_ids = np.concatenate(tracker_ids) if tracker_ids else np.array([])
-    unique_gt_ids = np.unique(all_gt_ids)
-    unique_tracker_ids = np.unique(all_tracker_ids)
+    unique_gt_ids = np.unique(np.concatenate(gt_ids))
+    unique_tracker_ids = np.unique(np.concatenate(tracker_ids))
     num_gt_ids = len(unique_gt_ids)
     num_tracker_ids = len(unique_tracker_ids)
 
@@ -188,10 +186,18 @@ def compute_hota_metrics(
     # Calculate global alignment score (ref: hota.py:68)
     global_alignment_score = potential_matches_count / (gt_id_count + tracker_id_count - potential_matches_count)
 
-    # Per-alpha co-occurrence counts, stacked along the alpha axis as a single
-    # `(num_alphas, num_gt_ids, num_tracker_ids)` array so the second pass can
-    # scatter all alphas in one vectorized op.
-    matches_counts: np.ndarray = np.zeros((num_alphas, num_gt_ids, num_tracker_ids), dtype=np.float64)
+    del potential_matches_count
+
+    # Each assignment survives a prefix of the sorted alpha thresholds. Store
+    # its flattened ID pair and prefix length instead of a full ID grid per alpha.
+    num_assignments = sum(min(len(g), len(t)) for g, t in zip(gt_ids, tracker_ids))
+    pair_ids = np.empty(num_assignments, dtype=np.intp)
+    thresholds_passed = np.empty(num_assignments, dtype=np.min_scalar_type(num_alphas))
+
+    # The first pass counts each ID once per frame, even if the input repeats
+    # it. An assigned pair can repeat within a frame only if both sides do.
+    repeated_ids = gt_id_count.sum() < num_gt_dets and tracker_id_count.sum() < num_tracker_dets
+    offset = 0
 
     # Second pass: calculate scores for each timestep (ref: hota.py:72-88)
     for t, (gt_ids_t, tracker_ids_t) in enumerate(zip(gt_ids, tracker_ids)):
@@ -226,29 +232,36 @@ def compute_hota_metrics(
         hota_fp += len(tracker_ids_t) - num_matches
         loc_a += (matched_similarity[np.newaxis, :] * alpha_mask).sum(axis=1)
 
-        # Scatter the surviving matches into the per-alpha co-occurrence counts.
-        # Within a frame each gt and tracker id appears at most once (MOT convention),
-        # so matched pairs are distinct and numpy += is equivalent to np.add.at here
-        # — same as pre-vectorization behavior.
-        matched_gt = gt_indices[match_rows]
-        matched_tr = tr_indices[match_cols]
-        matches_counts[:, matched_gt, matched_tr] += alpha_mask
+        frame_pairs = np.ravel_multi_index(
+            (gt_indices[match_rows], tr_indices[match_cols]), global_alignment_score.shape
+        )
+        frame_thresholds = alpha_mask.sum(axis=0)
+        if repeated_ids:
+            # Match the old indexed += semantics: the last write to a cell wins.
+            frame_pairs, last = np.unique(frame_pairs[::-1], return_index=True)
+            frame_thresholds = frame_thresholds[::-1][last]
 
-    # Calculate association scores for each alpha (ref: hota.py:105-112)
+        end = offset + len(frame_pairs)
+        pair_ids[offset:end] = frame_pairs
+        thresholds_passed[offset:end] = frame_thresholds
+        offset = end
+
+    del global_alignment_score
+    assigned_pairs = pair_ids[:offset]
+    passed = thresholds_passed[:offset]
+    pairs = np.unique(assigned_pairs)
+    gt, tr = np.divmod(pairs, num_tracker_ids)
+    gt_count, tr_count = gt_id_count[gt, 0], tracker_id_count[0, tr]
+
+    # Compute only the observed pairs, but sum in the original dense order:
+    # dropping zero terms from the reduction can change the last bits.
+    terms = np.zeros(num_gt_ids * num_tracker_ids, dtype=np.float64)
     for a in range(num_alphas):
-        matches_count = matches_counts[a]
-
-        # AssA: association accuracy (ref: hota.py:107-108)
-        ass_a_mat = matches_count / np.maximum(1, gt_id_count + tracker_id_count - matches_count)
-        ass_a[a] = np.sum(matches_count * ass_a_mat) / np.maximum(1, hota_tp[a])
-
-        # AssRe: association recall (ref: hota.py:109-110)
-        ass_re_mat = matches_count / np.maximum(1, gt_id_count)
-        ass_re[a] = np.sum(matches_count * ass_re_mat) / np.maximum(1, hota_tp[a])
-
-        # AssPr: association precision (ref: hota.py:111-112)
-        ass_pr_mat = matches_count / np.maximum(1, tracker_id_count)
-        ass_pr[a] = np.sum(matches_count * ass_pr_mat) / np.maximum(1, hota_tp[a])
+        counts = np.bincount(assigned_pairs[passed > a], minlength=terms.size)[pairs]
+        denominator = np.maximum(1, hota_tp[a])
+        for metric, total in ((ass_a, gt_count + tr_count - counts), (ass_re, gt_count), (ass_pr, tr_count)):
+            terms[pairs] = counts * (counts / np.maximum(1, total))
+            metric[a] = np.sum(terms) / denominator
 
     # Finalize LocA (ref: hota.py:115)
     loc_a = np.maximum(1e-10, loc_a) / np.maximum(1e-10, hota_tp)
