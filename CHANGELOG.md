@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented in this file.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html), with one exception: a patch release can also add options, announce deprecations and stop accepting input that was handled wrongly. Such changes are marked _Breaking:_ or _Deprecated:_.
 
 <!--
 Every released version is grouped by domain (Trackers, Re-ID, Motion & utilities, Evaluation, Tuning, CLI, I/O & datasets, Packaging & docs).

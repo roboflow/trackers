@@ -110,7 +110,7 @@ A zero-confidence row can still affect distractor matching: its box participates
 
 By default only class `1` (pedestrian) is scored; `--class_config` changes this. A class below `1` that `--class_config` does not name raises an error, such as the `-1` placeholders in the MOT15 layout, because those rows would not be scored. To score those rows, add the placeholder to the scored classes: `--class_config '{"scored_classes": [1, -1]}'`. Naming only `-1` would leave any class `1` rows in the file unscored. In a file with only the first 6 or 7 columns, every row is treated as class `1`.
 
-Loading a ground-truth or tracker file raises `ValueError` when a frame number, ID, or class is not finite (`nan` or `inf`), or when an ID or class is outside the platform's integer range. The loader reads column 8, if present, as the class in both kinds of file, also where a tracker file puts a world coordinate there. Numbers are parsed as 64-bit floats, so the integer range check is not exact beyond `±2**53`. The error names the file and the invalid field; `trackers eval` prints it and exits with code 1.
+Loading a ground-truth or tracker file raises `ValueError` when a frame number, ID, box value, or class is not finite (`nan` or `inf`), or when an ID or class is outside the platform's integer range. The loader reads column 8, if present, as the class in both kinds of file, also where a tracker file puts a world coordinate there. Numbers are parsed as 64-bit floats, so the integer range check is not exact beyond `±2**53`. The error names the file and the invalid field; `trackers eval` prints it and exits with code 1.
 
 A tracker results file with no rows is read as a tracker that output nothing: every scored ground-truth box counts as a miss. MOTA, HOTA, and IDF1 are zero when computed for a sequence with scored ground truth. An empty ground-truth file is still an error.
 
@@ -118,7 +118,7 @@ A tracker results file with no rows is read as a tracker that output nothing: ev
 
 ## Multi-Sequence Evaluation
 
-Evaluate all sequences at once and get per-sequence results plus a combined aggregate. This needs a `results/<sequence>.txt` prediction file for every sequence under `--gt_dir`, so run the tracking command above once per sequence first. To score only some sequences, list their names in a file and pass it with `--seqmap`. Each name is relative to `--gt_dir` and `--predictions_dir` and can include a folder. An absolute path, a drive letter or a `..` that leads out of the folder is an error. A `..` that stays inside is deprecated: it warns, and raises from 2.10.0. Existing symbolic links inside these folders are followed, also when they lead to files outside them.
+Evaluate all sequences at once and get per-sequence results plus a combined aggregate. This needs a `results/<sequence>.txt` prediction file for every sequence under `--gt_dir`, so run the tracking command above once per sequence first. To score only some sequences, list their names in a file and pass it with `--seqmap`. Each name is relative to `--gt_dir` and `--predictions_dir` and can include a folder. An absolute path, a drive letter or a `..` that leads out of the folder is an error, and so is a part made only of dots and spaces, such as `...`. A `..` that stays inside is deprecated: it warns, and raises from 2.10.0. Existing symbolic links inside these folders are followed, also when they lead to files outside them.
 
 ```text
 trackers eval \
