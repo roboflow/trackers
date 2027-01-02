@@ -666,6 +666,22 @@ class TestTunerSeed:
 
 
 class TestTunerRun:
+    @pytest.mark.parametrize(
+        "objective,expected",
+        [("aSsA", 0.5), ("idr", 0.5), ("CLR_Pr", 1.0)],
+    )
+    def test_scalar_objective_selects_metric_family(self, tmp_path: Path, objective: str, expected: float) -> None:
+        """ByteTrack confirms only the second box, giving half recall and perfect precision."""
+        gt_dir, det_dir = _setup_dirs(tmp_path)
+        (gt_dir / "seq1.txt").write_text("1,1,10,20,100,80,1,1\n2,1,10,20,100,80,1,1\n")
+        (det_dir / "seq1.txt").write_text(_MOT_LINE + "2,-1,10,20,100,80,0.9,1\n")
+        tuner = Tuner("bytetrack", gt_dir, det_dir, objective=objective, n_trials=1, seed=0)
+
+        tuner.run()
+
+        assert tuner.study is not None
+        assert tuner.study.best_value == pytest.approx(expected)
+
     def test_run_enqueues_defaults_as_first_trial(self, tmp_path: Path) -> None:
         assert ByteTrackTracker.search_space is not None
         expected_defaults = _default_trial_params(ByteTrackTracker, ByteTrackTracker.search_space)

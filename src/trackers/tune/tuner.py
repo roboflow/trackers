@@ -12,7 +12,7 @@ import hashlib
 import inspect
 import tempfile
 import warnings
-from dataclasses import is_dataclass, replace
+from dataclasses import fields, is_dataclass, replace
 from functools import partial
 from numbers import Real
 from pathlib import Path
@@ -33,7 +33,7 @@ from trackers.eval.evaluate import (
     _warn_if_mot20_sequences_use_mot17_config,
 )
 from trackers.eval.mot_classes import MOTClassConfig, MOTClassPreset, resolve_mot_class_config
-from trackers.eval.results import BenchmarkResult
+from trackers.eval.results import BenchmarkResult, CLEARMetrics, HOTAMetrics, IdentityMetrics
 from trackers.io.frames import load_mot_frame_image
 from trackers.io.mot import (
     _check_ground_truth_classes,
@@ -48,6 +48,15 @@ if TYPE_CHECKING:
     import optuna
 
     from trackers.reid.encoder import ReIDEncoder
+
+
+# Preserve the spelling used by to_dict() for mixed-case objectives such as AssA.
+_OBJECTIVES = {
+    field.name.upper(): (family, field.name)
+    for family, metrics_type in (("CLEAR", CLEARMetrics), ("HOTA", HOTAMetrics), ("Identity", IdentityMetrics))
+    for field in fields(metrics_type)
+    if not field.name.startswith("_")
+}
 
 
 def _load_mot_sequence_frame(images_dir: Path, seq_name: str, frame_idx: int) -> np.ndarray:
@@ -137,7 +146,7 @@ class Tuner:
             The family required by ``objective`` is added automatically if
             missing (e.g. ``objective="HOTA"`` adds ``"HOTA"`` to metrics).
         objective: Scalar metric field to maximise (e.g. ``"MOTA"``,
-            ``"HOTA"``, ``"IDF1"``). Case-insensitive. Defaults to
+            ``"AssA"``, ``"IDF1"``). Case-insensitive. Defaults to
             ``"MOTA"``.
         n_trials: Number of Optuna trials to run. Defaults to ``100``.
         enqueue_defaults: When ``True`` (default), the first trial evaluates a
@@ -296,7 +305,9 @@ class Tuner:
         self._detections_dir = Path(detections_dir)
         self._images_dir = Path(images_dir) if images_dir is not None else None
         self._metrics = list(metrics) if metrics else ["CLEAR"]
-        self._objective_metric = objective.upper()
+        required_family, self._objective_metric = _OBJECTIVES.get(objective.upper(), (None, objective.upper()))
+        if required_family and required_family not in self._metrics:
+            self._metrics.append(required_family)
         self._n_trials = n_trials
         self._seed = seed
         self._enqueue_defaults = enqueue_defaults
@@ -327,16 +338,6 @@ class Tuner:
             _CachedReIDEncoder(reid_model) if reid_model is not None and cache_embeddings else None
         )
 
-        # Auto-add the metric family required by the chosen objective so
-        # callers don't need to remember the mapping themselves.
-        _objective_to_family = {
-            "MOTA": "CLEAR",
-            "HOTA": "HOTA",
-            "IDF1": "Identity",
-        }
-        required_family = _objective_to_family.get(self._objective_metric)
-        if required_family and required_family not in self._metrics:
-            self._metrics = [*self._metrics, required_family]
         self._threshold = threshold
         self._sequences = _discover_sequences(self._detections_dir, seqmap)
         self.study: optuna.Study | None = None
