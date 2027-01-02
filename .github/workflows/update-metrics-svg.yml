@@ -1,0 +1,48 @@
+name: Update Weekly Metrics SVG
+
+# Records the stars, the Used by count and the PyPI downloads of trackers in one SVG that holds its own history.
+# The SVG lives on the `repo-stats` branch, so weekly updates add no commits to `develop`. Do not delete that branch.
+
+on:
+  schedule:
+    # Monday 06:17 UTC records the Mon-Sun week that just closed; Tuesday to Thursday retry it. A retry records
+    # again and may replace that week's Used by count with a newer one; that small drift is accepted.
+    - cron: "17 6 * * 1-4"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: weekly-metrics-svg
+  cancel-in-progress: false
+
+jobs:
+  update-metrics:
+    name: Update weekly metrics
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 📥 Checkout the stats branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: repo-stats
+
+      - name: 📊 Record the weekly metrics
+        id: stats
+        uses: Borda/pyRepoStats@14251cade0a282358e910c63d4d9bb6cc809b933 # v0.3.0
+        with:
+          package: trackers
+          output: weekly-metrics.svg
+          title: Trackers weekly growth
+          # GitHub lists 0 dependents for this repository, so Used by is stored but not drawn.
+          show: stars,downloads
+
+      - name: 📤 Commit and push
+        if: steps.stats.outputs.changed == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- weekly-metrics.svg
+          git commit -m "docs: update weekly project metrics"
+          git push

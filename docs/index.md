@@ -278,3 +278,11 @@ Run `trackers eval` against a directory of ground-truth MOT-format text files. B
 - **Building a research pipeline?** The [evaluation guide](evaluations/evaluate.md) covers the full offline benchmarking workflow.
 - **Full API reference** → [API reference](api/trackers.md)
 - **Questions?** Find us on [Discord](https://discord.gg/GbfgXGJ8Bk).
+
+---
+
+## Project Activity
+
+<img src="https://raw.githubusercontent.com/roboflow/trackers/repo-stats/weekly-metrics.svg" alt="Weekly Activity and Growth Metrics" role="img" width="100%" />
+
+PyPI downloads cover completed Monday-to-Sunday periods and exclude known mirrors. New stars are calculated from consecutive scheduled GitHub snapshots.
