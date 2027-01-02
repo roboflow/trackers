@@ -14,6 +14,8 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 
 ## [Unreleased]
 
+- _Fixed:_ **Annotated video keeps the last row and column** — `trackers track` pads odd dimensions by one pixel at the right or bottom so the video encoder cannot crop the original frame ([#771](https://github.com/roboflow/trackers/pull/771)).
+
 ## [2.7.3] — 2026-12-31
 
 ### Trackers
