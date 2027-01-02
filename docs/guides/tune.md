@@ -210,7 +210,7 @@ By default, trials are scored with the `mot17` class rules: only class `1` count
 
 Without a seqmap, the tuner uses every `*.txt` file directly in the detections folder, except hidden files. It does not search subfolders: beside files at the top level, a nested one such as `train/MOT17-02-FRCNN.txt` is left out without a message. To tune on nested sequences, list every sequence you want in a seqmap.
 
-Use a seqmap file as well when you want to tune on a specific subset of sequences. Blank lines, lines starting with `#` (indented or not) and a `name` header line are skipped. Every other line is a sequence name, relative to the ground-truth and detection folders. It can include a folder, such as `train/MOT17-02-FRCNN`. An absolute path, a drive letter or a `..` that leads out of the folder, as in `../MOT17-02-FRCNN`, is an error. A `..` that stays inside is deprecated: it warns, and raises from 2.10.0.
+Use a seqmap file as well when you want to tune on a specific subset of sequences. Blank lines, lines starting with `#` (indented or not) and a `name` header line are skipped. Every other line is a sequence name, relative to the ground-truth and detection folders. It can include a folder, such as `train/MOT17-02-FRCNN`. An absolute path, a drive letter or a `..` that leads out of the folder, as in `../MOT17-02-FRCNN`, is an error, and so is a part made only of dots and spaces, such as `...`. A `..` that stays inside is deprecated: it warns, and raises from 2.10.0.
 
 ```text
 # seqmap.txt

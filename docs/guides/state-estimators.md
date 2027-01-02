@@ -262,6 +262,29 @@ With `XYXY` or `XCYCWH`, the predicted edges of a shrinking lost box can cross o
 
 ---
 
+## Writing Your Own Estimator
+
+The simplest way is to subclass one of the three estimators above and change what you need: a subclass inherits every method the trackers call. If you write one from scratch or change its constructor, check the two rules below. Code that breaks them still works, with a `FutureWarning`, and raises an error from 2.10.0.
+
+**Accept a sample box.** When you create a tracker, it builds your class once with the box `[0, 0, 10, 10]` to check the result. From 2.10.0, a class that refuses this box, for example because it is too small, raises `TypeError`. The sample box is not used for:
+
+- a function or another callable that is not a class
+- a class with its own `__new__`, or with a metaclass that defines `__call__`
+
+These can hand out prepared estimators, so the tracker checks only that they can be called with one box.
+
+**Provide three more methods for OC-SORT.** `OCSORTTracker` replays the path of an object that returns after being lost. From 2.10.0, it requires these methods:
+
+| Method                      | Purpose                                                              |
+| :-------------------------- | :------------------------------------------------------------------- |
+| `get_state()`               | Return a snapshot of the filter state                                |
+| `set_state(state)`          | Restore a snapshot from `get_state()`                                |
+| `bbox_to_measurement(bbox)` | Convert an `[x1, y1, x2, y2]` box to the filter's measurement vector |
+
+Until then, an estimator without them is tracked without the replay. The exception is a subclass of `XCYCSRStateEstimator` that lacks only `bbox_to_measurement`, which is still replayed.
+
+---
+
 ## Full Example
 
 Run ByteTrack with both estimators on the same video and compare the results side by side. This example uses the `inference` package for detection; install it separately with `pip install inference` (it is not part of the base `trackers` install or any of its extras).

@@ -162,7 +162,7 @@ For more download options, see the [download guide](https://trackers.roboflow.co
 - **Try without installing** → [Hugging Face Playground](https://huggingface.co/spaces/roboflow/trackers) — see it in action in your browser before writing any code.
 - **Questions?** Find us on [Discord](https://discord.gg/GbfgXGJ8Bk).
 
-Releases follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) — see the [CHANGELOG](https://github.com/roboflow/trackers/blob/develop/CHANGELOG.md) for release history.
+Releases follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) — see the [CHANGELOG](https://github.com/roboflow/trackers/blob/develop/CHANGELOG.md) for release history. Patch releases can also add options, deprecate behavior or stop accepting input that was handled wrongly; the changelog marks these changes.
 
 ## Citation
 

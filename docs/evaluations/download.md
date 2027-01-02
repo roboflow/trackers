@@ -221,6 +221,8 @@ Every downloaded ZIP is saved to `~/.cache/trackers` and verified with an MD5 ch
 
 Extraction replaces files one at a time, each only when its new copy is complete. If it is interrupted, the output folder can therefore hold both new and old files. Run the same command again to complete it. Except on Windows, if the folder does not allow replacing an existing file, for example because it has no write permission, the file is written in place. This is deprecated, and an interrupted run can leave that file incomplete.
 
+If you made hard links to a dataset file, downloading again replaces only the file in the output folder. The other links keep the old content, so link them again afterwards. In a folder that does not allow replacing files, a file with a second hard link is not written at all: the download stops with `PermissionError`.
+
 === "CLI"
 
     Use `--cache_dir` to store ZIPs in a custom location.
