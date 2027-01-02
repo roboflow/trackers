@@ -254,7 +254,8 @@ def _exact_value(value: object) -> object:
     """Keep NumPy integers and finite floating coordinates exact in object arithmetic."""
     if isinstance(value, np.integer):
         return int(value)
-    if isinstance(value, (float, np.floating)) and np.isfinite(value):
+    # `np.float64` is a `float`. NumPy 2.6 declares `as_integer_ratio` on the concrete types only.
+    if isinstance(value, (float, np.float16, np.float32, np.longdouble)) and np.isfinite(value):
         numerator, denominator = value.as_integer_ratio()
         # Pairwise arithmetic on fractions is far slower than on integers, so only fractional values pay for it.
         return numerator if denominator == 1 else Fraction(numerator, denominator)
