@@ -371,6 +371,24 @@ def _count_written_frames(path: Path) -> int:
 
 
 class TestVideoOutputResolutionChange:
+    @pytest.mark.parametrize("width,height", [(65, 48), (64, 49), (65, 49)])
+    def test_odd_dimensions_preserve_border_pixels(self, tmp_path: Path, width: int, height: int) -> None:
+        """The encoded video keeps the last row and column at their original positions."""
+        output_path = tmp_path / "border.mp4"
+        frame = np.zeros((height, width, 3), dtype=np.uint8)
+        frame[-1, :] = 255
+        frame[:, -1] = 255
+
+        with _VideoOutput(output_path) as video:
+            video.write(frame)
+            video.write(create_frame(2))
+
+        first, second = (image for _, image in frames_from_source(output_path))
+        assert first.shape == second.shape == (height + height % 2, width + width % 2, 3)
+        assert first[height - 1, :].mean() > 200
+        assert first[:, width - 1].mean() > 200
+        assert first[height - 2, width - 2].mean() < 50
+
     def test_all_same_size_frames_are_written(self, tmp_path: Path) -> None:
         output_path = tmp_path / "same_size.mp4"
         num_frames = 3
