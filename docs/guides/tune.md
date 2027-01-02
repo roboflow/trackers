@@ -332,7 +332,7 @@ All arguments accepted by `trackers tune`.
 | `--tracker`          | **Required.** Tracker to tune. `mcbyte` has no search space and cannot be tuned.                                                     | `sort`, `bytetrack`, `ocsort`, `botsort`, `cbiou`   |
 | `--gt_dir`           | **Required.** Ground-truth MOT files, as `{sequence}.txt` or `{sequence}/gt/gt.txt`.                                                 | path                                                |
 | `--detections_dir`   | **Required.** Detection MOT files, one `{sequence}.txt` per sequence.                                                                | path                                                |
-| `--objective`        | Metric to maximize. If omitted, `HOTA`.                                                                                              | `MOTA`, `HOTA`, `IDF1`                              |
+| `--objective`        | Scalar metric to maximize (case-insensitive). If omitted, `HOTA`.                                                                    | e.g. `MOTA`, `HOTA`, `AssA`, `IDF1`                 |
 | `--n_trials`         | Number of Optuna trials. If omitted, `100`.                                                                                          | int, `1` or more                                    |
 | `--search_space`     | Entries that replace or extend the search space of the tracker, in the same format.                                                  | JSON object                                         |
 | `--fixed_params`     | Tracker parameters held at these values in every trial. They win over `--search_space` and are part of the returned best parameters. | JSON object                                         |

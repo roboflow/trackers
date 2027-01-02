@@ -14,6 +14,8 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 
 ## [Unreleased]
 
+- _Fixed:_ **Tuning accepts mixed-case metric names** — `Tuner` and `trackers tune` now select the right metric family for objectives such as `AssA`, `IDR` and `CLR_Pr` and read the score regardless of capitalization ([#770](https://github.com/roboflow/trackers/pull/770)).
+
 ## [2.7.3] — 2026-12-31
 
 ### Trackers

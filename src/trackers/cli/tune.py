@@ -67,8 +67,8 @@ def tune_command(
         gt_dir: Directory of ground-truth MOT files, as ``{seq}.txt`` or ``{seq}/gt/gt.txt``.
         detections_dir: Directory of pre-computed detection files in MOT flat
             format (one ``{seq}.txt`` per sequence).
-        objective: Scalar metric to maximise. Options: ``MOTA``, ``HOTA``,
-            ``IDF1``.
+        objective: Scalar metric to maximise, e.g. ``MOTA``, ``HOTA``,
+            ``AssA`` or ``IDF1``. Case-insensitive.
         n_trials: Number of Optuna trials to run.
         metrics: Metric families to compute. Options: ``CLEAR``, ``HOTA``,
             ``Identity``. Default: ``["CLEAR"]``. The family required by
