@@ -14,6 +14,8 @@ Every bullet links its PR, or its commit SHA when there was no PR.
 
 ## [Unreleased]
 
+- _Fixed:_ **CLEAR distinguishes adjacent 64-bit tracker IDs** — when scoring arrays directly, `compute_clear_metrics` could miss an ID switch or favor the wrong detection if two IDs rounded to the same float. A switch from `2**53` to `2**53 + 1` over two perfect detections now gives MOTA 0.5 instead of 1.0 ([#757](https://github.com/roboflow/trackers/pull/757)).
+
 ## [2.7.3] — 2026-12-31
 
 ### Trackers

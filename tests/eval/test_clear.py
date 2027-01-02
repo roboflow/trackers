@@ -374,3 +374,31 @@ def test_contiguity_gap_at_end_falls_back_correctly() -> None:
     gapped = compute_clear_metrics(gt_ids_with_gap, tracker_ids, similarity_scores)
 
     assert gapped == baseline
+
+
+@pytest.mark.parametrize(
+    "first_id",
+    [pytest.param(2**53, id="signed"), pytest.param(2**63, id="unsigned")],
+)
+def test_clear_counts_switch_between_adjacent_large_ids(first_id: int) -> None:
+    """Two distinct tracker IDs that round to the same float must still count as a switch."""
+    gt_ids = [np.array([0]), np.array([0])]
+    tracker_ids = [np.array([first_id]), np.array([first_id + 1])]
+    scores = [np.ones((1, 1)), np.ones((1, 1))]
+
+    result = compute_clear_metrics(gt_ids, tracker_ids, scores)
+
+    assert result["IDSW"] == 1
+    assert result["MOTA"] == 0.5
+
+
+def test_clear_prefers_the_exact_previous_id_when_large_ids_compete() -> None:
+    """Only the continuing ID should get the association bonus when two IDs round to the same float."""
+    gt_ids = [np.array([0]), np.array([0])]
+    tracker_ids = [np.array([2**53]), np.array([2**53 + 1, 2**53])]
+    scores = [np.array([[1.0]]), np.array([[0.9, 0.6]])]
+
+    result = compute_clear_metrics(gt_ids, tracker_ids, scores)
+
+    assert result["MOTP"] == pytest.approx(0.8)
+    assert result["IDSW"] == 0
