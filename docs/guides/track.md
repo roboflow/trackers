@@ -300,7 +300,7 @@ Save tracking results as annotated video files or display them in real time.
 
 === "CLI"
 
-    Specify an output path to save annotated video.
+    Specify an output path to save annotated video. If the first frame has an odd width or height, the CLI repeats its rightmost column or bottom row so the encoder keeps the entire image. This leaves tracking coordinates unchanged.
 
     ```text
     trackers track --source source.mp4 --output.video output.mp4 --output.overwrite

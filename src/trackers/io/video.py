@@ -169,15 +169,11 @@ class _VideoOutput:
     def write(self, frame: np.ndarray) -> bool:
         """Write a frame to the video file; initializes writer on first call.
 
-        The writer is bound to the first frame's resolution, and a video file
-        cannot hold frames of mixed sizes. A later frame of a different size
-        (e.g. a mid-stream resolution change from an RTSP renegotiation) is
-        resized to the writer's resolution so it is kept in the output stream
-        rather than being silently dropped by the codec. This guarantee only
-        covers height/width mismatches: the writer is opened with `isColor=True`
-        and channel count is not reconciled, so a mid-stream frame with a
-        different number of channels (e.g. single-channel grayscale) can still
-        be silently dropped by the codec.
+        The first frame sets the content size. Later frames of a different
+        size are resized to match before padding. For odd dimensions, repeat
+        the last row or column so the codec gets an even size without clipping
+        the image. The writer expects color frames throughout. A change to
+        grayscale can still cause the codec to drop a frame.
 
         Returns:
             True if write succeeded or path is None, False on failure.
@@ -189,6 +185,9 @@ class _VideoOutput:
             if self._writer is None:
                 return False
         frame = self._match_writer_size(frame)
+        height, width = frame.shape[:2]
+        if height % 2 or width % 2:
+            frame = cv2.copyMakeBorder(frame, 0, height % 2, 0, width % 2, cv2.BORDER_REPLICATE)
         self._writer.write(frame)
         return True
 
@@ -201,7 +200,9 @@ class _VideoOutput:
 
         height, width = frame.shape[:2]
         fourcc = cv2.VideoWriter_fourcc(*"mp4v")  # type: ignore[attr-defined]
-        writer = cv2.VideoWriter(str(resolved), fourcc, self.fps, (width, height))
+        # FFmpeg can silently drop the last row or column of an odd-sized frame.
+        encoded_size = (width + width % 2, height + height % 2)
+        writer = cv2.VideoWriter(str(resolved), fourcc, self.fps, encoded_size)
 
         if not writer.isOpened():
             raise OSError(f"Failed to open video writer for '{resolved}'")
@@ -210,15 +211,11 @@ class _VideoOutput:
         return writer
 
     def _match_writer_size(self, frame: np.ndarray) -> np.ndarray:
-        """Resize a frame to the writer's resolution, warning once on mismatch.
+        """Resize to the first frame's unpadded resolution, warning once on mismatch.
 
-        `cv2.VideoWriter.write` silently discards frames whose size differs from the one the writer was opened with, so
-        a resolution change mid-stream would drop frames from the output without any error. Resizing keeps the stream
-        contiguous; the mismatch is logged once to avoid per-frame spam. The resize stretches the frame to the writer's
-        exact dimensions without preserving the source aspect ratio (aspect ratio may be distorted). `cv2.INTER_AREA` is
-        used only when downscaling (both writer dimensions are smaller than the source frame's), since it degrades
-        toward nearest-neighbor quality when upscaling; `cv2.INTER_LINEAR` is used for upscaling or mixed-direction
-        resizes.
+        A resolution change can cause OpenCV to drop frames silently. Log the first change and resize to the original
+        content size, even if this distorts the aspect ratio. Use area interpolation only when shrinking both dimensions
+        and linear interpolation otherwise.
         """
         height, width = frame.shape[:2]
         if self._frame_size is None or self._frame_size == (width, height):
