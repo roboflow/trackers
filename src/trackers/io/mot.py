@@ -231,7 +231,7 @@ def _group_rows_by_frame(rows: Iterable[list[str]], frame_data: dict[int, list[l
         ValueError: If a row has fewer than 6 columns or its frame is not a finite number.
     """
     for row in rows:
-        if not row or (len(row) == 1 and row[0].strip() == ""):
+        if not row or not any(field.strip() for field in row):
             continue
 
         while row and row[-1] == "":
@@ -346,25 +346,23 @@ def load_mot_file(path: str | Path) -> dict[int, _MOTFrameData]:
             raise ValueError(f"MOT file is empty: {path}")
         f.seek(0)
 
-        # Auto-detect CSV dialect
-        sample = f.readline()
+        # Auto-detect CSV dialect using the first non-empty line
+        sample = next((line for line in f if line.strip()), "")
         f.seek(0)
 
         try:
             dialect = csv.Sniffer().sniff(sample, delimiters=",; \t")
-            dialect.skipinitialspace = True
         except csv.Error:
             dialect = csv.excel
-            dialect.skipinitialspace = True
 
         try:
-            _group_rows_by_frame(csv.reader(f, dialect), frame_data, path)
+            _group_rows_by_frame(csv.reader(f, dialect, skipinitialspace=True), frame_data, path)
             if not frame_data:
                 raise ValueError(f"No valid data found in MOT file: {path}")
             arrays = _parse_frames(frame_data, path)
         except (ValueError, csv.Error) as e:
             f.seek(0)
-            _raise_first_invalid_row(csv.reader(f, dialect), path)
+            _raise_first_invalid_row(csv.reader(f, dialect, skipinitialspace=True), path)
             if isinstance(e, csv.Error):
                 raise ValueError(f"Invalid MOT format in {path}: {e}") from e
             raise
