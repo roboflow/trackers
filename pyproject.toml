@@ -216,7 +216,6 @@ ignore-words-list = "mot"
 [tool.mypy]
 python_version = "3.10"
 mypy_path = "src"
-plugins = ["numpy.typing.mypy_plugin"]
 files = ["src", "tests", "docs/_tests", "demo"]
 
 [[tool.mypy.overrides]]
