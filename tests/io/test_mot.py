@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import csv
 import re
 import traceback
 from pathlib import Path
@@ -687,6 +688,33 @@ class TestLoadMotFile:
         np.testing.assert_array_equal(frames[1].ids, [-1])
         np.testing.assert_array_equal(frames[2].ids, [5])
         np.testing.assert_array_equal(frames[2].classes, [2])
+
+    @pytest.mark.parametrize("delimiter", [",", ";", "\t", " "])
+    @pytest.mark.parametrize("leading_line", ["\n", "   \n", "\t\n"])
+    def test_leading_blank_lines_do_not_break_delimiter_detection(
+        self, tmp_path: Path, delimiter: str, leading_line: str
+    ) -> None:
+        """Blank or whitespace-only leading lines must not affect delimiter detection."""
+        mot_file = tmp_path / "gt.txt"
+        row = delimiter.join(["1", "7", "10", "20", "30", "40", "1", "1", "1"])
+        mot_file.write_text(f"{leading_line}{row}\n", encoding="utf-8")
+
+        frames = load_mot_file(mot_file)
+
+        assert sorted(frames) == [1]
+        np.testing.assert_array_equal(frames[1].ids, [7])
+
+    def test_loading_file_does_not_mutate_csv_excel_dialect(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Loading an MOT file must not change the standard-library CSV dialect."""
+        monkeypatch.setattr(csv.excel, "skipinitialspace", False, raising=False)
+        mot_file = tmp_path / "gt.txt"
+        mot_file.write_text("1,7,10,20,30,40,1,1,1\n", encoding="utf-8")
+
+        load_mot_file(mot_file)
+
+        assert csv.excel.skipinitialspace is False
 
 
 @pytest.mark.parametrize(
